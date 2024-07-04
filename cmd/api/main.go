@@ -10,6 +10,7 @@ import (
 	"os"
 	"time"
 
+	"api.codepop.co.rs/internal/data"
 	"github.com/golang-migrate/migrate/v4"
 	"github.com/golang-migrate/migrate/v4/database/postgres"
 	_ "github.com/golang-migrate/migrate/v4/source/file"
@@ -32,6 +33,7 @@ type configuration struct {
 type application struct {
 	configuration configuration
 	logger        *log.Logger
+	models        data.Models
 }
 
 func main() {
@@ -77,6 +79,7 @@ func main() {
 	app := &application{
 		configuration: conf,
 		logger:        logger,
+		models:        data.NewModels(db),
 	}
 
 	srv := &http.Server{
