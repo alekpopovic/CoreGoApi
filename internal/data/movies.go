@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"api.codepop.co.rs/internal/validator"
+
+	"github.com/lib/pq"
 )
 
 type Movie struct {
@@ -12,7 +14,6 @@ type Movie struct {
 	CreatedAt time.Time `json:"-"`
 	Title     string    `json:"title"`
 	Year      int32     `json:"year"`
-	Runtime   int32     `json:"runtime,omitempty,string"`
 	Genres    []string  `json:"genres"`
 	Version   int32     `json:"version"`
 }
@@ -36,7 +37,14 @@ func ValidateMovie(v *validator.Validator, movie *Movie) {
 }
 
 func (m MovieModel) Insert(movie *Movie) error {
-	return nil
+	query := `
+        INSERT INTO movies (title, year, genres) 
+        VALUES ($1, $2, $3)
+        RETURNING id, created_at, version`
+
+	args := []any{movie.Title, movie.Year, pq.Array(movie.Genres)}
+
+	return m.DB.QueryRow(query, args...).Scan(&movie.ID, &movie.CreatedAt, &movie.Version)
 }
 
 func (m MovieModel) Get(id int64) (*Movie, error) {
