@@ -11,11 +11,13 @@ var (
 )
 
 type Models struct {
+	Users  UserModel
 	Movies MovieModel
 }
 
 func NewModels(db *sql.DB) Models {
 	return Models{
+		Users:  UserModel{DB: db},
 		Movies: MovieModel{DB: db},
 	}
 }
