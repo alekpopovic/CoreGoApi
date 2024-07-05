@@ -4,9 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
-	"net/http"
 	"os"
-	"time"
 
 	"api.codepop.co.rs/internal/data"
 	"github.com/golang-migrate/migrate/v4"
@@ -14,33 +12,6 @@ import (
 	_ "github.com/golang-migrate/migrate/v4/source/file"
 	_ "github.com/lib/pq"
 )
-
-const (
-	version      string = "0.0.1"
-	requestIDKey int    = 0
-)
-
-type configuration struct {
-	port        int
-	environment string
-	db          struct {
-		dsn          string
-		maxOpenConns int
-		maxIdleConns int
-		maxIdleTime  string
-	}
-	limiter struct {
-		rps     float64
-		burst   int
-		enabled bool
-	}
-}
-
-type application struct {
-	configuration configuration
-	logger        *log.Logger
-	models        data.Models
-}
 
 func main() {
 	var conf configuration
@@ -91,21 +62,7 @@ func main() {
 		models:        data.NewModels(db),
 	}
 
-	nextRequestID := func() string {
-		return fmt.Sprintf("%d", time.Now().UnixNano())
-	}
-
-	srv := &http.Server{
-		Addr:         fmt.Sprintf(":%d", conf.port),
-		Handler:      tracing(nextRequestID)(logging(logger)(app.routes())),
-		IdleTimeout:  time.Minute,
-		ReadTimeout:  10 * time.Second,
-		WriteTimeout: 30 * time.Second,
-	}
-
-	logger.Printf("starting %s server on %s", conf.environment, srv.Addr)
-
-	err = srv.ListenAndServe()
+	err = app.serve()
 
 	logger.Fatal(err)
 }
