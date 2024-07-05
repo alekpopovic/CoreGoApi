@@ -4,6 +4,7 @@ import (
 	"log"
 
 	"api.codepop.co.rs/internal/data"
+	"api.codepop.co.rs/internal/mailer"
 )
 
 const (
@@ -25,10 +26,18 @@ type configuration struct {
 		burst   int
 		enabled bool
 	}
+	smtp struct {
+		host     string
+		port     int
+		username string
+		password string
+		sender   string
+	}
 }
 
 type application struct {
 	configuration configuration
 	logger        *log.Logger
 	models        data.Models
+	mailer        mailer.Mailer
 }
