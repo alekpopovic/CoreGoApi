@@ -2,6 +2,7 @@ package main
 
 import (
 	"log"
+	"sync"
 
 	"api.codepop.co.rs/internal/data"
 	"api.codepop.co.rs/internal/mailer"
@@ -40,4 +41,5 @@ type application struct {
 	logger        *log.Logger
 	models        data.Models
 	mailer        mailer.Mailer
+	wg            sync.WaitGroup
 }
