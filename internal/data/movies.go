@@ -18,7 +18,7 @@ type Movie struct {
 	Title     string    `json:"title"`
 	Year      int32     `json:"year"`
 	Genres    []string  `json:"genres"`
-	Version   string    `json:"version"`
+	Version   int64     `json:"version"`
 }
 
 type MovieModel struct {
@@ -92,7 +92,7 @@ func (m MovieModel) Get(id int64) (*Movie, error) {
 func (m MovieModel) Update(movie *Movie) error {
 	query := `
         UPDATE movies 
-        SET title = $1, year = $2, genres = $3, version = uuid_generate_v4()
+        SET title = $1, year = $2, genres = $3, version = version + 1
         WHERE id = $4 AND version = $5
         RETURNING version`
 
@@ -161,7 +161,7 @@ func (m MovieModel) GetAll(title string, genres []string, filters Filters) ([]*M
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 
-	args := []any{title, pq.Array(genres), filters.limit(), filters.offset()}
+	args := []interface{}{title, pq.Array(genres), filters.limit(), filters.offset()}
 
 	rows, err := m.DB.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -177,15 +177,14 @@ func (m MovieModel) GetAll(title string, genres []string, filters Filters) ([]*M
 		var movie Movie
 
 		err := rows.Scan(
+			&totalRecords,
 			&movie.ID,
 			&movie.CreatedAt,
 			&movie.Title,
 			&movie.Year,
 			pq.Array(&movie.Genres),
 			&movie.Version,
-			&totalRecords,
 		)
-
 		if err != nil {
 			return nil, Metadata{}, err
 		}

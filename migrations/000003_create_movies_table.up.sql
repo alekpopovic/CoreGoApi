@@ -4,5 +4,5 @@ CREATE TABLE IF NOT EXISTS movies (
     title text NOT NULL,
     year integer NOT NULL,
     genres text[] NOT NULL,
-    version uuid DEFAULT uuid_generate_v4()
+    version integer NOT NULL DEFAULT 1
 );

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 
 	"api.codepop.co.rs/internal/data"
 	"api.codepop.co.rs/internal/validator"
@@ -94,7 +95,7 @@ func (app *application) updateMovieHandler(w http.ResponseWriter, r *http.Reques
 	}
 
 	if r.Header.Get("X-Expected-Version") != "" {
-		if string(movie.Version) != r.Header.Get("X-Expected-Version") {
+		if strconv.FormatInt(int64(movie.Version), 32) != r.Header.Get("X-Expected-Version") {
 			app.editConflictResponse(w, r)
 			return
 		}
