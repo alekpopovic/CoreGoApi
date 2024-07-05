@@ -1,8 +1,6 @@
 package main
 
 import (
-	"context"
-	"database/sql"
 	"flag"
 	"fmt"
 	"log"
@@ -17,7 +15,10 @@ import (
 	_ "github.com/lib/pq"
 )
 
-const version string = "0.0.1"
+const (
+	version      string = "0.0.1"
+	requestIDKey int    = 0
+)
 
 type configuration struct {
 	port        int
@@ -61,17 +62,17 @@ func main() {
 
 	migrationDriver, err := postgres.WithInstance(db, &postgres.Config{})
 	if err != nil {
-		logger.Print(err, nil)
+		logger.Fatal(err)
 	}
 
 	migrator, err := migrate.NewWithDatabaseInstance(fmt.Sprintf("file:///%s/GoRestAPI/migrations", os.Getenv("HOME")), "postgres", migrationDriver)
 	if err != nil {
-		logger.Fatal(err, nil)
+		logger.Fatal(err)
 	}
 
 	err = migrator.Up()
 	if err != nil && err != migrate.ErrNoChange {
-		logger.Fatal(err, nil)
+		logger.Fatal(err)
 	}
 
 	logger.Printf("database migrations applied")
@@ -82,43 +83,21 @@ func main() {
 		models:        data.NewModels(db),
 	}
 
+	nextRequestID := func() string {
+		return fmt.Sprintf("%d", time.Now().UnixNano())
+	}
+
 	srv := &http.Server{
 		Addr:         fmt.Sprintf(":%d", conf.port),
-		Handler:      app.routes(),
+		Handler:      tracing(nextRequestID)(logging(logger)(app.routes())),
 		IdleTimeout:  time.Minute,
 		ReadTimeout:  10 * time.Second,
 		WriteTimeout: 30 * time.Second,
 	}
 
 	logger.Printf("starting %s server on %s", conf.environment, srv.Addr)
+
 	err = srv.ListenAndServe()
+
 	logger.Fatal(err)
-}
-
-func openDB(conf configuration) (*sql.DB, error) {
-
-	db, err := sql.Open("postgres", conf.db.dsn)
-	if err != nil {
-		return nil, err
-	}
-
-	db.SetMaxOpenConns(conf.db.maxOpenConns)
-	db.SetMaxIdleConns(conf.db.maxIdleConns)
-
-	duration, err := time.ParseDuration(conf.db.maxIdleTime)
-	if err != nil {
-		return nil, err
-	}
-
-	db.SetConnMaxIdleTime(duration)
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	err = db.PingContext(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	return db, nil
 }
