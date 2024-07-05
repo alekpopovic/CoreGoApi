@@ -12,12 +12,14 @@ var (
 
 type Models struct {
 	Users  UserModel
+	Tokens TokenModel
 	Movies MovieModel
 }
 
 func NewModels(db *sql.DB) Models {
 	return Models{
 		Users:  UserModel{DB: db},
+		Tokens: TokenModel{DB: db},
 		Movies: MovieModel{DB: db},
 	}
 }
