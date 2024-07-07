@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"strings"
 
 	"api.codepop.co.rs/internal/data"
 	"api.codepop.co.rs/internal/mailer"
@@ -35,11 +34,6 @@ func main() {
 	flag.StringVar(&conf.smtp.username, "smtp-username", "0abf276416b183", "SMTP username")
 	flag.StringVar(&conf.smtp.password, "smtp-password", "d8672aa2264bb5", "SMTP password")
 	flag.StringVar(&conf.smtp.sender, "smtp-sender", "Greenlight <no-reply@codepop.co.rs>", "SMTP sender")
-
-	flag.Func("cors-trusted-origins", "Trusted CORS origins (space separated)", func(val string) error {
-		conf.cors.trustedOrigins = strings.Fields(val)
-		return nil
-	})
 
 	flag.Parse()
 
