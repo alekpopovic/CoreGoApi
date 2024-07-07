@@ -53,7 +53,7 @@ func main() {
 		logger.Fatal(err)
 	}
 
-	migrator, err := migrate.NewWithDatabaseInstance(fmt.Sprintf("file:///%s/GoRestAPI/migrations", os.Getenv("HOME")), "postgres", migrationDriver)
+	migrator, err := migrate.NewWithDatabaseInstance(fmt.Sprintf("file:///%s/migrations", os.Getenv("GO_API_HOME")), "postgres", migrationDriver)
 	if err != nil {
 		logger.Fatal(err)
 	}

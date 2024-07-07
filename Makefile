@@ -101,3 +101,13 @@ production/deploy/api:
 		&& sudo mv ~/Caddyfile /etc/caddy/ \
 		&& sudo systemctl reload caddy \
 	'
+
+## dbuild: docker build
+.PHONY: dbuild
+dbuild:
+	docker build -t go-api:0.0.1 .
+
+## api: start api
+.PHONY: api
+api:
+	docker run --rm -it --network host --env-file .env -p 4000:4000/tcp --name go-api go-api:0.0.1
