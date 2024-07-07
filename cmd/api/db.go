@@ -16,7 +16,9 @@ func openDB(conf configuration) (*sql.DB, error) {
 			OnSuccess: func(ctx context.Context, query string, args []any, duration time.Duration) {
 				fmt.Printf("OnSuccess: %v %v %v\n", query, args, duration)
 			},
-		})
+		},
+	)
+
 	if err != nil {
 		panic(err)
 	}
@@ -35,8 +37,6 @@ func openDB(conf configuration) (*sql.DB, error) {
 	}
 
 	db.SetConnMaxIdleTime(duration)
-
-	//db.AddQueryHook(dbLogger{})
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
