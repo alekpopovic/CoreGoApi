@@ -25,8 +25,10 @@ func (app *application) routes() http.Handler {
 	router.HandlerFunc(http.MethodDelete, "/v1/movies/:id", app.requirePermission("movies:write", app.deleteMovieHandler))
 
 	return app.recoverPanic(
-		app.rateLimit(
-			app.authenticate(router),
+		app.enableCORS(
+			app.rateLimit(
+				app.authenticate(router),
+			),
 		),
 	)
 }
