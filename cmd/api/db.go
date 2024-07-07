@@ -3,23 +3,25 @@ package main
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"time"
+
+	"api.codepop.co.rs/internal/querypulse"
 )
 
-//type dbLogger struct{}
-
-//func (d dbLogger) BeforeQuery(c context.Context, q *pg.QueryEvent) (context.Context, error) {
-//	return c, nil
-//}
-
-//func (d dbLogger) AfterQuery(c context.Context, q *pg.QueryEvent) error {
-//	fmt.Println(q.FormattedQuery())
-//	return nil
-//}
-
 func openDB(conf configuration) (*sql.DB, error) {
+	driver, err := querypulse.Register(
+		"postgres",
+		querypulse.Options{
+			OnSuccess: func(ctx context.Context, query string, args []any, duration time.Duration) {
+				fmt.Printf("OnSuccess: %v %v %v\n", query, args, duration)
+			},
+		})
+	if err != nil {
+		panic(err)
+	}
 
-	db, err := sql.Open("postgres", conf.db.dsn)
+	db, err := sql.Open(driver, conf.db.dsn)
 	if err != nil {
 		return nil, err
 	}
