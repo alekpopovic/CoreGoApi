@@ -1,0 +1,11 @@
+**/.github
+**/.vscode
+**/bin
+**/chart
+.env.example
+deploy.yaml
+docker-compose.yaml
+Dockerfile
+Dockerfile.local
+LICENSE
+README.md
