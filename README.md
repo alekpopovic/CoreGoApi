@@ -1,1 +1,1 @@
-# GoRestAPI
+# go-api-template
