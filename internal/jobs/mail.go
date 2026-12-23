@@ -44,6 +44,7 @@ func (w Worker) Run(ctx context.Context) {
 				w.Logger.Error("token cleanup failed")
 			}
 		case <-poll.C:
+			w.notice(ctx)
 			for i := 0; i < 20 && ctx.Err() == nil; i++ {
 				found, err := w.Deliver(ctx)
 				if err != nil {

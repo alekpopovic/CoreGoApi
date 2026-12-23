@@ -13,6 +13,9 @@ import (
 
 func (app *application) routes() http.Handler {
 	router := httprouter.New()
+	for _, method := range []string{"GET", "PUT"} {
+		router.HandlerFunc(method, "/v1/me/notifications", app.requireActivatedUser(app.notices))
+	}
 	router.HandlerFunc("POST", "/v1/files", app.requireActivatedUser(app.upload))
 	router.HandlerFunc("GET", "/v1/files/:key", app.download)
 	router.HandlerFunc("DELETE", "/v1/files/:key", app.requireActivatedUser(app.deleteFile))

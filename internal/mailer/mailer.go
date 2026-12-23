@@ -24,7 +24,7 @@ func New(host string, port int, username, password, sender string) Mailer {
 	dialer.Timeout = 5 * time.Second
 
 	templates := make(map[string]*template.Template)
-	for _, name := range []string{"change.tmpl", "user_welcome.tmpl", "token_activation.tmpl", "token_password_reset.tmpl"} {
+	for _, name := range []string{"notice.tmpl", "change.tmpl", "user_welcome.tmpl", "token_activation.tmpl", "token_password_reset.tmpl"} {
 		templates[name] = template.Must(template.New("email").ParseFS(templateFS, "templates/"+name))
 	}
 	return Mailer{
