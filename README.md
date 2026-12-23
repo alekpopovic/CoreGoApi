@@ -176,3 +176,9 @@ Set `GO_API_FEATURES` to a comma-separated subset of `api-keys,dashboard,billing
 ## Outgoing notification signatures
 
 Set `NOTIFICATION_SIGNING_SECRET` on the worker to enable signing alongside existing bearer authentication. Use an independent random secret. Verify `X-CoreGo-Signature` in constant time against `v1=` followed by lowercase hex HMAC-SHA256 of the ASCII `X-CoreGo-Timestamp` (Unix seconds), a dot and the exact body bytes. Reject timestamps outside a short clock window and deduplicate by delivery ID.
+
+## Paddle Sandbox
+
+Billing only calls the Paddle Sandbox API. Set the `billing` feature, `PADDLE_SANDBOX_API_KEY` with transaction creation access, `PADDLE_SANDBOX_PRICE_ID` for a recurring price and `PADDLE_SANDBOX_WEBHOOK_SECRET` from the sandbox notification destination. Keep secrets in a secret manager. Configure a default payment link with sandbox Paddle.js and send subscription events to the public HTTPS endpoint `/v1/webhooks/paddle`. Keep server clocks synchronized. See [checkout transactions](https://developer.paddle.com/api-reference/transactions/create-transaction/) and [signature verification](https://developer.paddle.com/webhooks/about/signature-verification/).
+
+POST `/v1/me/checkout` as an activated user and open the returned checkout URL. Use Paddle's test payment methods. The API reuses links for 30 minutes and associates events via a random account reference. Check GET `/v1/me/subscription` after payment. Only verified, matching active or trialing subscriptions within the billing period enable Pro. Repeated or older events for the same subscription do not override newer state. Manage cancellations in Paddle Sandbox.

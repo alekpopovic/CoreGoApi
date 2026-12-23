@@ -6,6 +6,54 @@ info:
     sending an access token. The v1 contract accepts additive fields. Breaking changes
     use a new URL version.
 paths:
+  /v1/me/checkout:
+    post:
+      operationId: sandboxCheckout
+      summary: Start or reuse a Paddle Sandbox checkout (billing feature)
+      security: [{Bearer: []}]
+      responses:
+        '200':
+          description: Checkout link
+          content:
+            application/json:
+              schema: {type: object, properties: {checkout_url: {type: string, format: uri}}}
+        '409': {description: Active subscription or checkout in progress}
+        '503': {description: Sandbox unavailable}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/me/subscription:
+    get:
+      operationId: getSubscription
+      summary: Read current account subscription (billing feature)
+      security: [{Bearer: []}]
+      responses:
+        '200':
+          description: Current entitlements
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  subscription:
+                    type: object
+                    properties:
+                      status: {type: string}
+                      pro: {type: boolean}
+                      valid_until: {type: string, format: date-time}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/webhooks/paddle:
+    post:
+      operationId: receivePaddleEvent
+      summary: Receive signed Paddle Sandbox subscription events
+      security: [{PaddleSignature: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [event_id, event_type, occurred_at, data], properties: {event_id: {type: string}, event_type: {type: string}, occurred_at: {type: string, format: date-time}, data: {type: object}}}
+      responses:
+        '200': {description: Acknowledged}
+        '401': {description: Invalid or expired signature}
+        default: {$ref: '#/components/responses/Error'}
   /v1/me/keys:
     post:
       summary: Issue a read-only movie key for 30 days (api-keys feature)
@@ -1489,6 +1537,7 @@ paths:
       operationId: getMetrics
 components:
   securitySchemes:
+    PaddleSignature: {type: apiKey, in: header, name: Paddle-Signature}
     MovieKey: {type: apiKey, in: header, name: X-API-Key}
     Bearer:
       type: http

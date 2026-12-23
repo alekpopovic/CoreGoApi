@@ -10,7 +10,9 @@ import (
 	"time"
 )
 
+type Paddle struct{ Key, Secret, Price string }
 type Config struct {
+	Paddle       Paddle
 	Features     map[string]bool
 	Workers      int
 	Tracing      bool
@@ -54,6 +56,12 @@ func Load(args []string) (Config, error) {
 			c.Features[name] = true
 		default:
 			return c, fmt.Errorf("unknown GO_API_FEATURES entry")
+		}
+	}
+	if c.Features["billing"] {
+		c.Paddle = Paddle{Key: os.Getenv("PADDLE_SANDBOX_API_KEY"), Secret: os.Getenv("PADDLE_SANDBOX_WEBHOOK_SECRET"), Price: os.Getenv("PADDLE_SANDBOX_PRICE_ID")}
+		if c.Paddle.Key == "" || c.Paddle.Secret == "" || !strings.HasPrefix(c.Paddle.Price, "pri_") {
+			return c, fmt.Errorf("sandbox billing requires API key, price ID and webhook secret")
 		}
 	}
 	c.Tracing = os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT") != "" || os.Getenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT") != ""

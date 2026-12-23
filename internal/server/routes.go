@@ -19,6 +19,10 @@ func (app *application) routes() http.Handler {
 		mount(app, router)
 	}
 	app.organizationRoutes(router)
+	if app.configuration.Features["billing"] {
+		router.HandlerFunc("POST", "/v1/me/checkout", app.requireActivatedUser(app.billing))
+		router.HandlerFunc("GET", "/v1/me/subscription", app.requireActivatedUser(app.billing))
+	}
 	if app.configuration.Features["api-keys"] {
 		for _, method := range []string{"GET", "POST"} {
 			router.HandlerFunc(method, "/v1/me/keys", app.requirePermission("movies:read", app.keys))
@@ -77,6 +81,9 @@ func (app *application) routes() http.Handler {
 	router.HandlerFunc("PUT", "/v1/admin/users/:id/role", app.requirePermission("users:manage", app.setRole))
 
 	mux := http.NewServeMux()
+	if app.configuration.Features["billing"] {
+		mux.Handle("POST /v1/webhooks/paddle", app.recoverPanic(http.HandlerFunc(app.billing)))
+	}
 	if app.configuration.Environment == "development" {
 		docs.Mount(mux)
 	}

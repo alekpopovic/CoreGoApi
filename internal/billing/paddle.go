@@ -1,0 +1,115 @@
+package billing
+
+import (
+	"api.codepop.co.rs/internal/config"
+	"api.codepop.co.rs/internal/data"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	paddle "github.com/PaddleHQ/paddle-go-sdk/v4"
+	"io"
+	"net/http"
+	"net/url"
+	"time"
+)
+
+var ErrProvider = errors.New("sandbox checkout unavailable")
+var ErrSignature = errors.New("invalid notification signature")
+var ErrPayload = errors.New("invalid subscription event")
+
+type Service struct {
+	Models    data.Models
+	Config    config.Paddle
+	Transport http.RoundTripper
+}
+
+func (s Service) Checkout(ctx context.Context, user *data.User) (string, error) {
+	ref, link, err := s.Models.ReserveCheckout(ctx, user)
+	if err != nil || link != "" {
+		return link, err
+	}
+	link, err = s.create(ctx, ref)
+	if err != nil {
+		return "", err
+	}
+	return link, s.Models.SaveCheckout(ctx, ref, link)
+}
+func (s Service) create(ctx context.Context, ref string) (string, error) {
+	body, err := json.Marshal(map[string]any{"items": []any{map[string]any{"price_id": s.Config.Price, "quantity": 1}}, "custom_data": map[string]string{"corego_ref": ref}})
+	if err != nil {
+		return "", err
+	}
+	req, err := http.NewRequestWithContext(ctx, "POST", "https://sandbox-api.paddle.com/transactions", bytes.NewReader(body))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Authorization", "Bearer "+s.Config.Key)
+	req.Header.Set("Content-Type", "application/json")
+	client := http.Client{Transport: s.Transport, Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, err := client.Do(req)
+	if err != nil {
+		return "", ErrProvider
+	}
+	defer func() { _ = res.Body.Close() }()
+	var out struct {
+		Data struct{ Checkout struct{ URL string } }
+	}
+	if res.StatusCode/100 != 2 || json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&out) != nil {
+		return "", ErrProvider
+	}
+	link, err := url.Parse(out.Data.Checkout.URL)
+	if err != nil || link.Scheme != "https" || link.Host == "" || link.User != nil {
+		return "", ErrProvider
+	}
+	return link.String(), nil
+}
+
+type event struct {
+	ID   string    `json:"event_id"`
+	Kind string    `json:"event_type"`
+	At   time.Time `json:"occurred_at"`
+	Data struct {
+		ID, Status string
+		Custom     struct {
+			Reference string `json:"corego_ref"`
+		} `json:"custom_data"`
+		Period struct {
+			Until *time.Time `json:"ends_at"`
+		} `json:"current_billing_period"`
+		Items []struct{ Price struct{ ID string } }
+	}
+}
+
+func (s Service) Receive(r *http.Request) error {
+	ok, err := paddle.NewWebhookVerifier(s.Config.Secret, paddle.VerifierWithTimestampTolerance(5*time.Second)).Verify(r)
+	if err != nil || !ok {
+		return ErrSignature
+	}
+	var e event
+	if json.NewDecoder(r.Body).Decode(&e) != nil {
+		return ErrPayload
+	}
+	switch e.Kind {
+	case "subscription.created", "subscription.updated", "subscription.activated", "subscription.canceled", "subscription.paused", "subscription.resumed", "subscription.past_due", "subscription.trialing":
+	default:
+		return nil
+	}
+	d := e.Data
+	if d.Custom.Reference == "" {
+		return nil
+	}
+	if e.ID == "" || d.ID == "" || e.At.IsZero() || d.Status == "" {
+		return ErrPayload
+	}
+	matched := false
+	for _, item := range d.Items {
+		if item.Price.ID == s.Config.Price {
+			matched = true
+		}
+	}
+	if !matched {
+		d.Status = "unrecognized_plan"
+	}
+	return s.Models.ApplySubscription(r.Context(), d.Custom.Reference, d.ID, e.ID, d.Status, d.Period.Until, e.At)
+}
