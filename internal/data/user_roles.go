@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-func (m Models) ReplaceRoles(ctx context.Context, id int64, roles []string) error {
+func (m Models) ReplaceRoles(ctx context.Context, actor, id int64, roles []string) error {
 	return m.Transaction(ctx, func(tx Models) error {
 		res, err := tx.Users.DB.ExecContext(ctx, "UPDATE users SET version=version+1 WHERE id=$1", id)
 		if err != nil {
@@ -18,6 +18,9 @@ func (m Models) ReplaceRoles(ctx context.Context, id int64, roles []string) erro
 		}
 		if n == 0 {
 			return ErrRecordNotFound
+		}
+		if _, err = tx.Users.DB.ExecContext(ctx, `INSERT INTO role_history(actor,account,previous,assigned) VALUES($1,$2,ARRAY(SELECT role FROM user_roles WHERE user_id=$2 ORDER BY role),$3)`, actor, id, pq.Array(roles)); err != nil {
+			return err
 		}
 		if _, err := tx.Users.DB.ExecContext(ctx, `DELETE FROM users_permissions WHERE user_id=$1 AND permission_id IN
  (SELECT id FROM permissions WHERE code IN ('movies:read','movies:write','users:manage'))`, id); err != nil {

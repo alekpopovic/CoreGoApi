@@ -7,7 +7,7 @@ import (
 
 func TestInvalidRoleSets(t *testing.T) {
 	for _, roles := range [][]string{nil, {""}, {"reader", "reader"}} {
-		if SetRoles(t.Context(), data.Models{}, 1, roles) != ErrRole {
+		if SetRoles(t.Context(), data.Models{}, 2, 1, roles) != ErrRole {
 			t.Fatal("invalid roles accepted")
 		}
 	}

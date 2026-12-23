@@ -20,6 +20,7 @@ func (m Models) Cleanup(ctx context.Context, days int) (bool, error) {
 		claimed = true
 		if days > 0 {
 			for _, query := range []string{
+				"DELETE FROM role_history WHERE id IN (SELECT id FROM role_history WHERE created_at<now()-$1::int*interval '1 day' ORDER BY created_at LIMIT 10000)",
 				"DELETE FROM audit_events WHERE id IN (SELECT id FROM audit_events WHERE created_at<now()-$1::int*interval '1 day' ORDER BY created_at LIMIT 10000)",
 				"DELETE FROM org_events WHERE id IN (SELECT id FROM org_events WHERE created_at<now()-$1::int*interval '1 day' ORDER BY created_at LIMIT 10000)",
 			} {

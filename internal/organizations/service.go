@@ -71,10 +71,10 @@ func Execute(ctx context.Context, m data.Models, u *data.User, id int64, action,
 			return e
 		}
 		var role string
-		if e := tx.MemberRole(ctx, id, u.ID, &role); e != nil {
+		if e := tx.ScopeOrganization(ctx, id); e != nil {
 			return e
 		}
-		if e := tx.ScopeOrganization(ctx, id); e != nil {
+		if e := tx.MemberRole(ctx, id, u.ID, &role); e != nil {
 			return e
 		}
 		if action == "resources" || action == "add" {

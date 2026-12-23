@@ -6,7 +6,7 @@ import (
 	"api.codepop.co.rs/internal/data"
 )
 
-func SetRoles(ctx context.Context, m data.Models, id int64, roles []string) error {
+func SetRoles(ctx context.Context, m data.Models, actor, id int64, roles []string) error {
 	if len(roles) == 0 {
 		return ErrRole
 	}
@@ -17,7 +17,7 @@ func SetRoles(ctx context.Context, m data.Models, id int64, roles []string) erro
 		}
 		seen[role] = true
 	}
-	return m.ReplaceRoles(ctx, id, roles)
+	return m.ReplaceRoles(ctx, actor, id, roles)
 }
 
 func List(ctx context.Context, m data.Models, after int64) ([]data.User, error) {

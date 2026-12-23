@@ -1,0 +1,4 @@
+DROP TABLE role_history;
+DROP POLICY tenant_roles ON org_roles;
+ALTER TABLE org_roles NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE org_roles DISABLE ROW LEVEL SECURITY;

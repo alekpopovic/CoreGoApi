@@ -214,7 +214,7 @@ func (app *application) setRole(w http.ResponseWriter, r *http.Request) {
 		app.failedValidationResponse(w, r, map[string]string{"roles": "required"})
 		return
 	}
-	err = users.SetRoles(r.Context(), app.models, id, input.Roles)
+	err = users.SetRoles(r.Context(), app.models, app.contextGetUser(r).ID, id, input.Roles)
 	if errors.Is(err, users.ErrRole) {
 		app.failedValidationResponse(w, r, map[string]string{"role": "invalid role"})
 		return
