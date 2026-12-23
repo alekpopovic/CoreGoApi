@@ -50,6 +50,10 @@ func (a *application) adminSection(w http.ResponseWriter, r *http.Request) {
 			a.respond(w, r, 200, envelope{"features": flags}, nil)
 			return
 		}
+		if section == "endpoints" {
+			a.respond(w, r, 200, envelope{"endpoints": a.metrics.endpoints()}, nil)
+			return
+		}
 		if section == "performance" {
 			buckets := make([]uint64, len(limits))
 			for i := range buckets {

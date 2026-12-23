@@ -190,3 +190,15 @@ func TestIdentityLimits(t *testing.T) {
 		}
 	}
 }
+
+func TestEndpointCounts(t *testing.T) {
+	a := &application{}
+	h := a.routes()
+	for _, path := range []string{"/v1/movies/42", "/v1/movies/86", "/absent"} {
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", path, nil))
+	}
+	counts := a.metrics.endpoints()
+	if counts["GET /v1/movies/:id"] != 2 || len(counts) != 1 {
+		t.Fatal(counts)
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"log/slog"
+	"sync/atomic"
 	"time"
 
 	_ "github.com/lib/pq"
@@ -12,6 +13,9 @@ import (
 	"api.codepop.co.rs/internal/querypulse"
 )
 
+var slowOperations atomic.Uint64
+
+func SlowOperations() uint64 { return slowOperations.Load() }
 func Open(conf config.Config) (*sql.DB, error) {
 	duration, err := time.ParseDuration(conf.DB.MaxIdleTime)
 	if err != nil {
@@ -23,6 +27,7 @@ func Open(conf config.Config) (*sql.DB, error) {
 		querypulse.Options{
 			MinimumDuration: 500 * time.Millisecond,
 			OnSuccess: func(ctx context.Context, query string, args []any, duration time.Duration) {
+				slowOperations.Add(1)
 				slog.Warn("slow SQL operation", "duration_ms", duration.Milliseconds())
 			},
 		},

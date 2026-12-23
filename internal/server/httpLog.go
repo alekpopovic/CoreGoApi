@@ -1,12 +1,15 @@
 package server
 
 import (
+	"api.codepop.co.rs/internal/database"
 	"context"
 	"crypto/rand"
 	"fmt"
+	"github.com/julienschmidt/httprouter"
 	"net/http"
 	"runtime"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -14,6 +17,7 @@ import (
 var limits = []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30}
 
 type metrics struct {
+	routes                sync.Map
 	buckets               [12]atomic.Uint64
 	total, errors, micros atomic.Uint64
 }
@@ -100,6 +104,10 @@ func (app *application) audited(next http.Handler) http.Handler {
 
 func (app *application) scrape(w http.ResponseWriter, r *http.Request) {
 	stats := app.models.DB.Stats()
+	for label, n := range app.metrics.endpoints() {
+		_, _ = fmt.Fprintf(w, "corego_route_requests_total{route=%q} %d\n", label, n)
+	}
+	_, _ = fmt.Fprintf(w, "corego_slow_sql_total %d\n", database.SlowOperations())
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4")
 	var failed, queued int
 	if err := app.models.MailCounts(r.Context(), &failed, &queued); err != nil {
@@ -127,4 +135,30 @@ corego_db_connections_open %d
 corego_db_connections_in_use %d
 corego_db_wait_total %d
 `, app.metrics.total.Load(), app.metrics.errors.Load(), float64(app.metrics.micros.Load())/1e6, app.metrics.total.Load(), stats.OpenConnections, stats.InUse, stats.WaitCount)
+}
+
+// Record only matched routes. Discard parameter values to bound metric cardinality.
+func (a *application) countRoutes(router *httprouter.Router) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if handler, params, _ := router.Lookup(r.Method, r.URL.Path); handler != nil {
+			segments := strings.Split(r.URL.Path, "/")
+			for i, segment := range segments {
+				for _, p := range params {
+					if segment == p.Value {
+						segments[i] = ":" + p.Key
+						break
+					}
+				}
+			}
+			label := r.Method + " " + strings.Join(segments, "/")
+			raw, _ := a.metrics.routes.LoadOrStore(label, new(atomic.Uint64))
+			raw.(*atomic.Uint64).Add(1)
+		}
+		router.ServeHTTP(w, r)
+	})
+}
+func (m *metrics) endpoints() map[string]uint64 {
+	out := map[string]uint64{}
+	m.routes.Range(func(k, v any) bool { out[k.(string)] = v.(*atomic.Uint64).Load(); return true })
+	return out
 }

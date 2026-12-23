@@ -8,3 +8,12 @@ groups:
         expr: corego_failed_jobs > 0
       - alert: ServerErrors
         expr: rate(corego_server_errors_total[5m]) > 0.1
+      - alert: HighAPILatency
+        expr: histogram_quantile(0.95, sum by (le) (rate(corego_request_duration_seconds_bucket[5m]))) > 0.5
+        for: 5m
+      - alert: SlowDatabaseOperations
+        expr: increase(corego_slow_sql_total[5m]) > 10
+        for: 2m
+      - alert: DeliveryRetriesExhausted
+        expr: corego_failed_deliveries > 0
+        for: 1m
