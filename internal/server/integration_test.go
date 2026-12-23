@@ -387,3 +387,18 @@ func TestOrganizations(t *testing.T) {
 	f.request("DELETE", path, "", 200)
 	f.request("GET", path, "", 404)
 }
+
+func TestQueuedEmail(t *testing.T) {
+	f := setup(t)
+	f.register("change@example.org")
+	f.login("change@example.org")
+	f.request("POST", "/v1/me/email", `{"password":"test-password","email":"newmail@example.org"}`, 200)
+	if len(f.inbox) > 0 {
+		t.Fatal("sent before worker")
+	}
+	code := f.delivered(t, "Token")
+	f.request("PUT", "/v1/me/email", fmt.Sprintf(`{"password":"test-password","token":%q}`, code), 200)
+	f.request("GET", "/v1/me", "", 401)
+	f.bearer = ""
+	f.login("newmail@example.org")
+}

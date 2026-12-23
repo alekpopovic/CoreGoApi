@@ -68,8 +68,8 @@ func (w Worker) Deliver(ctx context.Context) (bool, error) {
 	var attempt int
 	err := w.Models.Transaction(ctx, func(tx data.Models) error {
 		var current bool
-		err := tx.Users.DB.QueryRowContext(ctx, `SELECT j.id,u.id,u.email,j.kind,j.attempts+1,
- (u.version=j.user_version AND u.activated=(j.kind='password-reset'))
+		err := tx.Users.DB.QueryRowContext(ctx, `SELECT j.id,u.id,coalesce(j.destination,u.email),j.kind,j.attempts+1,
+ (u.version=j.user_version AND u.activated=(j.kind IN ('password-reset','email-change')))
  FROM mail_jobs j JOIN users u ON u.id=j.user_id
  WHERE failed_at IS NULL AND due<=now() ORDER BY priority DESC,due,j.id LIMIT 1 FOR UPDATE OF u,j SKIP LOCKED`).Scan(&id, &uid, &email, &kind, &attempt, &current)
 		if err != nil {
@@ -91,6 +91,14 @@ func (w Worker) Deliver(ctx context.Context) (bool, error) {
 		scope, key, ttl := data.ScopeActivation, "activationToken", 72*time.Hour
 		template = "token_activation.tmpl"
 		switch kind {
+		case "email-change":
+			template = "change.tmpl"
+			code, e := tx.Users.ChangeCode(ctx, uid, email)
+			if e != nil {
+				return e
+			}
+			values = map[string]any{"Token": code}
+			return nil
 		case "welcome":
 			template = "user_welcome.tmpl"
 		case data.ScopePasswordReset:

@@ -149,7 +149,7 @@ paths:
                   type: string
   /v1/me/email:
     post:
-      summary: Request email change
+      summary: Queue email change confirmation (valid for 15 minutes from dispatch)
       operationId: requestEmailChange
       security:
       - Bearer: []
