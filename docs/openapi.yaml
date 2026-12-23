@@ -1210,7 +1210,7 @@ paths:
       security:
       - Bearer: []
       parameters:
-      - {name: after, in: query, schema: {type: integer, minimum: 0}}
+      - {name: after, in: query, schema: {type: integer, minimum: 0}, description: 'Positive cursors require sort=id and page=1.'}
       - name: page
         in: query
         required: false
@@ -1300,7 +1300,7 @@ paths:
               - genres
       operationId: postV1Movies
       parameters:
-      - {name: Idempotency-Key, in: header, schema: {type: string}}
+      - {name: Idempotency-Key, in: header, schema: {type: string, maxLength: 128}, description: 'Reuse with the same payload. A different payload returns 409.'}
   /v1/movies/{id}:
     get:
       summary: Get movie details (movies:read)
@@ -1309,6 +1309,10 @@ paths:
       responses:
         '200':
           description: Success
+          headers:
+            ETag:
+              description: Quoted movie version for If-Match
+              schema: {type: string}
           content:
             application/json:
               schema:
@@ -1333,9 +1337,14 @@ paths:
       tags:
       - movies
       responses:
+        '409': {description: Version conflict}
         '412': {description: Stale ETag}
         '200':
           description: Success
+          headers:
+            ETag:
+              description: Quoted movie version for If-Match
+              schema: {type: string}
           content:
             application/json:
               schema:
