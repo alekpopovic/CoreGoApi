@@ -1,11 +1,14 @@
 package server
 
 import (
+	"crypto/sha256"
+	"database/sql"
 	"errors"
 	"fmt"
 	"net"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -233,4 +236,81 @@ func (app *application) requirePermission(code string, next http.HandlerFunc) ht
 	}
 
 	return app.requireActivatedUser(fn)
+}
+
+// Count authenticated identities separately from the pre-authentication IP budget.
+func (app *application) identityLimits(next http.Handler) http.Handler {
+	cfg := app.configuration.Limiter
+	if !cfg.Enabled {
+		return next
+	}
+	type bucket struct {
+		limiter *rate.Limiter
+		seen    time.Time
+	}
+	var mu sync.Mutex
+	buckets := map[string]*bucket{}
+	sweep := time.Now()
+	allow := func(r *http.Request, key string, factor int) (bool, error) {
+		if app.cache != nil {
+			return app.cache.Allow(r.Context(), key, factor*(cfg.Burst+int(60*cfg.RPS)), time.Minute)
+		}
+		now := time.Now()
+		mu.Lock()
+		defer mu.Unlock()
+		if now.Sub(sweep) > time.Minute {
+			for k, b := range buckets {
+				if now.Sub(b.seen) > 3*time.Minute {
+					delete(buckets, k)
+				}
+			}
+			sweep = now
+		}
+		b := buckets[key]
+		if b == nil {
+			b = &bucket{limiter: rate.NewLimiter(rate.Limit(cfg.RPS*float64(factor)), cfg.Burst*factor)}
+			buckets[key] = b
+		}
+		b.seen = now
+		return b.limiter.Allow(), nil
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		u := app.contextGetUser(r)
+		if u.IsAnonymous() {
+			next.ServeHTTP(w, r)
+			return
+		}
+		check := func(key string, factor int) bool {
+			ok, err := allow(r, key, factor)
+			if err != nil {
+				app.errorResponse(w, r, 503, "rate limiter unavailable")
+				return false
+			}
+			if !ok {
+				app.rateLimitExceededResponse(w, r)
+			}
+			return ok
+		}
+		if key := r.Header.Get("X-API-Key"); key != "" && !check(fmt.Sprintf("key:%x", sha256.Sum256([]byte(key))), 1) {
+			return
+		}
+		if !check(fmt.Sprintf("user:%d", u.ID), 2) {
+			return
+		}
+		if tail, found := strings.CutPrefix(r.URL.Path, "/v1/organizations/"); found {
+			part, _, _ := strings.Cut(tail, "/")
+			if id, e := strconv.ParseInt(part, 10, 64); e == nil && id > 0 {
+				var role string
+				e = app.models.MemberRole(r.Context(), id, u.ID, &role)
+				if e != nil && !errors.Is(e, sql.ErrNoRows) {
+					app.serverErrorResponse(w, r, e)
+					return
+				}
+				if e == nil && !check(fmt.Sprintf("org:%d", id), 10) {
+					return
+				}
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
 }

@@ -128,7 +128,7 @@ func (app *application) routes() http.Handler {
 	mux.Handle("/", app.recoverPanic(
 		app.enableCORS(
 			app.rateLimit(
-				app.authenticate(app.audited(router)),
+				app.authenticate(app.identityLimits(app.audited(router))),
 			),
 		),
 	))

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"api.codepop.co.rs/internal/data"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -165,6 +166,27 @@ func TestSerbianMessages(t *testing.T) {
 		h.ServeHTTP(w, req)
 		if w.Code != 401 || strings.Contains(w.Body.String(), "Prijavite se") != (lang == "sr" || lang == "sr-Latn-RS") {
 			t.Error(lang, w.Code)
+		}
+	}
+}
+
+func TestIdentityLimits(t *testing.T) {
+	a := &application{}
+	a.configuration.Limiter.Enabled = true
+	a.configuration.Limiter.Burst = 1
+	a.configuration.Limiter.RPS = .01
+	h := a.identityLimits(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) }))
+	for _, tc := range []struct {
+		id     int64
+		key    string
+		status int
+	}{{1, "first", 204}, {1, "first", 429}, {1, "second", 204}, {1, "", 429}, {2, "", 204}} {
+		r := a.contextSetUser(httptest.NewRequest("GET", "/v1/movies", nil), &data.User{ID: tc.id})
+		r.Header.Set("X-API-Key", tc.key)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != tc.status {
+			t.Fatal(w.Code)
 		}
 	}
 }
