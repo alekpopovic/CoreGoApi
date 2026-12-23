@@ -1,11 +1,15 @@
 package server
 
 import (
+	"api.codepop.co.rs/internal/billing"
 	"api.codepop.co.rs/internal/config"
 	"api.codepop.co.rs/internal/data"
 	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -73,5 +77,84 @@ func TestPaddleSubscription(t *testing.T) {
 	sub, err := f.models.Subscription(t.Context(), id)
 	if err != nil || sub.Pro || sub.Status != "canceled" {
 		t.Fatal("stale update applied")
+	}
+}
+
+type sandboxTransport func(*http.Request) (*http.Response, error)
+
+func (fn sandboxTransport) RoundTrip(r *http.Request) (*http.Response, error) { return fn(r) }
+
+func TestReconcileSandbox(t *testing.T) {
+	f := setup(t)
+	ctx := t.Context()
+	f.register("sync@example.org")
+	u, err := f.models.Users.GetByEmail(ctx, "sync@example.org")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ref, attempt string
+	var calls int
+	s := billing.Service{Models: f.models, Config: config.Paddle{Price: "pri_m", Annual: "pri_a"}}
+	s.Transport = sandboxTransport(func(r *http.Request) (*http.Response, error) {
+		calls++
+		if r.URL.Host != "sandbox-api.paddle.com" {
+			t.Fatal("unexpected host")
+		}
+		var body string
+		switch r.Method + " " + r.URL.Path {
+		case "POST /transactions":
+			var input struct {
+				Custom map[string]string `json:"custom_data"`
+			}
+			if json.NewDecoder(r.Body).Decode(&input) != nil {
+				t.Fatal("checkout payload")
+			}
+			ref, attempt = input.Custom["corego_ref"], input.Custom["attempt"]
+			body = `{"data":{"checkout":{"url":"https://example.org/checkout"}}}`
+		case "GET /transactions":
+			body = fmt.Sprintf(`{"data":[{"id":"txn_sync","updated_at":"2026-01-01T00:00:00Z","status":"completed","custom_data":{"corego_ref":%q,"attempt":%q},"currency_code":"USD","details":{"totals":{"total":"1000"}}}]}`, ref, attempt)
+		case "GET /subscriptions":
+			body = fmt.Sprintf(`{"data":[{"id":"sub_sync","updated_at":"2026-01-01T00:00:00Z","status":"active","customer_id":"ctm_sync","custom_data":{"corego_ref":%q,"attempt":%q},"items":[{"price":{"id":"pri_a"}}],"current_billing_period":{"ends_at":"2099-01-01T00:00:00Z"}}]}`, ref, attempt)
+		case "GET /transactions/txn_sync/invoice":
+			body = `{"data":{"url":"https://example.org/invoice"}}`
+		case "GET /customers/ctm_sync":
+			body = `{"data":{"email":"sync@example.org"}}`
+		case "POST /customers/ctm_sync/portal-sessions":
+			body = `{"data":{"urls":{"general":{"overview":"https://example.org/portal"}}}}`
+		case "PATCH /subscriptions/sub_sync", "POST /subscriptions/sub_sync/cancel":
+			body = "{}"
+		default:
+			t.Fatal("unexpected operation")
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})
+	for range 2 {
+		if link, e := s.Checkout(ctx, u); e != nil || link == "" {
+			t.Fatal(e)
+		}
+	}
+	if err = f.models.ApplySubscription(ctx, ref, "sub_wrong", "evt_wrong", "active", "", "invalid", nil, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if sub, e := f.models.Subscription(ctx, u.ID); e != nil || sub.Status != "free" {
+		t.Fatal("unknown attempt accepted")
+	}
+	for range 2 {
+		s.Reconcile(ctx, f.logger)
+	}
+	if calls != 3 {
+		t.Fatal("unexpected number of provider calls", calls)
+	}
+	if sub, e := f.models.Subscription(ctx, u.ID); e != nil || !sub.Pro {
+		t.Fatal("missing synchronized plan")
+	}
+	for action, want := range map[string]string{"invoice": "https://example.org/invoice", "portal": "https://example.org/portal", "cancel": "submitted", "change": "submitted"} {
+		if got, e := s.Manage(ctx, u, action, "txn_sync"); e != nil || got != want {
+			t.Fatal(action, e)
+		}
+	}
+	u.Email = "different@example.org"
+	if _, e := s.Manage(ctx, u, "portal", ""); e != data.ErrRecordNotFound {
+		t.Fatal("portal identity mismatch")
 	}
 }

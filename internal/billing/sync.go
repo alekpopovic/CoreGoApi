@@ -89,15 +89,20 @@ func (s Service) Run(ctx context.Context, logger *slog.Logger) {
 	ticks := time.NewTicker(30 * time.Second)
 	defer ticks.Stop()
 	for {
-		for _, collection := range []string{"transactions", "subscriptions"} {
-			if err := s.syncPage(ctx, collection); err != nil && ctx.Err() == nil {
-				logger.Error("Paddle reconciliation failed", "collection", collection)
-			}
-		}
+		s.Reconcile(ctx, logger)
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticks.C:
+		}
+	}
+}
+
+// Reconcile processes at most one leased page per collection.
+func (s Service) Reconcile(ctx context.Context, logger *slog.Logger) {
+	for _, collection := range []string{"transactions", "subscriptions"} {
+		if err := s.syncPage(ctx, collection); err != nil && ctx.Err() == nil {
+			logger.Error("Paddle reconciliation failed", "collection", collection)
 		}
 	}
 }

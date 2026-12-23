@@ -40,13 +40,7 @@ func (m Models) ReserveCheckout(ctx context.Context, u *User, selection string, 
 				return e
 			}
 		}
-		s, e := tx.ScopedSubscription(ctx, u.ID, org)
-		if e != nil {
-			return e
-		}
-		if s.Pro || s.Status == "past_due" {
-			return ErrEditConflict
-		}
+		var e error
 		db := tx.Users.DB
 		if _, e = db.ExecContext(ctx, "INSERT INTO billing_accounts(user_id,reference) VALUES($1,$2) ON CONFLICT DO NOTHING", u.ID, rand.Text()); e != nil {
 			return e
@@ -55,6 +49,13 @@ func (m Models) ReserveCheckout(ctx context.Context, u *User, selection string, 
 		var previous string
 		if e = db.QueryRowContext(ctx, "SELECT reference,coalesce(attempt,''),coalesce(selection,''),coalesce(checkout_url,''),coalesce(reserved_until>now(),false) FROM billing_accounts WHERE user_id=$1 FOR UPDATE", u.ID).Scan(&ref, &attempt, &previous, &link, &busy); e != nil {
 			return e
+		}
+		s, e := tx.ScopedSubscription(ctx, u.ID, org)
+		if e != nil {
+			return e
+		}
+		if s.Pro || s.Status == "past_due" {
+			return ErrEditConflict
 		}
 		if busy {
 			if link == "" || selection != previous {
@@ -96,8 +97,18 @@ func (m Models) ApplySubscription(ctx context.Context, ref, sub, event, status, 
 		if err != nil {
 			return err
 		}
-		res, err := db.ExecContext(ctx, `INSERT INTO subscriptions(id,user_id,event_id,status,valid_until,occurred_at,customer,organization) VALUES($1,$2,$3,$4,$5,$6,$7,coalesce((SELECT organization FROM checkout_scopes WHERE reference=$8 AND attempt=$9),0))
-ON CONFLICT(id) DO UPDATE SET customer=$7,event_id=$3,status=$4,valid_until=$5,occurred_at=$6 WHERE subscriptions.user_id=$2 AND subscriptions.occurred_at<$6 AND subscriptions.event_id<>$3`, sub, id, event, status, until, at, customer, ref, attempt)
+		var org int64
+		if attempt != "" {
+			err = db.QueryRowContext(ctx, "SELECT organization FROM checkout_scopes WHERE reference=$1 AND attempt=$2", ref, attempt).Scan(&org)
+			if errors.Is(err, sql.ErrNoRows) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+		}
+		res, err := db.ExecContext(ctx, `INSERT INTO subscriptions(id,user_id,event_id,status,valid_until,occurred_at,customer,organization) VALUES($1,$2,$3,$4,$5,$6,$7,$8)
+ON CONFLICT(id) DO UPDATE SET customer=$7,event_id=$3,status=$4,valid_until=$5,occurred_at=$6 WHERE subscriptions.user_id=$2 AND subscriptions.occurred_at<$6 AND subscriptions.event_id<>$3`, sub, id, event, status, until, at, customer, org)
 		if err != nil {
 			return err
 		}
