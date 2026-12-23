@@ -19,7 +19,10 @@ done
 opts=(--network "$net" --read-only --cap-drop=ALL --security-opt no-new-privileges --rm
   -e GO_API_DB_DSN=postgres://postgres:local_test@db/postgres?sslmode=disable)
 docker run "${opts[@]}" --entrypoint /app/migrate "$image" up
-api=$(docker run -d "${opts[@]}" -e SMTP_HOST=mail -e SMTP_PORT=1025 -p 127.0.0.1::4000 "$image")
+extra=()
+flags=()
+if [[ -n "${ISOLATED_LOAD:-}" ]]; then extra=(--network-alias api); flags=(-limiter-enabled=false); fi
+api=$(docker run -d "${opts[@]}" "${extra[@]}" -e SMTP_HOST=mail -e SMTP_PORT=1025 -p 127.0.0.1::4000 "$image" "${flags[@]}")
 test "$(docker inspect -f '{{.Config.User}}' "$api")" = "65532:65532"
 url=http://$(docker port "$api" 4000/tcp)
 inbox=http://$(docker port "$mail" 8025/tcp)
@@ -32,10 +35,16 @@ for i in {1..15}; do
   sleep 1
 done
 curl -fsS "$inbox/api/v1/messages" | grep -q 'test@example.org'
-docker exec "$db" createdb -U postgres restored
-docker exec "$db" pg_dump -U postgres -Fc postgres |
-  docker exec -i "$db" pg_restore -U postgres --exit-on-error -d restored
+docker exec -i -e PGDATABASE=postgres -e PGUSER=postgres -e BACKUP_DIR=/tmp/check "$db" sh -s < scripts/backup.sh
+archive=$(docker exec "$db" sh -ec 'ls /tmp/check/*.dump')
+docker exec -i -e PGUSER=postgres "$db" sh -s -- "$archive" restored < scripts/restore.sh
 test "$(docker exec "$db" psql -U postgres -d restored -Atc 'SELECT count(*) FROM users')" = 1
+if [[ -n "${ISOLATED_LOAD:-}" ]]; then
+  docker exec "$db" psql -U postgres -q -v ON_ERROR_STOP=1 -c "UPDATE users SET activated=true"
+  docker run --rm --network "$net" -v "$PWD/tests/load:/load:ro" \
+    -e PROFILE="$ISOLATED_LOAD" -e URL=http://api:4000 -e ISOLATED=true \
+    grafana/k6:1.0.0 run /load/api.js
+fi
 exit_status=$(mktemp)
 docker wait "$api" > "$exit_status" &
 waiter=$!

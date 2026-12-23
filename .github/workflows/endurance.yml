@@ -1,0 +1,22 @@
+name: Isolated load test
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: k6 profile
+        type: choice
+        options: [smoke, load, stress, soak]
+        required: true
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: make docker-build smoke
+        env:
+          ISOLATED_LOAD: ${{ inputs.profile }}
