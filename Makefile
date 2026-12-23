@@ -1,118 +1,65 @@
-#include .envrc
+SHELL := /bin/sh
+GO_BIN := $(shell mise which go 2>/dev/null || command -v go)
+export PATH := $(CURDIR)/tmp/tools:$(dir $(GO_BIN)):$(PATH)
+unexport GOROOT
+export GO_API_HOME ?= $(CURDIR)
+export GO_API_DB_DSN ?= postgres://postgres:postgres@127.0.0.1:5433/go_api?sslmode=disable
 
-# ==================================================================================== #
-# HELPERS
-# ==================================================================================== #
-
-## help: print this help message
-.PHONY: help
+.PHONY: help setup dev up down restart logs check test build run/api db/psql db/migrations/new db/migrations/up migrate-new dbuild
 help:
-	@echo 'Usage:'
-	@sed -n 's/^##//p' ${MAKEFILE_LIST} | column -t -s ':' |  sed -e 's/^/ /'
+	@sed -n 's/^## //p' Makefile
 
-.PHONY: confirm
-confirm:
-	@echo -n 'Are you sure? [y/N] ' && read ans && [ $${ans:-N} = y ]
+## setup - download dependencies and create local configuration
+setup:
+	@test -f .env || cp .env.example .env
+	go mod download
+	docker compose config -q
 
-# ==================================================================================== #
-# DEVELOPMENT
-# ==================================================================================== #
+## dev / up - start local services with hot reload
+dev up:
+	docker compose up -d --build --wait
 
-## run/api: run the cmd/api application
-.PHONY: run/api
+## down - stop services and retain the database volume
+down:
+	docker compose down
+
+## restart - restart the API
+restart:
+	docker compose restart api
+
+## logs - stream local service logs
+logs:
+	docker compose logs -f
+
+## run/api - run the Go server on the host
 run/api:
-	go run ./cmd/api -db-dsn=${GO_API_DB_DSN}
+	go run ./cmd/api
 
-## db/psql: connect to the database using psql
-.PHONY: db/psql
+## db/psql - open a shell inside the local database
 db/psql:
-	psql ${GO_API_DB_DSN}
+	docker compose exec postgres psql -U postgres -d go_api
 
-## db/migrations/new name=$1: create a new database migration
-.PHONY: db/migrations/new
-db/migrations/new:
-	@echo 'Creating migration files for ${name}...'
-	migrate create -seq -ext=.sql -dir=./migrations ${name}
+## migrate-new name=... - create paired migration files with the migrate CLI
+migrate-new db/migrations/new:
+	@test -n "$(name)"
+	migrate create -seq -ext sql -dir migrations "$(name)"
 
-## db/migrations/up: apply all up database migrations
-.PHONY: db/migrations/up
-db/migrations/up: confirm
-	@echo 'Running up migrations...'
-	migrate -path ./migrations -database ${GO_API_DB_DSN} up
+db/migrations/up:
+	migrate -path migrations -database "$$GO_API_DB_DSN" up
 
-# ==================================================================================== #
-# QUALITY CONTROL
-# ==================================================================================== #
-
-## check: verify modules, formatting, vet, test and build
-.PHONY: check
+## check - verify dependencies, formatting, vet, tests and build
 check:
 	@.codex/check.sh
 
-## audit: tidy and vendor dependencies and format, vet and test all code
-.PHONY: audit
-audit: vendor
-	@echo 'Formatting code...'
-	go fmt ./...
-	@echo 'Vetting code...'
-	go vet ./...
-	staticcheck ./...
-	@echo 'Running tests...'
-	go test -race -vet=off ./...
+## test - run tests with the race detector
+test:
+	go test -race ./...
 
-## vendor: tidy and vendor dependencies
-.PHONY: vendor
-vendor:
-	@echo 'Tidying and verifying module dependencies...'
-	go mod tidy
-	go mod verify
-	@echo 'Vendoring dependencies...'
-	go mod vendor
-
-# ==================================================================================== #
-# BUILD
-# ==================================================================================== #
-
-## build: build the cmd/api application
-.PHONY: build
+## build - compile the API for the current host
 build:
-	@echo 'Building cmd/api...'
-	go build -ldflags="-s" -o=./bin/api ./cmd/api
-	GOOS=linux GOARCH=amd64 go build -ldflags="-s" -o=./bin/linux_amd64/api ./cmd/api
+	go build -trimpath -o bin/api ./cmd/api
 
-# ==================================================================================== #
-# PRODUCTION
-# ==================================================================================== #
-
-production_host_ip = "your.ip.address"
-
-## production/connect: connect to the production server
-.PHONY: production/connect
-production/connect:
-	ssh greenlight@${production_host_ip}
-
-## production/deploy/api: deploy the api to production
-.PHONY: production/deploy/api
-production/deploy/api:
-	rsync -P ./bin/linux_amd64/api greenlight@${production_host_ip}:~
-	rsync -rP --delete ./migrations greenlight@${production_host_ip}:~
-	rsync -P ./remote/production/api.service greenlight@${production_host_ip}:~
-	rsync -P ./remote/production/Caddyfile greenlight@${production_host_ip}:~
-	ssh -t greenlight@${production_host_ip} '\
-		migrate -path ~/migrations -database $$GO_API_DB_DSN up \
-		&& sudo mv ~/api.service /etc/systemd/system/ \
-		&& sudo systemctl enable api \
-		&& sudo systemctl restart api \
-		&& sudo mv ~/Caddyfile /etc/caddy/ \
-		&& sudo systemctl reload caddy \
-	'
-
-## dbuild: docker build
-.PHONY: dbuild
-dbuild:
-	docker build -t go-api:0.0.1 .
-
-## api: start api
-.PHONY: api
-api:
-	docker run --rm -it --network host --env-file .env -p 4000:4000/tcp --name go-api go-api:0.0.1
+## docker-build - build the production image
+.PHONY: docker-build
+dbuild docker-build:
+	docker build -t coregoapi:local .

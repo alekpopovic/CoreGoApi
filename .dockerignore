@@ -14,3 +14,6 @@ README.md
 .git
 .codex
 compose.yaml
+
+tmp/
+vendor/

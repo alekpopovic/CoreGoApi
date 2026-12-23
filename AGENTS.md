@@ -11,7 +11,7 @@
 
 - Use Go 1.27.5. If the shell selects another version, run `mise exec -- go ...` and `mise exec -- gofmt ...`. Keep `go.mod`, `mise.toml`, `Dockerfile`, and `Dockerfile.local` in sync when upgrading Go.
 - Run `make check` from the repository root. For concurrency changes, also run `.codex/check.sh -race`. To run the anonymous route tests alone, use `mise exec -- go test ./cmd/api -run TestAnonymousRoutes -v`.
-- Format only the Go files you change. The broader `make audit` target updates module files, regenerates `vendor/`, formats the codebase, and requires Staticcheck.
+- Format only the Go files you change. Run `make help` to discover available targets.
 - Follow [README.md](README.md) to start the server. Startup applies migrations automatically, so use a dedicated development database. Keep connection strings, SMTP passwords, tokens, and raw SQL arguments out of reports.
 
 ## Request flow and architecture

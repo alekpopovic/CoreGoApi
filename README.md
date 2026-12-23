@@ -20,7 +20,7 @@ To run PostgreSQL in Docker and the API on your host, start by creating the Comp
 
 ```sh
 test -f .env || cp .env.example .env
-docker compose up -d postgres
+docker compose up -d postgres mailpit
 docker compose exec postgres pg_isready -h 127.0.0.1 -U postgres -d go_api
 ```
 
@@ -61,8 +61,12 @@ The health check returns HTTP 200 with status `available`. The movies request re
 
 Movie endpoints require an activated account and an `Authorization: Bearer <token>` header. New accounts receive only `movies:read`.
 
-Activation and password recovery require an SMTP server. The default address is `localhost:1025`. The Compose configuration does not include an SMTP service.
+Activation and password recovery require an SMTP server. The default address is `localhost:1025`. Compose includes Mailpit. View messages at http://localhost:8025.
 
 ## Before production
 
-Remove the default SMTP credentials from `cmd/api/main.go` and rotate them if they have been used. The SQL logger in `cmd/api/db.go` prints query arguments that may contain user data. Disable argument logging or redact sensitive values before processing real accounts.
+Rotate any SMTP credentials previously committed to the repository. Configure SMTP_HOST, SMTP_PORT, SMTP_USERNAME, SMTP_PASSWORD and SMTP_SENDER through the environment.
+
+## Local tools
+
+Run `make setup` and `make dev` to start the API with Air, PostgreSQL and Mailpit. Run `make logs` for service logs and `make down` to stop. Compose binds local ports to loopback and overrides the database and email settings for development. Optional services are available with `docker compose --profile tools --profile cache up -d` (Adminer on 8080 and Redis on 6379). The API does not depend on them.
