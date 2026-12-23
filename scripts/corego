@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+case "${1:-help}" in
+  module) cd "$(dirname "$0")/.." && exec make module "name=${2:?module name required}" ;;
+  overview) path=overview ;;
+  list)
+    case "${2:-}" in
+      users|queue|permissions|keys|sessions|features|audit|plans|recurring|churn|revenue|errors|webhooks) path=console/$2 ;;
+      *) echo 'Choose a console section.' >&2; exit 2 ;;
+    esac ;;
+  retry)
+    [[ ${2:-} =~ ^(jobs|deliveries)$ && ${3:-} =~ ^[1-9][0-9]*$ ]] || exit 2
+    path=$2/$3/retry ;;
+  *) echo 'Usage: corego overview | list SECTION | retry jobs|deliveries ID | module NAME'; exit 0 ;;
+esac
+base=${COREGO_URL:-http://127.0.0.1:4000}
+[[ $base =~ ^https://[a-zA-Z0-9.-]+(:[0-9]+)?$ || $base =~ ^http://(127\.0\.0\.1|localhost):[0-9]+$ ]] || exit 2
+[[ ${COREGO_TOKEN:-} =~ ^[A-Za-z0-9_-]+$ ]] || { echo 'Set COREGO_TOKEN.' >&2; exit 2; }
+method=GET
+if [[ $1 == retry ]]; then method=POST; fi
+printf 'Authorization: Bearer %s\n' "$COREGO_TOKEN" | curl -q -fsS --max-time 15 -X "$method" -H @- "$base/v1/admin/$path"
