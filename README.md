@@ -177,29 +177,57 @@ Set `GO_API_FEATURES` to a comma-separated subset of `api-keys,dashboard,billing
 
 Set `NOTIFICATION_SIGNING_SECRET` on the worker to enable signing alongside existing bearer authentication. Use an independent random secret. Verify `X-CoreGo-Signature` in constant time against `v1=` followed by lowercase hex HMAC-SHA256 of the ASCII `X-CoreGo-Timestamp` (Unix seconds), a dot and the exact body bytes. Reject timestamps outside a short clock window and deduplicate by delivery ID.
 
+For account-specific new-device notifications, configure `GO_API_USER_WEBHOOKS` on the API and worker as a JSON object keyed by decimal user ID. Each entry has a trusted HTTPS `url` and a distinct `secret` of at least 32 bytes. Keep this configuration in the secret store. PUT `/v1/me/notifications` with `webhook` set to true to opt in. Include the current `email` and `push` settings when replacing preferences. The worker checks the opt-in before delivery and signs each attempt with the account secret. Keep the global webhook separate.
+
 ## Paddle Sandbox
 
-Billing only calls the Paddle Sandbox API. Set the `billing` feature, `PADDLE_SANDBOX_API_KEY` with transaction creation and read access, subscription read and update access, customer read access and portal session creation access, `PADDLE_SANDBOX_PRICE_ID` for a recurring price and `PADDLE_SANDBOX_WEBHOOK_SECRET` from the sandbox notification destination. Keep secrets in a secret manager. Configure a default payment link with sandbox Paddle.js and send transaction and subscription events to the public HTTPS endpoint `/v1/webhooks/paddle`. Keep server clocks synchronized. See [checkout transactions](https://developer.paddle.com/api-reference/transactions/create-transaction/) and [signature verification](https://developer.paddle.com/webhooks/about/signature-verification/).
+All billing requests use Paddle Sandbox. A public webhook URL is optional for local development.
 
-POST `/v1/me/checkout` as an activated user and open the returned checkout URL. Use Paddle's test payment methods. The API reuses links for 30 minutes and associates events via a random account reference. Check GET `/v1/me/subscription` after payment. Only verified, matching active or trialing subscriptions within the billing period enable Pro. Repeated or older events for the same subscription do not override newer state. A background job checks subscription and transaction pages to recover missed events. Each pass restarts ten minutes after the last page.
+1. Run `make setup` on a fresh checkout. For an existing local environment, copy the four public price IDs from `.env.example` if using this project's sandbox. Replace them for a different catalog.
+2. Enable `billing` in `GO_API_FEATURES`. Add `quotas` for plan enforcement and `dashboard` for the operations panel. Set `PADDLE_SANDBOX_API_KEY` locally. Grant transaction creation and read, subscription read and update, customer read, portal session creation and, for refunds, adjustment read and write access. Configure a default sandbox payment link with Paddle.js.
+3. For `GO_API_ENV=development`, leave `PADDLE_SANDBOX_WEBHOOK_SECRET` blank to disable the incoming route. Run `make dev` and keep the API running for reconciliation. The API checks all subscription pages. Transaction scans use a five-minute overlap after the first pass. Each completed pass schedules another after ten minutes. Pending refunds with a known adjustment ID are checked separately.
+4. For signed deliveries, configure the sandbox destination at the public HTTPS path `/v1/webhooks/paddle` and store its secret in `PADDLE_SANDBOX_WEBHOOK_SECRET`. This setting is required outside development when billing is enabled. Subscribe to transaction and subscription events, including trials and failed payments, and to `adjustment.created` and `adjustment.updated`. Keep clocks synchronized. Review [checkout transactions](https://developer.paddle.com/api-reference/transactions/create-transaction/) and [signature verification](https://developer.paddle.com/webhooks/about/signature-verification/).
 
-Set `PADDLE_SANDBOX_ANNUAL_PRICE_ID` for annual checkout. Set both `PADDLE_SANDBOX_COUPON` and `PADDLE_SANDBOX_DISCOUNT_ID` to accept one configured code. The sandbox fixture uses USD 10 monthly, USD 100 annually and COREGO10 for 10% off the first payment. Configure these in your own sandbox before enabling the feature.
+| Plan | Price ID setting | Sandbox price | Free trial |
+| --- | --- | --- | --- |
+| monthly | `PADDLE_SANDBOX_PRICE_ID` | USD 10 monthly | None |
+| annual | `PADDLE_SANDBOX_ANNUAL_PRICE_ID` | USD 100 annually | None |
+| business | `PADDLE_SANDBOX_BUSINESS_PRICE_ID` | USD 20 per member monthly | 14 days |
+| enterprise | `PADDLE_SANDBOX_ENTERPRISE_PRICE_ID` | USD 50 per member monthly | 14 days |
 
-Use `{"plan":"annual","coupon":"COREGO10"}` for checkout. PUT `/v1/me/subscription` with a monthly or annual plan to change the subscription with proration at the next billing date. DELETE schedules cancellation at period end. POST `/v1/me/portal` opens customer self-service. Pass `?organization=ID` as the owner for organization billing. GET `/v1/me/payments` lists account payments in minor units. Use the last transaction ID as `before` to continue. GET `/v1/me/payments/{id}` returns an invoice link for a completed payment.
+The sandbox team prices require a test payment method. Paddle controls the trial and billing dates. As an activated organization owner, POST `/v1/me/checkout?organization=ID` with `{"plan":"business","seats":3}` and open the returned checkout URL. Omitting seats uses current membership, including the owner. An explicit count below current membership or above the plan limit returns 422. The default limits are 250 for Business and 1,000 for Enterprise. To increase capacity, PUT the plan and seat count to `/v1/me/subscription?organization=ID` before adding members. Seat changes use next-period proration. Membership changes alone never initiate a charge.
+
+Checkout links are reused for 30 minutes for the same selection. A definitive rejection releases the reservation. An ambiguous result keeps it for reconciliation. GET `/v1/me/subscription` with the same organization parameter to check the recorded tier, seats and status. Only recognized active or trialing subscriptions with an unexpired period grant paid access. A past-due account can open the portal to resolve payment issues. Local tests for both team tiers use signed fixtures and a disposable PostgreSQL database. Run `scripts/integration.sh -run 'TestTeamTrial|TestPaddleSubscription|TestReconcileSandbox'`.
+
+For personal checkout, omit the organization parameter. Set both `PADDLE_SANDBOX_COUPON` and `PADDLE_SANDBOX_DISCOUNT_ID` to accept one configured code. The Pro example uses `{"plan":"annual","coupon":"COREGO10"}` for 10% off the first payment. DELETE `/v1/me/subscription` schedules cancellation at period end. POST `/v1/me/portal` opens customer self-service. GET `/v1/me/payments` lists account payments in minor units. Use the last transaction ID as `before` to continue. GET `/v1/me/payments/{id}` returns an invoice link for a completed payment.
 
 The optional `quotas` switch uses the `plan_limits` table. Free and Pro defaults are 3/30 organizations, 100/1,000 resources, 5/50 members and 100 MiB/1 GiB per account. GET `/v1/me/usage` reports usage. Downgrades preserve existing records. To page resources, pass the returned `next_before` as `before`. Owners can manage invitations, define roles, assign membership permissions and review the organization audit history. Resolve open billing commitments before transferring ownership.
 
 ## Account security and operations
 
+- Set `GO_API_BRAND` consistently on the API and worker to customize the panel, mail templates and issuer for new TOTP registrations. Use up to 60 letters, numbers, spaces, periods, underscores or hyphens, starting with a letter or number. Configure `SMTP_SENDER` separately. The `sr` locale selects Serbian mail.
+- To rotate the MFA key, put the old key in `GO_API_PREVIOUS_MFA_KEY` and the new key in `GO_API_MFA_KEY` across the installation. Successful TOTP verification re-encrypts the secret. Keep the previous key available until all enrolled users have migrated or re-enrolled. Inactive accounts and recovery-code logins can still depend on the old key.
+- DELETE `/v1/me/sessions` revokes all sessions. GET `/v1/me/consents` lists decisions. POST a `purpose` of `analytics` or `marketing`, a `policy_version` and a boolean `granted` to record or withdraw consent. Apply those decisions in each consuming integration.
+
 - Set `WEBAUTHN_RP_ID` to the relying party domain and `WEBAUTHN_ORIGIN` to the exact HTTPS origin. Begin enrollment with POST `/v1/me/passkeys` and the account password. Begin discoverable login with POST `/v1/tokens/passkey`. Finish on the same path with PUT, sending the ceremony ID, browser credential JSON and any required MFA code.
 - POST `/v1/me/devices` with a label and password over HTTPS to recognize a browser for 30 days. Recognition controls login alerts. MFA still applies. List devices with GET and remove one with DELETE `/v1/me/devices/{id}`.
 - Set `CLAMD_ADDR` to a private clamd host and port to scan uploads. Scanner failures then block uploads. Set `GO_API_AUDIT_DAYS` to expire account and organization audit records in hourly batches. Zero keeps them indefinitely.
 - POST `/v1/me/exports` returns a job ID. Poll GET `/v1/me/exports/{id}` until done and request parts 1 through the reported count using `?part=N`. Each part contains up to 500 logins. Exports expire after 24 hours. Keep a worker running for exports and maintenance.
-- With Redis configured, movie list pages are cached for 30 seconds with invalidation after writes. With OTLP enabled, API and worker traces include database and delivery operations without SQL arguments.
+- With Redis configured, movie list pages are cached for 30 seconds using a database revision changed in the same transaction as each movie write. This prevents stale pages from reappearing after a cache outage. With OTLP enabled, API and worker traces include database and delivery operations without SQL arguments.
 
 ## Operations panel
 
 Enable `dashboard` and open `/admin` over HTTPS. The public page contains only the sign-in interface. Use a short-lived access token with `users:manage` and enable MFA in production. The panel supports account search, activation, role changes, organization management, payment totals by currency, latency charts, audit history, feature controls and queue monitoring. Retry buttons requeue individual failures. Locking the panel clears local state without revoking the server session.
+
+The performance view refreshes every 15 seconds while visible. Administrators can inspect endpoint counts, errors, queue state, permission history, subscriptions, plan limits and payment records, revoke individual sessions or keys and replay pending verified events. Successful events retain a deduplication record and clear the stored payload. MRR and ARR are estimates from active subscription prices and quantities in minor units by currency. Churn measures currently canceled subscriptions among those recorded as active 30 days ago.
+
+A full sandbox refund requires a completed payment and a reason. The API records one request per transaction. If the provider response is ambiguous, inspect Paddle adjustments before taking further action. Never resubmit a payment operation automatically.
+
+## Developer tools
+
+- Run `make sdk` with Docker, Node.js, Python and Go to generate Go, Python, JavaScript, Postman and HTML files in `tmp/sdk` and TypeScript in `tmp/client`. Use the development-only `/docs` playground for interactive requests. API routes use `/v1`. Pull requests check the contract against the base branch. Tagged releases attach SDK archives.
+- Run `scripts/corego` for CLI usage. Configure `COREGO_URL` and provide a short-lived `COREGO_TOKEN` through the environment for administrator commands. Use `scripts/corego list queue` to inspect pending work.
+- Run `make browser` to exercise the panel and passkey authentication in Chromium. Run `ISOLATED_LOAD=smoke make docker-build smoke` for a temporary API, PostgreSQL, Mailpit, backup restore and authenticated k6 requests. Other profiles are `load`, `stress` and `soak` (one hour). Only the isolated load container disables rate limiting. The manual GitHub workflow runs the same profiles.
 
 ## Integration access
 
