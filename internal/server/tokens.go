@@ -65,7 +65,10 @@ func (app *application) createAuthenticationTokenHandler(w http.ResponseWriter, 
 		return
 	}
 
-	pair, err := app.authService().Login(r.Context(), user, input.Code)
+	app.loginAccount(w, r, user, input.Code)
+}
+func (app *application) loginAccount(w http.ResponseWriter, r *http.Request, user *data.User, code string) {
+	pair, err := app.authService().Login(r.Context(), user, code)
 	if err == nil {
 		if e := app.models.LogDevice(r.Context(), user, r.UserAgent(), os.Getenv("NOTIFICATION_WEBHOOK") != ""); e != nil {
 			app.logger.Error("device notification failed")

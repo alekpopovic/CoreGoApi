@@ -1,9 +1,11 @@
 package server
 
 import (
+	"api.codepop.co.rs/internal/data"
 	"context"
 	"crypto/rand"
 	"database/sql"
+	"errors"
 	"net/http"
 	"os"
 	"strings"
@@ -51,7 +53,11 @@ func (a *application) federated(w http.ResponseWriter, r *http.Request) {
 	var id sql.NullInt64
 	var nonce, verifier string
 	err = a.models.ConsumeState(ctx, in.State, &verifier, &nonce, &id)
-	if err != nil || id.Valid && (u.IsAnonymous() || u.ID != id.Int64) {
+	if err != nil {
+		a.identityError(w, r, err)
+		return
+	}
+	if id.Valid && (u.IsAnonymous() || u.ID != id.Int64) {
 		a.invalidCredentialsResponse(w, r)
 		return
 	}
@@ -81,14 +87,20 @@ func (a *application) federated(w http.ResponseWriter, r *http.Request) {
 	}
 	var email string
 	if err = a.models.IdentityEmail(ctx, issuer, token.Subject, &email); err != nil {
-		a.invalidCredentialsResponse(w, r)
+		a.identityError(w, r, err)
 		return
 	}
 	account, err := a.models.Users.GetByEmail(ctx, email)
 	if err != nil {
+		a.identityError(w, r, err)
+		return
+	}
+	a.loginAccount(w, r.WithContext(ctx), account, in.MFA)
+}
+func (a *application) identityError(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, sql.ErrNoRows) || errors.Is(err, data.ErrRecordNotFound) {
 		a.invalidCredentialsResponse(w, r)
 		return
 	}
-	pair, err := a.authService().Login(ctx, account, in.MFA)
-	a.credentials(w, r, pair, err)
+	a.serverErrorResponse(w, r, err)
 }
