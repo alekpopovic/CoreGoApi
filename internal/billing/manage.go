@@ -107,3 +107,18 @@ func (s *Service) countSeats(ctx context.Context, u *data.User) error {
 	s.Seats = max(s.Seats, n)
 	return nil
 }
+
+// Refund records the intent before calling Paddle. Ambiguous outcomes require reconciliation.
+func (s Service) Refund(ctx context.Context, id, reason string, actor int64) error {
+	if err := s.Models.ReserveRefund(ctx, id, actor); err != nil {
+		return err
+	}
+	var out struct{ Data providerRecord }
+	if err := s.call(ctx, "POST", "/adjustments", map[string]string{"action": "refund", "type": "full", "transaction_id": id, "reason": reason}, &out); err != nil {
+		return err
+	}
+	if out.Data.ID == "" || out.Data.Status == "" {
+		return ErrProvider
+	}
+	return s.Models.RefundStatus(context.WithoutCancel(ctx), id, out.Data.ID, out.Data.Status, out.Data.Updated)
+}

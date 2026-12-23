@@ -9,7 +9,7 @@ paths:
   /v1/admin/console/{section}:
     put:
       operationId: consoleUpdate
-      summary: Retry a pending Paddle event by ID, activate a user, update a feature, organization or plan limits, or revoke a session or key by owner and ID
+      summary: Request a full sandbox refund with payment and reason, retry a pending Paddle event by ID, activate a user, update a feature, organization or plan limits, or revoke a session or key by owner and ID
       security: [{Bearer: []}]
       parameters:
       - {name: section, in: path, required: true, schema: {type: string}}
@@ -19,7 +19,7 @@ paths:
         default: {$ref: '#/components/responses/Error'}
     get:
       operationId: consoleView
-      summary: Inspect webhooks, users, sessions, keys, queue, permissions, errors, organizations, audit, roles, subscriptions, revenue, plans, performance or features
+      summary: Inspect recurring revenue, churn, refunds, webhooks, users, sessions, keys, queue, permissions, errors, organizations, audit, roles, subscriptions, revenue, plans, performance or features
       security: [{Bearer: []}]
       parameters:
       - {name: after, in: query, schema: {type: integer, minimum: 0}}

@@ -235,7 +235,7 @@ func TestRoleAndSessionBoundaries(t *testing.T) {
 	f.request("GET", "/v1/admin/overview", "", 200)
 	f.request("PUT", "/v1/admin/console/plans", "{}", 422)
 	f.request("PUT", "/v1/admin/console/plans", `{"limits":{"name":"free","organizations":3,"resources":100,"members":5,"storage_bytes":104857600}}`, 200)
-	for _, section := range []string{"sessions", "keys", "permissions", "errors", "queue", "users", "organizations", "audit", "roles", "plans", "subscriptions", "revenue", "features", "performance"} {
+	for _, section := range []string{"recurring", "churn", "refunds", "webhooks", "sessions", "keys", "permissions", "errors", "queue", "users", "organizations", "audit", "roles", "plans", "subscriptions", "revenue", "features", "performance"} {
 		f.request("GET", "/v1/admin/console/"+section, "", 200)
 	}
 	f.request("DELETE", fmt.Sprintf("/v1/me/sessions/%.0f", other["session_id"]), "", 404)

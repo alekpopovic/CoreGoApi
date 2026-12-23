@@ -73,17 +73,35 @@ func (a *application) adminSection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input struct {
-		Owner   int64
-		Limits  data.Limits
-		ID      int64
-		Name    string
-		Enabled *bool
+		Payment, Reason string
+		Owner           int64
+		Limits          data.Limits
+		ID              int64
+		Name            string
+		Enabled         *bool
 	}
 	if e := a.readJSON(w, r, &input); e != nil {
 		a.badRequestResponse(w, r, e)
 		return
 	}
 	switch section {
+	case "refunds":
+		if !a.configuration.Features["billing"] {
+			a.notFoundResponse(w, r)
+			return
+		}
+		if !strings.HasPrefix(input.Payment, "txn_") || len(strings.TrimSpace(input.Reason)) < 3 || len(input.Reason) > 200 {
+			a.errorResponse(w, r, 422, "invalid refund")
+			return
+		}
+		s := billing.Service{Models: a.models, Config: a.configuration.Paddle}
+		e := s.Refund(ctx, input.Payment, input.Reason, a.contextGetUser(r).ID)
+		if e == billing.ErrProvider {
+			a.errorResponse(w, r, 503, "sandbox unavailable")
+			return
+		}
+		a.respond(w, r, 200, envelope{"message": "submitted"}, e)
+		return
 	case "webhooks":
 		if !a.configuration.Features["billing"] || input.ID < 1 {
 			a.notFoundResponse(w, r)

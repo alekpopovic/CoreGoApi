@@ -29,3 +29,23 @@ func (m Models) BillingIdentity(ctx context.Context, id, org int64) (sub, custom
 	}
 	return
 }
+
+func (m Models) ReserveRefund(ctx context.Context, id string, actor int64) error {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	res, err := m.DB.ExecContext(ctx, "INSERT INTO refund_requests(payment,actor) SELECT id,$2 FROM payments WHERE id=$1 AND status='completed' ON CONFLICT DO NOTHING", id, actor)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err == nil && n == 0 {
+		return ErrEditConflict
+	}
+	return err
+}
+func (m Models) RefundStatus(ctx context.Context, id, adj, state string, at time.Time) error {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	_, err := m.DB.ExecContext(ctx, "UPDATE refund_requests SET adjustment=$2,state=$3,updated_at=$4 WHERE payment=$1 AND (adjustment IS NULL OR adjustment=$2) AND (updated_at IS NULL OR updated_at<$4)", id, adj, state, at)
+	return err
+}

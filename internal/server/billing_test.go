@@ -112,6 +112,8 @@ func TestReconcileSandbox(t *testing.T) {
 		}
 		var body string
 		switch r.Method + " " + r.URL.Path {
+		case "POST /adjustments":
+			body = `{"data":{"id":"adj_test","status":"pending_approval","updated_at":"2026-01-02T00:00:00Z"}}`
 		case "POST /transactions":
 			var input struct {
 				Custom map[string]string `json:"custom_data"`
@@ -172,6 +174,12 @@ func TestReconcileSandbox(t *testing.T) {
 		if got, e := s.Manage(ctx, u, action, "txn_sync"); e != nil || got != want {
 			t.Fatal(action, e)
 		}
+	}
+	if e := s.Refund(ctx, "txn_sync", "test refund", u.ID); e != nil {
+		t.Fatal(e)
+	}
+	if e := s.Refund(ctx, "txn_sync", "test refund", u.ID); e != data.ErrEditConflict {
+		t.Fatal("duplicate refund")
 	}
 	u.Email = "different@example.org"
 	if _, e := s.Manage(ctx, u, "portal", ""); e != data.ErrRecordNotFound {

@@ -1,0 +1,1 @@
+CREATE TABLE refund_requests(payment text PRIMARY KEY REFERENCES payments ON DELETE CASCADE,actor bigint NOT NULL,requested_at timestamptz NOT NULL DEFAULT now(),state text NOT NULL DEFAULT 'submitted',adjustment text,updated_at timestamptz);

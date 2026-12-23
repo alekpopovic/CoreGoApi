@@ -105,13 +105,15 @@ type event struct {
 	Data providerRecord `json:"data"`
 }
 type providerRecord struct {
-	ID, Status string
-	Customer   string    `json:"customer_id"`
-	Currency   string    `json:"currency_code"`
-	Updated    time.Time `json:"updated_at"`
-	Checkout   struct{ URL string }
-	Details    struct{ Totals struct{ Total string } }
-	Custom     struct {
+	Action      string
+	Transaction string `json:"transaction_id"`
+	ID, Status  string
+	Customer    string    `json:"customer_id"`
+	Currency    string    `json:"currency_code"`
+	Updated     time.Time `json:"updated_at"`
+	Checkout    struct{ URL string }
+	Details     struct{ Totals struct{ Total string } }
+	Custom      struct {
 		Attempt   string `json:"attempt"`
 		Reference string `json:"corego_ref"`
 	} `json:"custom_data"`
@@ -170,6 +172,11 @@ func (s Service) Replay(ctx context.Context, id int64) error {
 }
 func (s Service) apply(ctx context.Context, e event) error {
 	switch e.Kind {
+	case "adjustment.created", "adjustment.updated":
+		if e.Data.Action != "refund" || e.Data.Transaction == "" || e.Data.ID == "" || e.At.IsZero() {
+			return nil
+		}
+		return s.Models.RefundStatus(ctx, e.Data.Transaction, e.Data.ID, e.Data.Status, e.At)
 	case "transaction.created", "transaction.updated", "transaction.completed", "transaction.canceled", "transaction.paid", "transaction.payment_failed":
 		d := e.Data
 		if d.Custom.Reference == "" || d.ID == "" || e.At.IsZero() {

@@ -63,6 +63,19 @@ func (m Models) AdminRows(ctx context.Context, section, search, state string, af
 	case "subscriptions":
 		q = "SELECT id,user_id,organization,status,valid_until FROM subscriptions WHERE user_id>$1 OR ($2::text<>'' AND user_id=$1 AND id>$2) ORDER BY user_id,id LIMIT 50"
 		args = append(args, lastSubscription)
+	case "refunds":
+		q = "SELECT p.id,p.total,p.currency,r.state,r.adjustment FROM payments p LEFT JOIN refund_requests r ON p.id=r.payment WHERE p.status='completed' AND ($1='' OR p.id<$1) ORDER BY p.id DESC LIMIT 50"
+		args = []any{lastSubscription}
+	case "recurring":
+		q = `SELECT currency,round(sum(annual_minor)/12,2) AS mrr_minor,sum(annual_minor) AS arr_minor,count(*) AS active
+ FROM subscriptions WHERE status='active' AND valid_until>now() AND annual_minor IS NOT NULL GROUP BY currency ORDER BY currency`
+		args = nil
+	case "churn":
+		q = `WITH baseline AS (SELECT DISTINCT ON(subscription_id) subscription_id,status FROM subscription_history WHERE at_time<=now()-interval '30 days' ORDER BY subscription_id,at_time DESC)
+ SELECT count(*) AS active_at_start,count(*) FILTER(WHERE s.status='canceled') AS canceled,
+ round(100.0*count(*) FILTER(WHERE s.status='canceled')/nullif(count(*),0),2) AS churn_percent
+ FROM baseline b JOIN subscriptions s ON s.id=b.subscription_id WHERE b.status='active'`
+		args = nil
 	case "revenue":
 		q = "SELECT currency,sum(total::numeric)::text AS gross_minor FROM payments WHERE status='completed' AND total ~ '^[0-9]+$' GROUP BY currency ORDER BY currency"
 		args = nil
