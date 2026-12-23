@@ -67,8 +67,9 @@ build:
 
 ## docker-build - build the production image
 .PHONY: docker-build
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 dbuild docker-build:
-	docker build -t coregoapi:local .
+	docker build --build-arg VERSION="$(VERSION)" -t coregoapi:local .
 
 .PHONY: test-integration coverage tools lint vuln bench fuzz
 ## test-integration - run race tests and migration checks on disposable PostgreSQL 16

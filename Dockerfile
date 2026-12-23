@@ -6,9 +6,10 @@ RUN go mod download && go mod verify
 COPY cmd/ cmd/
 COPY internal/ internal/
 COPY docs/ docs/
+ARG VERSION=dev
 ENV CGO_ENABLED=0
 RUN --mount=type=cache,target=/root/.cache/go-build \
-    go build -trimpath -ldflags="-s -w" -o /out/ ./cmd/...
+    go build -trimpath -ldflags="-s -w -X api.codepop.co.rs/internal/server.version=${VERSION}" -o /out/ ./cmd/...
 
 FROM scratch
 WORKDIR /app

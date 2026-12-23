@@ -14,8 +14,9 @@ import (
 	"api.codepop.co.rs/internal/jobs"
 )
 
+var version = "dev"
+
 const (
-	version      string     = "0.0.1"
 	requestIDKey contextKey = "requestID"
 )
 

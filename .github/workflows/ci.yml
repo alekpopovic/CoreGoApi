@@ -14,6 +14,9 @@ jobs:
       TEST_REDIS_URL: redis://127.0.0.1:6379
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -21,6 +24,13 @@ jobs:
       - run: docker run --rm -v "$PWD:/src:ro" zricethezav/gitleaks:v8.24.2 dir --redact /src
       - run: make check
       - run: npx --yes @redocly/cli@2.98.0 lint --extends=minimal docs/openapi.yaml
+      - name: Check compatibility against the pull request base
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git show "$BASE:docs/openapi.yaml" > "$RUNNER_TEMP/base.yaml"
+          go run github.com/oasdiff/oasdiff@v1.11.7 breaking "$RUNNER_TEMP/base.yaml" docs/openapi.yaml
       - run: make tools lint vuln
       - run: make coverage-ci
       - run: make load-local
