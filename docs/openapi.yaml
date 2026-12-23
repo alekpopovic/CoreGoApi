@@ -12,7 +12,7 @@ paths:
       summary: Issue a five-minute S3 POST form for an account-scoped upload up to 32 MiB
       security: [{Bearer: []}]
       responses:
-        '200': {description: Upload URL, multipart fields and ticket}
+        '200': {description: 'Upload URL, multipart fields and ticket'}
         default: {$ref: '#/components/responses/Error'}
     put:
       operationId: finishUpload
@@ -622,17 +622,6 @@ paths:
           description: Success
         default:
           description: Error
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                email:
-                  type: boolean
-                push:
-                  type: object
   /v1/files:
     post:
       summary: Upload file
