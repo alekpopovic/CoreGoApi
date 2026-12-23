@@ -17,7 +17,7 @@ func (m Models) RequestExport(ctx context.Context, owner int64) (id int64, err e
 			return e
 		}
 		return db.QueryRowContext(ctx, `INSERT INTO exports(owner,high_water,profile)
-SELECT id,coalesce((SELECT max(id) FROM login_history WHERE user_id=$1),0),jsonb_build_object('name',name,'email',email,'settings',settings) FROM users WHERE id=$1
+SELECT id,coalesce((SELECT max(id) FROM login_history WHERE user_id=$1),0),jsonb_build_object('name',name,'email',email,'settings',settings,'consents',coalesce((SELECT jsonb_agg(t) FROM (SELECT DISTINCT ON(purpose) purpose,granted,policy_version,created_at FROM consent_events WHERE account=$1 ORDER BY purpose,id DESC)t),'[]')) FROM users WHERE id=$1
 ON CONFLICT(owner) WHERE NOT done DO UPDATE SET owner=excluded.owner RETURNING id`, owner).Scan(&id)
 	})
 	return

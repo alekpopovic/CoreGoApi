@@ -579,3 +579,25 @@ func TestMovieCacheRevision(t *testing.T) {
 		t.Fatal("revision unchanged", err)
 	}
 }
+
+func TestConsentHistory(t *testing.T) {
+	f := setup(t)
+	const path = "/v1/me/consents"
+	f.request("GET", path, "", 401)
+	f.register("consent@example.org")
+	f.login("consent@example.org")
+	f.request("POST", path, `{"purpose":"marketing","policy_version":"1"}`, 422)
+	for _, v := range []bool{true, false} {
+		f.request("POST", path, fmt.Sprintf(`{"purpose":"marketing","policy_version":"1","granted":%t}`, v), 200)
+	}
+	events := f.request("GET", path, "", 200)["consents"].([]any)
+	if len(events) != 2 || events[0].(map[string]any)["granted"] != false {
+		t.Fatal("missing withdrawal")
+	}
+	f.bearer = ""
+	f.register("private@example.org")
+	f.login("private@example.org")
+	if len(f.request("GET", path, "", 200)["consents"].([]any)) != 0 {
+		t.Fatal("foreign records")
+	}
+}

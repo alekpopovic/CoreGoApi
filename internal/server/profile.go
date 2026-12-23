@@ -3,6 +3,8 @@ package server
 import (
 	"api.codepop.co.rs/internal/data"
 	"api.codepop.co.rs/internal/validator"
+	"strconv"
+	"strings"
 
 	"encoding/json"
 
@@ -109,4 +111,28 @@ func (a *application) usage(w http.ResponseWriter, r *http.Request) {
 	}
 	usage, e := a.models.AccountUsage(r.Context(), id)
 	a.respond(w, r, 200, envelope{"limits": limits, "usage": usage, "enforced": enforce}, e)
+}
+
+func (a *application) consents(w http.ResponseWriter, r *http.Request) {
+	var input data.Consent
+	var before int64
+	if r.Method == "POST" {
+		if e := a.readJSON(w, r, &input); e != nil {
+			a.badRequestResponse(w, r, e)
+			return
+		}
+		if input.Granted == nil || !validator.PermittedValue(input.Purpose, "analytics", "marketing") || strings.TrimSpace(input.Version) == "" || len(input.Version) > 64 {
+			a.errorResponse(w, r, 422, "invalid consent")
+			return
+		}
+	} else if raw := r.URL.Query().Get("before"); raw != "" {
+		n, e := strconv.ParseInt(raw, 10, 64)
+		if e != nil || n < 1 {
+			a.errorResponse(w, r, 422, "invalid cursor")
+			return
+		}
+		before = n
+	}
+	events, e := a.models.ConsentHistory(r.Context(), a.contextGetUser(r).ID, before, input)
+	a.respond(w, r, 200, envelope{"consents": events}, e)
 }

@@ -6,6 +6,33 @@ info:
     sending an access token. The v1 contract accepts additive fields. Breaking changes
     use a new URL version. Accept-Language sr selects Serbian Latin for supported messages with English fallback. Error codes remain stable.
 paths:
+  /v1/me/consents:
+    get:
+      operationId: consentHistory
+      summary: Page through account consent decisions newest first
+      security: [{Bearer: []}]
+      parameters: [{in: query, name: before, schema: {type: integer, minimum: 1}}]
+      responses:
+        '200': {description: Up to 100 decisions}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: consentDecision
+      summary: Record an opt-in or withdrawal for a policy version
+      security: [{Bearer: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [purpose, policy_version, granted]
+              properties:
+                purpose: {type: string, enum: [analytics, marketing]}
+                policy_version: {type: string, maxLength: 64}
+                granted: {type: boolean}
+      responses:
+        '200': {description: Recorded decision}
+        default: {$ref: '#/components/responses/Error'}
   /v1/admin/console/{section}:
     put:
       operationId: consoleUpdate

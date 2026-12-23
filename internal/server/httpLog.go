@@ -84,7 +84,11 @@ func (app *application) audited(next http.Handler) http.Handler {
 		if app.models.DB != nil {
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), time.Second)
 			defer cancel()
-			if _, err := app.models.Audit(ctx, app.contextGetUser(r).ID, r.Method, r.URL.Path, out.status); err != nil {
+			actor := app.contextGetUser(r).ID
+			if r.Method == "DELETE" && r.URL.Path == "/v1/me" && out.status/100 == 2 {
+				actor = 0
+			}
+			if _, err := app.models.Audit(ctx, actor, r.Method, r.URL.Path, out.status); err != nil {
 				app.logger.Error("audit write failed")
 			}
 		}
