@@ -326,6 +326,7 @@ paths:
     post:
       summary: Upload file
       operationId: uploadFile
+      description: When scanning is enabled unsafe uploads return 422 and scan failures return 503.
       security:
       - Bearer: []
       responses:

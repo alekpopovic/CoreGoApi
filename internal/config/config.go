@@ -12,6 +12,7 @@ import (
 
 type Paddle struct{ Key, Secret, Price string }
 type Config struct {
+	Clamd        string
 	Paddle       Paddle
 	Features     map[string]bool
 	Workers      int
@@ -46,6 +47,7 @@ type Config struct {
 
 func Load(args []string) (Config, error) {
 	var c Config
+	c.Clamd = os.Getenv("CLAMD_ADDR")
 	c.Features = make(map[string]bool)
 	for _, raw := range strings.Split(os.Getenv("GO_API_FEATURES"), ",") {
 		name := strings.TrimSpace(raw)

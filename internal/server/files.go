@@ -24,6 +24,16 @@ func (a *application) upload(w http.ResponseWriter, r *http.Request) {
 		a.errorResponse(w, r, 422, "expected PNG, JPEG or PDF")
 		return
 	}
+	if addr := a.configuration.Clamd; addr != "" {
+		if err := storage.Scan(r.Context(), addr, b); err != nil {
+			if err == storage.ErrInfected {
+				a.errorResponse(w, r, 422, "unsafe upload")
+			} else {
+				a.errorResponse(w, r, 503, "scanner unavailable")
+			}
+			return
+		}
+	}
 	id := rand.Text()
 	q := r.URL.Query()
 	var expiry any
