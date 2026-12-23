@@ -5,12 +5,16 @@ import (
 	"crypto/rand"
 	"fmt"
 	"net/http"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"time"
 )
 
+var limits = []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30}
+
 type metrics struct {
+	buckets               [12]atomic.Uint64
 	total, errors, micros atomic.Uint64
 }
 type recordingWriter struct {
@@ -49,6 +53,11 @@ func (app *application) observed(next http.Handler) http.Handler {
 		next.ServeHTTP(out, r.WithContext(context.WithValue(r.Context(), requestIDKey, id)))
 		elapsed := time.Since(start)
 		app.metrics.total.Add(1)
+		for i, v := range limits {
+			if elapsed.Seconds() <= v {
+				app.metrics.buckets[i].Add(1)
+			}
+		}
 		if out.status >= 500 {
 			app.metrics.errors.Add(1)
 		}
@@ -65,6 +74,13 @@ func (app *application) audited(next http.Handler) http.Handler {
 		}
 		out := &recordingWriter{ResponseWriter: w}
 		next.ServeHTTP(out, r)
+		if app.models.DB != nil {
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), time.Second)
+			defer cancel()
+			if _, err := app.models.DB.ExecContext(ctx, "INSERT INTO audit_events(actor,method,path,status) VALUES($1,$2,$3,$4)", app.contextGetUser(r).ID, r.Method, r.URL.Path, out.status); err != nil {
+				app.logger.Error("audit write failed")
+			}
+		}
 		if app.logger != nil {
 			app.logger.Info("audit", "actor_id", app.contextGetUser(r).ID, "method", r.Method, "path", r.URL.Path, "status", out.status, "request_id", r.Context().Value(requestIDKey))
 		}
@@ -74,6 +90,18 @@ func (app *application) audited(next http.Handler) http.Handler {
 func (app *application) scrape(w http.ResponseWriter, r *http.Request) {
 	stats := app.models.DB.Stats()
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4")
+	var failed, queued int
+	if err := app.models.DB.QueryRowContext(r.Context(), "SELECT count(*) FILTER(WHERE failed_at IS NOT NULL),count(*) FILTER(WHERE failed_at IS NULL) FROM mail_jobs").Scan(&failed, &queued); err != nil {
+		w.WriteHeader(503)
+		return
+	}
+	var mem runtime.MemStats
+	runtime.ReadMemStats(&mem)
+	_, _ = fmt.Fprintf(w, "corego_failed_jobs %d\ncorego_pending_jobs %d\ncorego_goroutines %d\ncorego_heap_bytes %d\n", failed, queued, runtime.NumGoroutine(), mem.HeapAlloc)
+	for i, v := range limits {
+		_, _ = fmt.Fprintf(w, "corego_request_duration_seconds_bucket{le=%q} %d\n", fmt.Sprint(v), app.metrics.buckets[i].Load())
+	}
+	_, _ = fmt.Fprintf(w, "corego_request_duration_seconds_bucket{le=\"+Inf\"} %d\n", app.metrics.total.Load())
 	_, _ = fmt.Fprintf(w, `corego_requests_total %d
 corego_server_errors_total %d
 corego_request_duration_seconds_sum %f

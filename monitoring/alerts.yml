@@ -1,0 +1,10 @@
+groups:
+  - name: corego
+    rules:
+      - alert: APIUnavailable
+        expr: up{job="corego"} == 0
+        for: 1m
+      - alert: MailDeliveryFailed
+        expr: corego_failed_jobs > 0
+      - alert: ServerErrors
+        expr: rate(corego_server_errors_total[5m]) > 0.1

@@ -136,3 +136,5 @@ Set REDIS_URL to enable an additional shared per-IP request budget. The local to
 
 Run /app/worker with the same DB and SMTP configuration after migrations and set EXTERNAL_WORKER=true on API instances to delegate delivery. Four polling workers use row leases, scheduled due dates, priorities and exponential backoff. Inspect mail_jobs.failed_at for exhausted requests. Administrators can POST /v1/admin/jobs/:id/retry. Retrying invalidates the previous delivery token.
 For forward pagination use GET /v1/movies?after=100 with ascending ID and page 1. Use the last returned ID for the next request. Metadata describes remaining matches.
+
+For local Linux monitoring set METRICS_FILE to an absolute path containing the scrape token readable by Prometheus. Run docker compose -f monitoring/compose.yaml up -d. Prometheus listens on loopback port 9091. Grafana, Loki, Tempo and an OpenTelemetry collector are bundled in the LGTM development image. Connect Grafana to the external scraper and configure an Alertmanager receiver before relying on alerts. Restrict access to audit_events and define a retention period.
