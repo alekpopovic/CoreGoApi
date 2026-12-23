@@ -101,6 +101,7 @@ paths:
       summary: List owner audit entries using before
       security: [{Bearer: []}]
       parameters:
+      - {name: before, in: query, description: Use next_before from the preceding page of up to 100 rows, schema: {type: integer, minimum: 1}}
       - {name: id, in: path, required: true, schema: {type: integer}}
       responses:
         '200': {description: Success}
@@ -111,6 +112,7 @@ paths:
       summary: List members using before
       security: [{Bearer: []}]
       parameters:
+      - {name: before, in: query, description: Use next_before from the preceding page of up to 100 rows, schema: {type: integer, minimum: 1}}
       - {name: id, in: path, required: true, schema: {type: integer}}
       responses:
         '200': {description: Success}
@@ -650,6 +652,8 @@ paths:
     get:
       summary: List organizations
       operationId: listOrganizations
+      parameters:
+      - {name: before, in: query, description: Use next_before from the preceding page of up to 100 rows, schema: {type: integer, minimum: 1}}
       security:
       - Bearer: []
       responses:
@@ -741,6 +745,7 @@ paths:
       summary: List unexpired invitations using before
       security: [{Bearer: []}]
       parameters:
+      - {name: before, in: query, description: Use next_before from the preceding page of up to 100 rows, schema: {type: integer, minimum: 1}}
       - {name: id, in: path, required: true, schema: {type: integer}}
       responses:
         '200': {description: Success}

@@ -29,10 +29,23 @@ func (a *application) organization(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	var err error
+	if raw := r.URL.Query().Get("before"); raw != "" {
+		input.Before, err = strconv.ParseInt(raw, 10, 64)
+		if err != nil || input.Before < 1 {
+			a.errorResponse(w, r, 422, "invalid cursor")
+			return
+		}
+	}
 	if path == "/v1/organizations" && r.Method == "GET" {
+		var next int64
 		var list json.RawMessage
-		err := a.models.ListOrganizations(ctx, u.ID, &list)
-		a.respond(w, r, 200, envelope{"organizations": list}, err)
+		err := a.models.ListOrganizations(ctx, u.ID, input.Before, &list, &next)
+		result := envelope{"organizations": list}
+		if next > 0 {
+			result["next_before"] = next
+		}
+		a.respond(w, r, 200, result, err)
 		return
 	}
 	id, err := a.readIDParam(r)
@@ -62,13 +75,6 @@ func (a *application) organization(w http.ResponseWriter, r *http.Request) {
 		action = "add"
 	case strings.Count(path, "/") == 4:
 		action = path[strings.LastIndex(path, "/")+1:]
-	}
-	if raw := r.URL.Query().Get("before"); raw != "" {
-		input.Before, err = strconv.ParseInt(raw, 10, 64)
-		if err != nil || input.Before < 1 {
-			a.errorResponse(w, r, 422, "invalid cursor")
-			return
-		}
 	}
 	enforce := a.configuration.Features["quotas"]
 	if enforce {

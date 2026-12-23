@@ -411,6 +411,7 @@ func TestOrganizations(t *testing.T) {
 	f.request("POST", path+"/invitations", `{"email":"member@example.org","role":"reader"}`, 200)
 	f.bearer = ""
 	f.login("member@example.org")
+	memberToken := f.bearer
 	f.request("GET", exportPath, "", 404)
 	f.request("GET", path+"/resources", "", 404)
 	f.request("POST", path+"/accept", "", 200)
@@ -422,10 +423,24 @@ func TestOrganizations(t *testing.T) {
 	f.request("DELETE", path, "", 403)
 	f.bearer = owner
 	f.request("GET", path+"/audit", "", 200)
-	f.request("GET", path+"/invitations", "", 200)
+	f.request("POST", path+"/invitations", `{"email":"pending@example.org","role":"reader"}`, 200)
+	invite := f.request("GET", path+"/invitations", "", 200)["data"].([]any)[0].(map[string]any)
+	invitePath := fmt.Sprintf("%s/invitations/%.0f", path, invite["id"])
+	f.request("DELETE", invitePath, "", 200)
+	f.request("DELETE", invitePath, "", 404)
 	f.request("PUT", path+"/roles", `{"name":"producer","can_write":true}`, 200)
 	f.request("PUT", fmt.Sprintf("%s/members/%d", path, memberID), `{"role":"producer"}`, 200)
 	f.request("DELETE", "/v1/me", `{"current_password":"test-password"}`, 409)
+	f.bearer = memberToken
+	f.request("POST", path+"/resources", `{"payload":{}}`, 201)
+	f.request("GET", "/v1/organizations?before=0", "", 422)
+	if len(f.request("GET", fmt.Sprintf("/v1/organizations?before=%.0f", org["id"]), "", 200)["organizations"].([]any)) != 0 {
+		t.Fatal("organization cursor repeated")
+	}
+	f.bearer = owner
+	f.request("PUT", path+"/transfer", fmt.Sprintf(`{"user_id":%d}`, memberID), 200)
+	f.request("DELETE", path, "", 403)
+	f.bearer = memberToken
 	f.request("DELETE", path, "", 200)
 	f.request("GET", path, "", 404)
 }

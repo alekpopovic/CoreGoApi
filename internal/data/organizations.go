@@ -6,10 +6,18 @@ import (
 	"time"
 )
 
-func (m Models) ListOrganizations(ctx context.Context, user int64, list *json.RawMessage) error {
+func (m Models) ListOrganizations(ctx context.Context, user, before int64, list *json.RawMessage, next *int64) error {
+	return m.orgPage(ctx, "SELECT id,name,coalesce(custom_role,role) AS role FROM organizations JOIN members ON id=org_id WHERE user_id=$1 AND ($2::bigint=0 OR id<$2) ORDER BY id DESC", user, before, list, next)
+}
+
+// orgPage takes only model-defined SELECT statements ordered by descending ID.
+func (m Models) orgPage(ctx context.Context, query string, id, before int64, record *json.RawMessage, next *int64) error {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	return m.Users.DB.QueryRowContext(ctx, `SELECT coalesce(jsonb_agg(jsonb_build_object('id',id,'name',name,'role',role)),'[]') FROM organizations JOIN members ON id=org_id WHERE user_id=$1`, user).Scan(list)
+	return m.Users.DB.QueryRowContext(ctx, "WITH page AS ("+query+` LIMIT 101)
+ SELECT coalesce(jsonb_agg(item ORDER BY id DESC),'[]'),
+ CASE WHEN (SELECT count(*) FROM page)>100 THEN min(id) ELSE 0 END
+ FROM (SELECT * FROM page ORDER BY id DESC LIMIT 100) item`, id, before).Scan(record, next)
 }
 func (m Models) CreateOrganization(ctx context.Context, name string, user int64, id *int64) error {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
@@ -45,9 +53,7 @@ func (m Models) ScopeOrganization(ctx context.Context, id int64) error {
 	return err
 }
 func (m Models) Resources(ctx context.Context, id, before int64, record *json.RawMessage, next *int64) error {
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	return m.Users.DB.QueryRowContext(ctx, "WITH page AS (SELECT id,payload FROM resources WHERE org_id=$1 AND ($2::bigint=0 OR id<$2) ORDER BY id DESC LIMIT 101) SELECT coalesce(jsonb_agg(item ORDER BY id DESC),'[]'),CASE WHEN (SELECT count(*) FROM page)>100 THEN min(id) ELSE 0 END FROM (SELECT * FROM page ORDER BY id DESC LIMIT 100) item", id, before).Scan(record, next)
+	return m.orgPage(ctx, "SELECT id,payload FROM resources WHERE org_id=$1 AND ($2::bigint=0 OR id<$2) ORDER BY id DESC", id, before, record, next)
 }
 func (m Models) AddResource(ctx context.Context, id int64, payload string, resource *int64) error {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)

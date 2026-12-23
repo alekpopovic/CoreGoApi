@@ -99,14 +99,14 @@ func Execute(ctx context.Context, m data.Models, u *data.User, id int64, action,
 			return tx.Organization(ctx, id, role, &result.Record)
 		}
 		if action == "members" {
-			return tx.TeamList(ctx, id, input.Before, action, &result.Record)
+			return tx.TeamList(ctx, id, input.Before, action, &result.Record, &result.Next)
 		}
 		if role != "owner" {
 			return ErrDenied
 		}
 		switch action {
 		case "audit", "invites":
-			return tx.TeamList(ctx, id, input.Before, action, &result.Record)
+			return tx.TeamList(ctx, id, input.Before, action, &result.Record, &result.Next)
 		case "role", "assign", "transfer", "revoke":
 			if member != "" {
 				target, e := strconv.ParseInt(member, 10, 64)

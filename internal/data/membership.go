@@ -6,19 +6,19 @@ import (
 	"encoding/json"
 )
 
-func (m Models) TeamList(ctx context.Context, org, before int64, kind string, out *json.RawMessage) error {
+func (m Models) TeamList(ctx context.Context, org, before int64, kind string, out *json.RawMessage, next *int64) error {
 	var q string
 	switch kind {
 	case "members":
-		q = "SELECT user_id AS id,name,coalesce(custom_role,role) AS role FROM members JOIN users ON id=user_id WHERE org_id=$1 AND ($2::bigint=0 OR user_id<$2) ORDER BY user_id DESC LIMIT 100"
+		q = "SELECT user_id AS id,name,coalesce(custom_role,role) AS role FROM members JOIN users ON id=user_id WHERE org_id=$1 AND ($2::bigint=0 OR user_id<$2) ORDER BY user_id DESC"
 	case "invites":
-		q = "SELECT id,email,expiry,role FROM invitations WHERE org_id=$1 AND expiry>now() AND ($2::bigint=0 OR id<$2) ORDER BY id DESC LIMIT 100"
+		q = "SELECT id,email,expiry,role FROM invitations WHERE org_id=$1 AND expiry>now() AND ($2::bigint=0 OR id<$2) ORDER BY id DESC"
 	case "audit":
-		q = "SELECT id,actor,action,created_at FROM org_events WHERE org_id=$1 AND ($2::bigint=0 OR id<$2) ORDER BY id DESC LIMIT 100"
+		q = "SELECT id,actor,action,created_at FROM org_events WHERE org_id=$1 AND ($2::bigint=0 OR id<$2) ORDER BY id DESC"
 	default:
 		return ErrRecordNotFound
 	}
-	return m.Users.DB.QueryRowContext(ctx, "SELECT coalesce(jsonb_agg(item ORDER BY id DESC),'[]') FROM ("+q+") item", org, before).Scan(out)
+	return m.orgPage(ctx, q, org, before, out, next)
 }
 func (m Models) OrgEvent(ctx context.Context, org, user int64, action string) error {
 	_, err := m.Users.DB.ExecContext(ctx, "INSERT INTO org_events(org_id,actor,action) VALUES($1,$2,$3)", org, user, action)
