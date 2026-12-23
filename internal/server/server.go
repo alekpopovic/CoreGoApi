@@ -33,7 +33,9 @@ func (app *application) serve() error {
 		var group sync.WaitGroup
 		defer group.Wait()
 		if app.configuration.Features["billing"] {
-			group.Go(func() { billing.Service{Models: app.models, Config: app.configuration.Paddle}.Run(ctx, app.logger) })
+			group.Go(func() {
+				billing.Service{Breaker: &app.paddleReads, Models: app.models, Config: app.configuration.Paddle}.Run(ctx, app.logger)
+			})
 		}
 		if os.Getenv("EXTERNAL_WORKER") != "true" {
 			worker.Run(ctx)

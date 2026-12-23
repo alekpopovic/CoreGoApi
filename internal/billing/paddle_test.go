@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
 
 type transport func(*http.Request) (*http.Response, error)
@@ -75,5 +76,34 @@ func TestRejectedProviderResponses(t *testing.T) {
 	}
 	if e := s.apply(t.Context(), event{Kind: "subscription.updated"}); e != nil {
 		t.Fatal(e)
+	}
+}
+
+func TestReadBreaker(t *testing.T) {
+	b := &ReadBreaker{}
+	for range 5 {
+		b.record(true)
+	}
+	if b.allow(time.Now()) {
+		t.Fatal("open breaker admitted call")
+	}
+	future := time.Now().Add(time.Minute)
+	if !b.allow(future) || b.allow(future) {
+		t.Fatal("expected one probe")
+	}
+	b.record(false)
+	calls := 0
+	s := Service{Breaker: b, Transport: transport(func(*http.Request) (*http.Response, error) {
+		calls++
+		if calls == 2 {
+			return &http.Response{StatusCode: 200, Body: http.NoBody}, nil
+		}
+		return nil, io.ErrClosedPipe
+	})}
+	if e := s.call(t.Context(), "GET", "/subscriptions", nil, nil); e != nil || calls != 2 {
+		t.Fatal(e, calls)
+	}
+	if e := s.call(t.Context(), "POST", "/transactions", nil, nil); e != ErrProvider || calls != 3 {
+		t.Fatal("mutation retried")
 	}
 }

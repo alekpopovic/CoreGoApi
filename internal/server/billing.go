@@ -9,7 +9,7 @@ import (
 )
 
 func (a *application) billing(w http.ResponseWriter, r *http.Request) {
-	s := billing.Service{Models: a.models, Config: a.configuration.Paddle}
+	s := billing.Service{Breaker: &a.paddleReads, Models: a.models, Config: a.configuration.Paddle}
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.Path == "/v1/webhooks/paddle" {
 		err := s.Receive(r)

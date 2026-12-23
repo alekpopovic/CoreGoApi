@@ -1,6 +1,7 @@
 package server
 
 import (
+	"api.codepop.co.rs/internal/billing"
 	"api.codepop.co.rs/internal/cache"
 	"database/sql"
 	"errors"
@@ -19,6 +20,7 @@ const (
 )
 
 type application struct {
+	paddleReads   billing.ReadBreaker
 	tracer        trace.Tracer
 	cache         *cache.Store
 	configuration config.Config

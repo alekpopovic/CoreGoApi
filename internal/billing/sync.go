@@ -14,7 +14,9 @@ import (
 	"time"
 )
 
-func (s Service) call(ctx context.Context, method, path string, input, out any) error {
+var errTransient = errors.New("temporary provider failure")
+
+func (s Service) once(ctx context.Context, method, path string, input, out any) error {
 	ctx, span := otel.Tracer("coregoapi").Start(ctx, "paddle."+method)
 	defer span.End()
 	var body bytes.Buffer
@@ -31,10 +33,16 @@ func (s Service) call(ctx context.Context, method, path string, input, out any) 
 	req.Header.Set("Content-Type", "application/json")
 	client := http.Client{Transport: s.Transport, Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	res, err := client.Do(req)
+	if method == "GET" && err != nil {
+		return errTransient
+	}
 	if err != nil {
 		return ErrProvider
 	}
 	defer func() { _ = res.Body.Close() }()
+	if method == "GET" && res.StatusCode >= 500 {
+		return errTransient
+	}
 	if res.StatusCode/100 != 2 {
 		return ErrProvider
 	}

@@ -22,6 +22,7 @@ var ErrSignature = errors.New("invalid notification signature")
 var ErrPayload = errors.New("invalid subscription event")
 
 type Service struct {
+	Breaker      *ReadBreaker
 	Models       data.Models
 	Config       config.Paddle
 	Transport    http.RoundTripper
