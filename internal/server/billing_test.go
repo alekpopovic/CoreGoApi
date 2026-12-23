@@ -112,6 +112,11 @@ func TestReconcileSandbox(t *testing.T) {
 		}
 		var body string
 		switch r.Method + " " + r.URL.Path {
+		case "GET /adjustments":
+			if r.URL.Query().Get("id") != "adj_test" {
+				t.Fatal("refund check missing adjustment ID")
+			}
+			body = `{"data":[{"id":"adj_test","transaction_id":"txn_sync","action":"refund","status":"approved","updated_at":"2026-01-03T00:00:00Z"}]}`
 		case "POST /adjustments":
 			body = `{"data":{"id":"adj_test","status":"pending_approval","updated_at":"2026-01-02T00:00:00Z"}}`
 		case "POST /transactions":
@@ -180,6 +185,13 @@ func TestReconcileSandbox(t *testing.T) {
 	}
 	if e := s.Refund(ctx, "txn_sync", "test refund", u.ID); e != data.ErrEditConflict {
 		t.Fatal("duplicate refund")
+	}
+	before := calls
+	s.Reconcile(ctx, f.logger)
+	s.Reconcile(ctx, f.logger)
+	var state string
+	if e := f.models.DB.QueryRowContext(ctx, "SELECT state FROM refund_requests WHERE payment='txn_sync'").Scan(&state); e != nil || state != "approved" || calls != before+1 {
+		t.Fatal("refund reconciliation", state, e)
 	}
 	u.Email = "different@example.org"
 	if _, e := s.Manage(ctx, u, "portal", ""); e != data.ErrRecordNotFound {

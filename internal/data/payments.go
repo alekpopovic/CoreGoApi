@@ -49,3 +49,17 @@ func (m Models) RefundStatus(ctx context.Context, id, adj, state string, at time
 	_, err := m.DB.ExecContext(ctx, "UPDATE refund_requests SET adjustment=$2,state=$3,updated_at=$4 WHERE payment=$1 AND (adjustment IS NULL OR adjustment=$2) AND (updated_at IS NULL OR updated_at<$4)", id, adj, state, at)
 	return err
 }
+
+// ClaimRefundCheck leases one known adjustment. Never repeat the original POST.
+func (m Models) ClaimRefundCheck(ctx context.Context) (payment, adjustment string, err error) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	err = m.DB.QueryRowContext(ctx, `WITH pending AS (
+		SELECT payment FROM refund_requests
+		WHERE state='pending_approval' AND adjustment IS NOT NULL AND check_after<=now()
+		ORDER BY check_after,payment LIMIT 1 FOR UPDATE SKIP LOCKED
+	)
+	UPDATE refund_requests r SET check_after=now()+interval '10 minutes'
+	FROM pending WHERE pending.payment=r.payment RETURNING r.payment,r.adjustment`).Scan(&payment, &adjustment)
+	return
+}

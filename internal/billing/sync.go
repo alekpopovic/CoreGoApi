@@ -113,11 +113,37 @@ func (s Service) Run(ctx context.Context, logger *slog.Logger) {
 	}
 }
 
-// Reconcile processes at most one leased page per collection.
+// Reconcile processes at most one leased page per collection and one pending refund.
 func (s Service) Reconcile(ctx context.Context, logger *slog.Logger) {
 	for _, collection := range []string{"transactions", "subscriptions"} {
 		if err := s.syncPage(ctx, collection); err != nil && ctx.Err() == nil {
 			logger.Error("Paddle reconciliation failed", "collection", collection)
 		}
 	}
+	if err := s.syncRefund(ctx); err != nil && ctx.Err() == nil {
+		logger.Error("Paddle refund reconciliation failed")
+	}
+}
+
+// Check only the adjustment recorded by the original refund response or a verified event.
+func (s Service) syncRefund(ctx context.Context) error {
+	payment, adjustment, err := s.Models.ClaimRefundCheck(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var page struct{ Data []providerRecord }
+	if err = s.call(ctx, "GET", "/adjustments?id="+url.QueryEscape(adjustment), nil, &page); err != nil {
+		return err
+	}
+	if len(page.Data) != 1 {
+		return ErrProvider
+	}
+	item := page.Data[0]
+	if item.ID != adjustment || item.Transaction != payment || item.Action != "refund" || item.Status == "" || item.Updated.IsZero() {
+		return ErrProvider
+	}
+	return s.Models.RefundStatus(ctx, payment, adjustment, item.Status, item.Updated)
 }
