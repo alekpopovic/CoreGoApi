@@ -188,3 +188,7 @@ The optional `quotas` switch limits each account to three owned organizations an
 ## Operations panel
 
 Enable `dashboard` and open `/admin` over HTTPS. The public page contains only the sign-in interface. Use a short-lived access token with `users:manage` and enable MFA in production. The panel lists accounts, queue totals and recent failures. Retry buttons requeue individual failures. Locking the panel clears local state without revoking the server session.
+
+## Integration access
+
+With `api-keys` enabled, use an activated reader's bearer token to POST `/v1/me/keys`. Store the returned `api_key.key` immediately. Supply it alone in `X-API-Key` for GET requests to `/v1/movies` and `/v1/movies/{id}`. GET `/v1/me/keys` lists active IDs and expiration dates. DELETE `/v1/me/keys/{id}` revokes an owned key. Up to ten active keys are allowed. Each expires after 30 days or when the user version changes, including name or password changes.

@@ -127,6 +127,7 @@ func (app *application) authenticate(next http.Handler) http.Handler {
 		authorizationHeader := r.Header.Get("Authorization")
 		if key := r.Header.Get("X-API-Key"); key != "" {
 			w.Header().Add("Vary", "X-API-Key")
+			w.Header().Set("Cache-Control", "private, no-store")
 			if !app.configuration.Features["api-keys"] || authorizationHeader != "" || r.Method != "GET" || !movieReadPath.MatchString(r.URL.Path) {
 				app.invalidAuthenticationTokenResponse(w, r)
 				return
