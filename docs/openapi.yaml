@@ -6,6 +6,33 @@ info:
     sending an access token. The v1 contract accepts additive fields. Breaking changes
     use a new URL version. Accept-Language sr selects Serbian Latin for supported messages with English fallback. Error codes remain stable.
 paths:
+  /v1/me/portal:
+    post:
+      operationId: portal
+      summary: Create a Paddle customer portal session
+      security: [{Bearer: []}]
+      requestBody: {content: {application/json: {schema: {type: object}}}}
+      responses:
+        '200': {description: Success}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/me/payments/{invoice}:
+    get:
+      operationId: invoice
+      summary: Get an owned completed transaction invoice link
+      security: [{Bearer: []}]
+      parameters:
+      - {name: invoice, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: Success}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/me/payments:
+    get:
+      operationId: payments
+      summary: List the last 100 payments in minor currency units
+      security: [{Bearer: []}]
+      responses:
+        '200': {description: Success}
+        default: {$ref: '#/components/responses/Error'}
   /v1/me/devices/{id}:
     delete:
       operationId: forgetDevice
@@ -102,6 +129,7 @@ paths:
   /v1/me/checkout:
     post:
       operationId: sandboxCheckout
+      requestBody: {content: {application/json: {schema: {type: object, properties: {plan: {type: string, enum: [monthly, annual]}, coupon: {type: string}}}}}}
       summary: Start or reuse a Paddle Sandbox checkout (billing feature)
       security: [{Bearer: []}]
       responses:
@@ -114,6 +142,21 @@ paths:
         '503': {description: Sandbox unavailable}
         default: {$ref: '#/components/responses/Error'}
   /v1/me/subscription:
+    delete:
+      operationId: cancelSubscription
+      summary: Cancel at the end of this billing period
+      security: [{Bearer: []}]
+      responses:
+        '200': {description: Success}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      operationId: changeSubscription
+      summary: Select monthly or annual plan with next-period proration
+      security: [{Bearer: []}]
+      requestBody: {content: {application/json: {schema: {type: object}}}}
+      responses:
+        '200': {description: Success}
+        default: {$ref: '#/components/responses/Error'}
     get:
       operationId: getSubscription
       summary: Read current account subscription (billing feature)

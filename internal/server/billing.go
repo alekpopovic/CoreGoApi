@@ -3,6 +3,7 @@ package server
 import (
 	"api.codepop.co.rs/internal/billing"
 	"errors"
+	"github.com/julienschmidt/httprouter"
 	"net/http"
 )
 
@@ -22,9 +23,49 @@ func (a *application) billing(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := a.contextGetUser(r)
-	if r.Method == "GET" {
+	if r.Method == "GET" && r.URL.Path == "/v1/me/subscription" {
 		sub, err := a.models.Subscription(r.Context(), u.ID)
 		a.respond(w, r, 200, envelope{"subscription": sub}, err)
+		return
+	}
+	if r.Method == "PUT" || r.URL.Path == "/v1/me/checkout" {
+		var input struct{ Plan, Coupon string }
+		if r.ContentLength != 0 {
+			if err := a.readJSON(w, r, &input); err != nil {
+				a.badRequestResponse(w, r, err)
+				return
+			}
+		}
+		if r.Method == "PUT" && (input.Plan == "" || input.Coupon != "") {
+			a.errorResponse(w, r, 422, "plan required")
+			return
+		}
+		var err error
+		s, err = s.Select(input.Plan, input.Coupon)
+		if err != nil {
+			a.errorResponse(w, r, 422, err.Error())
+			return
+		}
+	}
+	if r.URL.Path != "/v1/me/checkout" {
+		action := "payments"
+		invoice := httprouter.ParamsFromContext(r.Context()).ByName("invoice")
+		switch {
+		case invoice != "":
+			action = "invoice"
+		case r.Method == "PUT":
+			action = "change"
+		case r.Method == "DELETE":
+			action = "cancel"
+		case r.Method == "POST":
+			action = "portal"
+		}
+		result, e := s.Manage(r.Context(), u, action, invoice)
+		if errors.Is(e, billing.ErrProvider) {
+			a.errorResponse(w, r, 503, "sandbox unavailable")
+			return
+		}
+		a.respond(w, r, 200, envelope{action: result}, e)
 		return
 	}
 	url, err := s.Checkout(r.Context(), u)

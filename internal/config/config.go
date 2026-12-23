@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-type Paddle struct{ Key, Secret, Price string }
+type Paddle struct{ Key, Secret, Price, Annual, Coupon, Discount string }
 type Config struct {
 	AuditDays      int
 	RPID, RPOrigin string
@@ -69,6 +69,9 @@ func Load(args []string) (Config, error) {
 	}
 	if c.Features["billing"] {
 		c.Paddle = Paddle{Key: os.Getenv("PADDLE_SANDBOX_API_KEY"), Secret: os.Getenv("PADDLE_SANDBOX_WEBHOOK_SECRET"), Price: os.Getenv("PADDLE_SANDBOX_PRICE_ID")}
+		c.Paddle.Annual = os.Getenv("PADDLE_SANDBOX_ANNUAL_PRICE_ID")
+		c.Paddle.Coupon = os.Getenv("PADDLE_SANDBOX_COUPON")
+		c.Paddle.Discount = os.Getenv("PADDLE_SANDBOX_DISCOUNT_ID")
 		if c.Paddle.Key == "" || c.Paddle.Secret == "" || !strings.HasPrefix(c.Paddle.Price, "pri_") {
 			return c, fmt.Errorf("sandbox billing requires API key, price ID and webhook secret")
 		}

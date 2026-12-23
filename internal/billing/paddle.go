@@ -127,7 +127,7 @@ func (s Service) apply(ctx context.Context, e event) error {
 	}
 	matched := false
 	for _, item := range d.Items {
-		if item.Price.ID == s.Config.Price {
+		if item.Price.ID == s.Config.Price || s.Config.Annual != "" && item.Price.ID == s.Config.Annual {
 			matched = true
 		}
 	}

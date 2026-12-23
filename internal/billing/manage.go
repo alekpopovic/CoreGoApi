@@ -1,0 +1,82 @@
+package billing
+
+import (
+	"api.codepop.co.rs/internal/data"
+	"context"
+	"errors"
+	"net/url"
+	"strings"
+)
+
+var ErrPlan = errors.New("unsupported plan or coupon")
+
+func (s Service) Select(plan, coupon string) (Service, error) {
+	switch plan {
+	case "", "monthly":
+	case "annual":
+		if s.Config.Annual == "" {
+			return s, ErrPlan
+		}
+		s.Config.Price = s.Config.Annual
+	default:
+		return s, ErrPlan
+	}
+	if coupon != "" {
+		if s.Config.Discount == "" || !strings.EqualFold(coupon, s.Config.Coupon) {
+			return s, ErrPlan
+		}
+		s.Discount = s.Config.Discount
+	}
+	return s, nil
+}
+func (s Service) Manage(ctx context.Context, u *data.User, action, id string) (any, error) {
+	if action == "payments" {
+		return s.Models.Payments(ctx, u.ID, "")
+	}
+	var response struct {
+		Data struct {
+			URL  string
+			URLs struct{ General struct{ Overview string } }
+		}
+	}
+	if action == "invoice" {
+		if !strings.HasPrefix(id, "txn_") {
+			return nil, data.ErrRecordNotFound
+		}
+		if _, err := s.Models.Payments(ctx, u.ID, id); err != nil {
+			return nil, err
+		}
+		if e := s.call(ctx, "GET", "/transactions/"+url.PathEscape(id)+"/invoice", nil, &response); e != nil {
+			return nil, e
+		}
+		return response.Data.URL, nil
+	}
+	sub, customer, err := s.Models.BillingIdentity(ctx, u.ID)
+	if err != nil {
+		return nil, err
+	}
+	path := "/subscriptions/" + url.PathEscape(sub)
+	switch action {
+	case "portal":
+		if customer == "" {
+			return nil, data.ErrRecordNotFound
+		}
+		var customerInfo struct{ Data struct{ Email string } }
+		base := "/customers/" + url.PathEscape(customer)
+		if e := s.call(ctx, "GET", base, nil, &customerInfo); e != nil {
+			return nil, e
+		}
+		if !strings.EqualFold(customerInfo.Data.Email, u.Email) {
+			return nil, data.ErrRecordNotFound
+		}
+		err = s.call(ctx, "POST", base+"/portal-sessions", map[string]any{"subscription_ids": []string{sub}}, &response)
+		return response.Data.URLs.General.Overview, err
+	case "cancel":
+		err = s.call(ctx, "POST", path+"/cancel", map[string]string{"effective_from": "next_billing_period"}, nil)
+	case "change":
+		err = s.call(ctx, "PATCH", path, map[string]any{"items": []any{map[string]any{"price_id": s.Config.Price, "quantity": 1}}, "proration_billing_mode": "prorated_next_billing_period"}, nil)
+	default:
+		return nil, ErrPlan
+	}
+	return "submitted", err
+}

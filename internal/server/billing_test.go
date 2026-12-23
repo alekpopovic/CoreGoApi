@@ -58,6 +58,9 @@ func TestPaddleSubscription(t *testing.T) {
 	send(1, "active")
 	send(1, "active")
 	f.request("POST", "/v1/me/checkout", "", 409)
+	f.request("GET", "/v1/me/payments", "", 200)
+	f.request("GET", "/v1/me/payments/txn_missing", "", 404)
+	f.request("PUT", "/v1/me/subscription", `{"plan":"invalid"}`, 422)
 	if f.request("GET", "/v1/me/subscription", "", 200)["subscription"].(map[string]any)["pro"] != true {
 		t.Fatal("activation failed")
 	}

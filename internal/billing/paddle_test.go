@@ -27,3 +27,18 @@ func TestSandboxOnly(t *testing.T) {
 		t.Fatal("checkout failed")
 	}
 }
+
+func TestCatalog(t *testing.T) {
+	s := Service{Config: config.Paddle{Price: "monthly", Annual: "year", Coupon: "TEST", Discount: "discount"}}
+	annual, e := s.Select("annual", "test")
+	if e != nil || annual.Config.Price != "year" || annual.Discount != "discount" {
+		t.Fatal("catalog selection")
+	}
+	if _, e = s.Select("annual", "unlisted"); e != ErrPlan {
+		t.Fatal("unlisted discount")
+	}
+	s.Transport = transport(func(*http.Request) (*http.Response, error) { return nil, io.ErrClosedPipe })
+	if e = s.call(t.Context(), "GET", "/transactions", nil, nil); e != ErrProvider {
+		t.Fatal("provider outage")
+	}
+}
