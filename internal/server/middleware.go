@@ -93,7 +93,7 @@ func (app *application) rateLimit(next http.Handler) http.Handler {
 		}
 		c.lastSeen = now
 		mu.Unlock()
-		sensitive := r.Method != "GET" && (strings.HasPrefix(r.URL.Path, "/v1/tokens/") || strings.HasPrefix(r.URL.Path, "/v1/users"))
+		sensitive := r.Method != "GET" && (strings.HasPrefix(r.URL.Path, "/v1/tokens/") || strings.HasPrefix(r.URL.Path, "/v1/users") || strings.HasPrefix(r.URL.Path, "/v1/me"))
 		if !c.general.Allow() || sensitive && !c.auth.Allow() {
 			app.rateLimitExceededResponse(w, r)
 			return

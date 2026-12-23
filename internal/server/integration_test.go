@@ -131,3 +131,29 @@ func TestCurrentUser(t *testing.T) {
 		t.Fatal(w.Code)
 	}
 }
+
+func TestSessions(t *testing.T) {
+	f := setup(t)
+	email := "sessions@example.org"
+	id := f.register(email)
+	login := f.login(email)
+	f.request("GET", "/v1/me", "", 200)
+	f.request("PATCH", "/v1/me", `{"name":"Updated"}`, 200)
+	f.request("GET", "/v1/admin/users", "", 403)
+	f.request("GET", "/v1/me/sessions", "", 200)
+	old := f.bearer
+	refresh := login["refresh_token"].(map[string]any)["token"].(string)
+	f.bearer = ""
+	body := fmt.Sprintf(`{"refresh_token":%q}`, refresh)
+	pair := f.request("POST", "/v1/tokens/refresh", body, 201)
+	f.request("POST", "/v1/tokens/refresh", body, 401)
+	f.bearer = old
+	f.request("GET", "/v1/me", "", 401)
+	f.bearer = pair["authentication_token"].(map[string]any)["token"].(string)
+	if err := f.models.Permissions.AddForUser(t.Context(), id, "users:manage"); err != nil {
+		t.Fatal(err)
+	}
+	f.request("GET", "/v1/admin/users", "", 200)
+	f.request("DELETE", "/v1/tokens/authentication", "", 200)
+	f.request("GET", "/v1/me", "", 401)
+}

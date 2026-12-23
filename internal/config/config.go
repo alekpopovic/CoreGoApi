@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/base64"
 	"flag"
 	"fmt"
 	"net/netip"
@@ -10,6 +11,7 @@ import (
 )
 
 type Config struct {
+	MFAKey       []byte
 	Home         string
 	AutoMigrate  bool
 	Port         int
@@ -38,6 +40,13 @@ type Config struct {
 
 func Load(args []string) (Config, error) {
 	var c Config
+	if key := os.Getenv("GO_API_MFA_KEY"); key != "" {
+		decoded, err := base64.StdEncoding.DecodeString(key)
+		if err != nil || len(decoded) != 32 {
+			return c, fmt.Errorf("GO_API_MFA_KEY must encode 32 bytes in base64")
+		}
+		c.MFAKey = decoded
+	}
 	fs := flag.NewFlagSet("api", flag.ContinueOnError)
 	fs.IntVar(&c.Port, "port", 4000, "HTTP port")
 	fs.StringVar(&c.Environment, "env", "development", "environment")

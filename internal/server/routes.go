@@ -28,6 +28,21 @@ func (app *application) routes() http.Handler {
 	router.HandlerFunc(http.MethodPatch, "/v1/movies/:id", app.requirePermission("movies:write", app.updateMovieHandler))
 	router.HandlerFunc(http.MethodDelete, "/v1/movies/:id", app.requirePermission("movies:write", app.deleteMovieHandler))
 
+	router.HandlerFunc("POST", "/v1/tokens/refresh", app.refresh)
+	router.HandlerFunc("DELETE", "/v1/tokens/authentication", app.requireAuthenticatedUser(app.revoke))
+	router.HandlerFunc("GET", "/v1/me", app.requireActivatedUser(app.currentUserHandler))
+	router.HandlerFunc("PATCH", "/v1/me", app.requireActivatedUser(app.rename))
+	router.HandlerFunc("DELETE", "/v1/me", app.requireActivatedUser(app.sensitive))
+	router.HandlerFunc("PUT", "/v1/me/password", app.requireActivatedUser(app.sensitive))
+	for _, method := range []string{"POST", "PUT", "DELETE"} {
+		router.HandlerFunc(method, "/v1/me/mfa", app.requireActivatedUser(app.sensitive))
+	}
+	router.HandlerFunc("GET", "/v1/me/sessions", app.requireActivatedUser(app.sessions))
+	router.HandlerFunc("DELETE", "/v1/me/sessions", app.requireActivatedUser(app.revoke))
+	router.HandlerFunc("DELETE", "/v1/me/sessions/:id", app.requireActivatedUser(app.revoke))
+	router.HandlerFunc("GET", "/v1/admin/users", app.requirePermission("users:manage", app.listUsers))
+	router.HandlerFunc("PUT", "/v1/admin/users/:id/role", app.requirePermission("users:manage", app.setRole))
+
 	return app.recoverPanic(
 		app.enableCORS(
 			app.rateLimit(

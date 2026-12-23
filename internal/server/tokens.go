@@ -14,6 +14,7 @@ func (app *application) createAuthenticationTokenHandler(w http.ResponseWriter, 
 	var input struct {
 		Email    string `json:"email"`
 		Password string `json:"password"`
+		Code     string `json:"code"`
 	}
 
 	err := app.readJSON(w, r, &input)
@@ -54,16 +55,9 @@ func (app *application) createAuthenticationTokenHandler(w http.ResponseWriter, 
 		return
 	}
 
-	token, err := app.models.Tokens.New(r.Context(), user.ID, 24*time.Hour, data.ScopeAuthentication)
-	if err != nil {
-		app.serverErrorResponse(w, r, err)
-		return
-	}
+	pair, err := app.authService().Login(r.Context(), user, input.Code)
+	app.credentials(w, r, pair, err)
 
-	err = app.writeJSON(w, http.StatusCreated, envelope{"authentication_token": token}, nil)
-	if err != nil {
-		app.serverErrorResponse(w, r, err)
-	}
 }
 
 func (app *application) createPasswordResetTokenHandler(w http.ResponseWriter, r *http.Request) {

@@ -82,3 +82,15 @@ Set `GO_API_AUTO_MIGRATE=false` to separate schema changes from API startup. Run
 ## Testing
 
 Run `make tools` once to install the pinned linters. Use `make lint vuln` for static analysis and `make coverage` for an HTML report in `tmp/coverage.html`. Both `make test-integration` and `make coverage` use a disposable PostgreSQL 16 container on a random loopback port, apply and reverse migrations, and run the suite with the race detector. Use `make fuzz` for short JSON and email fuzz runs and `make bench` for allocation benchmarks.
+
+## Accounts and sessions
+
+Login returns `authentication_token` (15 minutes), `refresh_token` (30 days) and a numeric `session_id`. Post the refresh token string as `{"refresh_token":"..."}` to `/v1/tokens/refresh` without an Authorization header. Replace both credentials and session ID after every refresh. `DELETE /v1/tokens/authentication` logs out the current session.
+
+Activated users can read and rename their profile at `/v1/me`, list or revoke sessions under `/v1/me/sessions`, change passwords with `PUT /v1/me/password` or permanently remove the account with `DELETE /v1/me`. Sensitive operations require `current_password`. Password and MFA changes revoke all sessions.
+
+Administrators can list users in batches of 50 at `GET /v1/admin/users?after=0` and assign another user's role with `PUT /v1/admin/users/:id/role`. Roles map to read access (`reader`), read/write (`editor`) or read/write and user management (`admin`). Role changes revoke existing sessions. Bootstrap the first administrator by granting `users:manage` and `movies:write` to a verified reader using a database administrator account.
+
+### Optional two-factor login
+
+Provide a stable, randomly generated 32-byte key encoded as standard base64 in `GO_API_MFA_KEY` through a secret store. Back up the key separately from PostgreSQL. Losing it prevents enrolled users from signing in. Enroll with `POST /v1/me/mfa` and import the returned URI into an authenticator. Confirm with PUT, or disable with DELETE. Each request requires `current_password` and confirmation or removal also requires a fresh six-digit `code`. Login accepts the same field. Each time step can be used once. Keep the server clock synchronized. Password resets preserve the second factor. Plan identity verification and manual account recovery before enabling MFA.

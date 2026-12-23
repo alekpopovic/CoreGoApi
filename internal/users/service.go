@@ -30,7 +30,7 @@ func SaveAndRevoke(ctx context.Context, models data.Models, user *data.User, sco
 			return err
 		}
 		if scope == data.ScopePasswordReset {
-			if err := m.Tokens.DeleteAllForUser(ctx, data.ScopeAuthentication, user.ID); err != nil {
+			if err := m.Tokens.RevokeAll(ctx, user.ID); err != nil {
 				return err
 			}
 		}
