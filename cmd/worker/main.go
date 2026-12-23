@@ -6,6 +6,7 @@ import (
 	"api.codepop.co.rs/internal/database"
 	"api.codepop.co.rs/internal/jobs"
 	"api.codepop.co.rs/internal/mailer"
+	"api.codepop.co.rs/internal/telemetry"
 	"context"
 	"log"
 	"log/slog"
@@ -27,6 +28,11 @@ func main() {
 	defer func() { _ = db.Close() }()
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
+	flush, err := telemetry.Start(c.Tracing, "coregoapi-worker", slog.Default())
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer flush()
 	var wg sync.WaitGroup
 	for index := range c.Workers {
 		wg.Go(func() {

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	webpush "github.com/SherClockHolmes/webpush-go"
+	"go.opentelemetry.io/otel"
 	"net/http"
 	"net/url"
 	"os"
@@ -27,6 +28,8 @@ func ValidEndpoint(endpoint string) bool {
 
 // DeliverNotice claims at most one notification and reports whether a row was claimed.
 func (w Worker) DeliverNotice(ctx context.Context) (claimed bool) {
+	ctx, span := otel.Tracer("coregoapi/jobs").Start(ctx, "jobs.DeliverNotice")
+	defer span.End()
 	var id, user int64
 	var channel, message, email string
 	var sub []byte

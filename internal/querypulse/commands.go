@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"fmt"
+	"go.opentelemetry.io/otel"
 	"sync"
 	"time"
 )
@@ -104,6 +105,8 @@ func (c zConn) Exec(query string, args []driver.Value) (driver.Result, error) {
 }
 
 func (c zConn) ExecContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
+	ctx, span := otel.Tracer("coregoapi/postgres").Start(ctx, "postgres.ExecContext")
+	defer span.End()
 	if execCtx, ok := c.parent.(driver.ExecerContext); ok {
 		start := time.Now()
 		res, err := execCtx.ExecContext(ctx, query, args)
@@ -133,6 +136,8 @@ func (c zConn) Query(query string, args []driver.Value) (driver.Rows, error) {
 }
 
 func (c zConn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
+	ctx, span := otel.Tracer("coregoapi/postgres").Start(ctx, "postgres.QueryContext")
+	defer span.End()
 	if queryerCtx, ok := c.parent.(driver.QueryerContext); ok {
 		start := time.Now()
 		rows, err := queryerCtx.QueryContext(ctx, query, args)
@@ -238,6 +243,8 @@ func (s zStmt) Query(args []driver.Value) (driver.Rows, error) {
 }
 
 func (s zStmt) ExecContext(ctx context.Context, args []driver.NamedValue) (driver.Result, error) {
+	ctx, span := otel.Tracer("coregoapi/postgres").Start(ctx, "postgres.ExecContext")
+	defer span.End()
 	start := time.Now()
 	execContext := s.parent.(driver.StmtExecContext)
 	res, err := execContext.ExecContext(ctx, args)
@@ -250,6 +257,8 @@ func (s zStmt) ExecContext(ctx context.Context, args []driver.NamedValue) (drive
 }
 
 func (s zStmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driver.Rows, error) {
+	ctx, span := otel.Tracer("coregoapi/postgres").Start(ctx, "postgres.QueryContext")
+	defer span.End()
 
 	start := time.Now()
 	// we already tested driver to implement StmtQueryContext

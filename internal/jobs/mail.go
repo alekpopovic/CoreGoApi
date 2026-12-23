@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"go.opentelemetry.io/otel"
 	"log/slog"
 	"time"
 
@@ -79,6 +80,8 @@ func (w Worker) Run(ctx context.Context) {
 // Lease a job and create its token atomically. SMTP runs outside the transaction.
 // A crashed worker leaves a lease that another instance can reclaim.
 func (w Worker) Deliver(ctx context.Context) (bool, error) {
+	ctx, span := otel.Tracer("coregoapi/jobs").Start(ctx, "jobs.Deliver")
+	defer span.End()
 	var id, uid int64
 	var email, kind, template string
 	var values map[string]any

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	paddle "github.com/PaddleHQ/paddle-go-sdk/v4"
+	"go.opentelemetry.io/otel"
 	"io"
 	"net/http"
 	"net/url"
@@ -41,6 +42,8 @@ func (s Service) Checkout(ctx context.Context, user *data.User) (string, error) 
 	return link, s.Models.SaveCheckout(save, ref, attempt, link)
 }
 func (s Service) create(ctx context.Context, ref, attempt string) (string, error) {
+	ctx, span := otel.Tracer("coregoapi/billing").Start(ctx, "billing.create")
+	defer span.End()
 	input := map[string]any{"items": []any{map[string]any{"price_id": s.Config.Price, "quantity": 1}}, "custom_data": map[string]string{"corego_ref": ref, "attempt": attempt}}
 	if s.Discount != "" {
 		input["discount_id"] = s.Discount
