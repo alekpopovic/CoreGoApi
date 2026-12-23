@@ -32,7 +32,7 @@ export GO_API_DB_DSN='postgres://postgres:postgres@127.0.0.1:5433/go_api?sslmode
 mise exec -- go run ./cmd/api
 ```
 
-**Startup applies all pending migrations** from `$GO_API_HOME/migrations`. Check that the connection string points to a development database.
+**By default startup applies all pending migrations** from `$GO_API_HOME/migrations`. Check that the connection string points to a development database.
 
 To run both services in Docker, stop the host API to free port 4000. Once PostgreSQL is ready, run `docker compose up --build api`. Inside Docker, the example environment file uses `postgres:5432` for the database and `/app` for the project root.
 
@@ -72,3 +72,9 @@ Rotate any SMTP credentials previously committed to the repository. Configure SM
 Run `make setup` and `make dev` to start the API with Air, PostgreSQL and Mailpit. Run `make logs` for service logs and `make down` to stop. Compose binds local ports to loopback and overrides the database and email settings for development. Optional services are available with `docker compose --profile tools --profile cache up -d` (Adminer on 8080 and Redis on 6379). The API does not depend on them.
 
 Browser clients can use a comma-separated list of exact origins in `CORS_ORIGINS`. To accept `X-Real-IP`, set `TRUSTED_PROXY_IP` to the immediate reverse proxy address and configure it to overwrite the header. Otherwise the server uses the TCP peer. Recovery and activation requests return the same 202 response for all syntactically valid email addresses.
+
+## Configuration and migrations
+
+The server reads environment variables first, then CLI flags. Map flags to uppercase names with underscores and prefix them with `GO_API_` (for example `GO_API_PORT`, `GO_API_ENV`, `GO_API_DB_MAX_OPEN_CONNS`, `GO_API_LIMITER_RPS`). SMTP settings use the `SMTP_` prefix. Use `go run ./cmd/api -help` for the full flag list. Use PostgreSQL URLs for the DSN.
+
+Set `GO_API_AUTO_MIGRATE=false` to separate schema changes from API startup. Run `make migrate-up` before starting new code. `make migrate-down` reverses one migration and can discard data. Check the target database and backup first.

@@ -1,4 +1,4 @@
-package main
+package server
 
 import (
 	"context"
@@ -17,7 +17,7 @@ func (app *application) serve() error {
 	}
 
 	srv := &http.Server{
-		Addr:         fmt.Sprintf(":%d", app.configuration.port),
+		Addr:         fmt.Sprintf(":%d", app.configuration.Port),
 		Handler:      tracing(nextRequestID)(logging(app.logger)(app.routes())),
 		IdleTimeout:  time.Minute,
 		ReadTimeout:  10 * time.Second,
@@ -47,7 +47,7 @@ func (app *application) serve() error {
 		shutdownError <- nil
 	}()
 
-	app.logger.Printf("starting server address %s env %s", srv.Addr, app.configuration.environment)
+	app.logger.Printf("starting server address %s env %s", srv.Addr, app.configuration.Environment)
 
 	err := srv.ListenAndServe()
 	if !errors.Is(err, http.ErrServerClosed) {

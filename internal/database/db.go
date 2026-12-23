@@ -1,15 +1,17 @@
-package main
+package database
 
 import (
+	"api.codepop.co.rs/internal/config"
 	"context"
 	"database/sql"
+	_ "github.com/lib/pq"
 	"log"
 	"time"
 
 	"api.codepop.co.rs/internal/querypulse"
 )
 
-func openDB(conf configuration) (*sql.DB, error) {
+func Open(conf config.Config) (*sql.DB, error) {
 	driver, err := querypulse.Register(
 		"postgres",
 		querypulse.Options{
@@ -25,15 +27,15 @@ func openDB(conf configuration) (*sql.DB, error) {
 		return nil, err
 	}
 
-	db, err := sql.Open(driver, conf.db.dsn)
+	db, err := sql.Open(driver, conf.DB.DSN)
 	if err != nil {
 		return nil, err
 	}
 
-	db.SetMaxOpenConns(conf.db.maxOpenConns)
-	db.SetMaxIdleConns(conf.db.maxIdleConns)
+	db.SetMaxOpenConns(conf.DB.MaxOpenConns)
+	db.SetMaxIdleConns(conf.DB.MaxIdleConns)
 
-	duration, err := time.ParseDuration(conf.db.maxIdleTime)
+	duration, err := time.ParseDuration(conf.DB.MaxIdleTime)
 	if err != nil {
 		return nil, err
 	}
@@ -45,6 +47,7 @@ func openDB(conf configuration) (*sql.DB, error) {
 
 	err = db.PingContext(ctx)
 	if err != nil {
+		db.Close()
 		return nil, err
 	}
 

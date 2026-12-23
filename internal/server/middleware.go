@@ -1,4 +1,4 @@
-package main
+package server
 
 import (
 	"errors"
@@ -36,7 +36,7 @@ func (app *application) enableCORS(next http.Handler) http.Handler {
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Cache-Control", "no-store")
 		h.Add("Vary", "Origin")
-		if origin := r.Header.Get("Origin"); origin != "" && slices.Contains(app.configuration.origins, origin) {
+		if origin := r.Header.Get("Origin"); origin != "" && slices.Contains(app.configuration.Origins, origin) {
 			h.Set("Access-Control-Allow-Origin", origin)
 			if r.Method == "OPTIONS" && r.Header.Get("Access-Control-Request-Method") != "" {
 				h.Set("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, DELETE")
@@ -54,7 +54,7 @@ func (app *application) clientIP(r *http.Request) string {
 	if err != nil {
 		return r.RemoteAddr
 	}
-	if ip == app.configuration.trustedProxy {
+	if ip == app.configuration.TrustedProxy {
 		if addr := net.ParseIP(r.Header.Get("X-Real-IP")); addr != nil {
 			return addr.String()
 		}
@@ -63,8 +63,8 @@ func (app *application) clientIP(r *http.Request) string {
 }
 
 func (app *application) rateLimit(next http.Handler) http.Handler {
-	cfg := app.configuration.limiter
-	if !cfg.enabled {
+	cfg := app.configuration.Limiter
+	if !cfg.Enabled {
 		return next
 	}
 	type client struct {
@@ -88,7 +88,7 @@ func (app *application) rateLimit(next http.Handler) http.Handler {
 		}
 		c := clients[ip]
 		if c == nil {
-			c = &client{general: rate.NewLimiter(rate.Limit(cfg.rps), cfg.burst), auth: rate.NewLimiter(rate.Every(10*time.Second), 5)}
+			c = &client{general: rate.NewLimiter(rate.Limit(cfg.RPS), cfg.Burst), auth: rate.NewLimiter(rate.Every(10*time.Second), 5)}
 			clients[ip] = c
 		}
 		c.lastSeen = now

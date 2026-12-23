@@ -1,10 +1,10 @@
-package main
+package server
 
 import (
+	"api.codepop.co.rs/internal/movies"
 	"errors"
 	"fmt"
 	"net/http"
-	"strconv"
 
 	"api.codepop.co.rs/internal/data"
 	"api.codepop.co.rs/internal/validator"
@@ -94,37 +94,18 @@ func (app *application) updateMovieHandler(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	if r.Header.Get("X-Expected-Version") != "" {
-		if strconv.FormatInt(movie.Version, 10) != r.Header.Get("X-Expected-Version") {
-			app.editConflictResponse(w, r)
-			return
-		}
+	if !movies.MatchesVersion(movie, r.Header.Get("X-Expected-Version")) {
+		app.editConflictResponse(w, r)
+		return
 	}
-
-	var input struct {
-		Title  *string  `json:"title"`
-		Year   *int32   `json:"year"`
-		Genres []string `json:"genres"`
-	}
-
+	var input movies.Patch
 	err = app.readJSON(w, r, &input)
 	if err != nil {
 		app.badRequestResponse(w, r, err)
 		return
 	}
 
-	if input.Title != nil {
-		movie.Title = *input.Title
-	}
-
-	if input.Year != nil {
-		movie.Year = *input.Year
-	}
-
-	if input.Genres != nil {
-		movie.Genres = input.Genres
-	}
-
+	input.Apply(movie)
 	v := validator.New()
 
 	if data.ValidateMovie(v, movie); !v.Valid() {

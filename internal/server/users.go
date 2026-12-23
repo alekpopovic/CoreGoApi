@@ -1,9 +1,9 @@
-package main
+package server
 
 import (
+	"api.codepop.co.rs/internal/users"
 	"errors"
 	"net/http"
-	"time"
 
 	"api.codepop.co.rs/internal/data"
 	"api.codepop.co.rs/internal/validator"
@@ -45,19 +45,7 @@ func (app *application) registerUserHandler(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	var token *data.Token
-	ctx := r.Context()
-	err = app.models.Transaction(ctx, func(m data.Models) error {
-		if err := m.Users.Insert(ctx, user); err != nil {
-			return err
-		}
-		if err := m.Permissions.AddForUser(ctx, user.ID, "movies:read"); err != nil {
-			return err
-		}
-		var tokenErr error
-		token, tokenErr = m.Tokens.New(ctx, user.ID, 3*24*time.Hour, data.ScopeActivation)
-		return tokenErr
-	})
+	token, err := users.Register(r.Context(), app.models, user)
 	if err != nil {
 		switch {
 		case errors.Is(err, data.ErrDuplicateEmail):
@@ -119,13 +107,7 @@ func (app *application) activateUserHandler(w http.ResponseWriter, r *http.Reque
 
 	user.Activated = true
 
-	ctx := r.Context()
-	err = app.models.Transaction(ctx, func(m data.Models) error {
-		if err := m.Users.Update(ctx, user); err != nil {
-			return err
-		}
-		return m.Tokens.DeleteAllForUser(ctx, data.ScopeActivation, user.ID)
-	})
+	err = users.SaveAndRevoke(r.Context(), app.models, user, data.ScopeActivation)
 	if err != nil {
 		switch {
 		case errors.Is(err, data.ErrEditConflict):
@@ -182,16 +164,7 @@ func (app *application) updateUserPasswordHandler(w http.ResponseWriter, r *http
 		return
 	}
 
-	ctx := r.Context()
-	err = app.models.Transaction(ctx, func(m data.Models) error {
-		if err := m.Users.Update(ctx, user); err != nil {
-			return err
-		}
-		if err := m.Tokens.DeleteAllForUser(ctx, data.ScopeAuthentication, user.ID); err != nil {
-			return err
-		}
-		return m.Tokens.DeleteAllForUser(ctx, data.ScopePasswordReset, user.ID)
-	})
+	err = users.SaveAndRevoke(r.Context(), app.models, user, data.ScopePasswordReset)
 	if err != nil {
 		switch {
 		case errors.Is(err, data.ErrEditConflict):

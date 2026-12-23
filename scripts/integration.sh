@@ -15,3 +15,7 @@ export TEST_DB_DSN="postgres://postgres:local_test@$(docker port "$db" 5432/tcp)
 go test -count=1 -race "$@" ./...
 files=(migrations/*.down.sql)
 for ((i=${#files[@]}-1; i>=0; i--)); do apply_sql "${files[i]}"; done
+export GO_API_DB_DSN="$TEST_DB_DSN" GO_API_HOME="$PWD"
+go run ./cmd/migrate up
+go run ./cmd/migrate down
+go run ./cmd/migrate up

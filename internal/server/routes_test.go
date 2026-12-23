@@ -1,4 +1,4 @@
-package main
+package server
 
 import (
 	"encoding/json"
@@ -12,7 +12,7 @@ import (
 
 func TestAnonymousRoutes(t *testing.T) {
 	app := &application{logger: log.New(io.Discard, "", 0)}
-	app.configuration.environment = "test"
+	app.configuration.Environment = "test"
 	handler := app.routes()
 
 	for _, tc := range []struct {
@@ -65,13 +65,13 @@ func TestLongPassword(t *testing.T) {
 }
 func TestProxyAndCORS(t *testing.T) {
 	app := &application{}
-	app.configuration.origins = []string{"https://client.example"}
+	app.configuration.Origins = []string{"https://client.example"}
 	r := httptest.NewRequest("OPTIONS", "/v1/movies", nil)
 	r.Header.Set("X-Real-IP", "203.0.113.9")
 	if app.clientIP(r) == "203.0.113.9" {
 		t.Fatal("untrusted forwarding header")
 	}
-	app.configuration.trustedProxy = app.clientIP(r)
+	app.configuration.TrustedProxy = app.clientIP(r)
 	if app.clientIP(r) != "203.0.113.9" {
 		t.Fatal("trusted proxy ignored")
 	}

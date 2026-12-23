@@ -44,8 +44,14 @@ migrate-new db/migrations/new:
 	@test -n "$(name)"
 	migrate create -seq -ext sql -dir migrations "$(name)"
 
-db/migrations/up:
-	migrate -path migrations -database "$$GO_API_DB_DSN" up
+.PHONY: migrate-up migrate-down
+## migrate-up - apply pending migrations
+migrate-up db/migrations/up:
+	go run ./cmd/migrate up
+
+## migrate-down - roll back one migration
+migrate-down:
+	go run ./cmd/migrate down
 
 ## check - verify dependencies, formatting, vet, tests and build
 check:
