@@ -2,26 +2,20 @@ package users
 
 import (
 	"api.codepop.co.rs/internal/data"
+	"api.codepop.co.rs/internal/jobs"
 	"context"
-	"time"
 )
 
-func Register(ctx context.Context, models data.Models, user *data.User) (*data.Token, error) {
-	var token *data.Token
-
-	err := models.Transaction(ctx, func(m data.Models) error {
+func Register(ctx context.Context, models data.Models, user *data.User) error {
+	return models.Transaction(ctx, func(m data.Models) error {
 		if err := m.Users.Insert(ctx, user); err != nil {
 			return err
 		}
 		if err := m.Permissions.AddForUser(ctx, user.ID, "movies:read"); err != nil {
 			return err
 		}
-		var tokenErr error
-		token, tokenErr = m.Tokens.New(ctx, user.ID, 3*24*time.Hour, data.ScopeActivation)
-		return tokenErr
+		return jobs.Enqueue(ctx, m.Users.DB, user.Email, "welcome")
 	})
-
-	return token, err
 }
 
 func SaveAndRevoke(ctx context.Context, models data.Models, user *data.User, scope string) error {

@@ -7,13 +7,15 @@ import (
 	"api.codepop.co.rs/internal/server"
 	"errors"
 	"flag"
-	"log"
+	"log/slog"
 	"os"
 )
 
 func main() {
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
 	if err := run(); err != nil && !errors.Is(err, flag.ErrHelp) {
-		log.Fatal(err)
+		slog.Error("startup failed", "error", err)
+		os.Exit(1)
 	}
 }
 
@@ -33,5 +35,5 @@ func run() error {
 	}
 	defer func() { _ = db.Close() }()
 	m := c.SMTP
-	return server.Run(c, db, log.New(os.Stdout, "", log.LstdFlags), mailer.New(m.Host, m.Port, m.Username, m.Password, m.Sender))
+	return server.Run(c, db, slog.Default(), mailer.New(m.Host, m.Port, m.Username, m.Password, m.Sender))
 }

@@ -94,3 +94,11 @@ Administrators can list users in batches of 50 at `GET /v1/admin/users?after=0` 
 ### Optional two-factor login
 
 Provide a stable, randomly generated 32-byte key encoded as standard base64 in `GO_API_MFA_KEY` through a secret store. Back up the key separately from PostgreSQL. Losing it prevents enrolled users from signing in. Enroll with `POST /v1/me/mfa` and import the returned URI into an authenticator. Confirm with PUT, or disable with DELETE. Each request requires `current_password` and confirmation or removal also requires a fresh six-digit `code`. Login accepts the same field. Each time step can be used once. Keep the server clock synchronized. Password resets preserve the second factor. Plan identity verification and manual account recovery before enabling MFA.
+
+## Operations
+
+- Probe `GET /livez` for process liveness and `GET /readyz` for a PostgreSQL ping with a one-second deadline.
+- Set `GO_API_METRICS_TOKEN` to enable Prometheus scraping at `/metrics`. Supply it as a bearer token and restrict access at the network boundary.
+- The API emits JSON request and audit logs to stdout with request IDs. Queries over 500 ms are logged without SQL text or arguments.
+- PostgreSQL stores mail jobs with a two-minute lease. A worker sends up to five attempts per job, each with up to three SMTP attempts. Delivery is at least once and duplicates are possible. Tokens are generated at delivery time. Superseded jobs are discarded. Monitor logs for exhausted attempts. Expired tokens are removed hourly.
+- Shutdown waits up to 20 seconds for HTTP requests and the mail worker. Configure the runtime with a longer grace period.

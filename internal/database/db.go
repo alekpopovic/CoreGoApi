@@ -5,7 +5,7 @@ import (
 	"context"
 	"database/sql"
 	_ "github.com/lib/pq"
-	"log"
+	"log/slog"
 	"time"
 
 	"api.codepop.co.rs/internal/querypulse"
@@ -17,7 +17,7 @@ func Open(conf config.Config) (*sql.DB, error) {
 		querypulse.Options{
 			OnSuccess: func(ctx context.Context, query string, args []any, duration time.Duration) {
 				if duration >= 500*time.Millisecond {
-					log.Printf("slow SQL operation duration=%s", duration)
+					slog.Warn("slow SQL operation", "duration_ms", duration.Milliseconds())
 				}
 			},
 		},

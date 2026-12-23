@@ -17,6 +17,7 @@ services:
     image: axllent/mailpit:v1.33.1
     ports: ["127.0.0.1:1025:1025", "127.0.0.1:8025:8025"]
   api:
+    stop_grace_period: 25s
     build:
       dockerfile: Dockerfile.local
       context: .
@@ -40,7 +41,7 @@ services:
       SMTP_USERNAME: ""
       SMTP_PASSWORD: ""
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:4000/v1/healthcheck"]
+      test: ["CMD", "curl", "-fsS", "http://localhost:4000/readyz"]
       interval: 5s
       timeout: 3s
       retries: 20

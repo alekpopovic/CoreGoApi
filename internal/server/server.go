@@ -1,65 +1,49 @@
 package server
 
 import (
+	"api.codepop.co.rs/internal/jobs"
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
 	"os/signal"
 	"syscall"
 	"time"
 )
 
 func (app *application) serve() error {
-	nextRequestID := func() string {
-		return fmt.Sprintf("%d", time.Now().UnixNano())
-	}
-
 	srv := &http.Server{
-		Addr:         fmt.Sprintf(":%d", app.configuration.Port),
-		Handler:      tracing(nextRequestID)(logging(app.logger)(app.routes())),
-		IdleTimeout:  time.Minute,
-		ReadTimeout:  10 * time.Second,
-		WriteTimeout: 30 * time.Second,
+		Addr:        fmt.Sprintf(":%d", app.configuration.Port),
+		Handler:     app.observed(app.routes()),
+		IdleTimeout: time.Minute, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second,
 	}
-
-	shutdownError := make(chan error)
-
-	go func() {
-		quit := make(chan os.Signal, 1)
-		signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
-		s := <-quit
-
-		app.logger.Printf("caught signal %s", s.String())
-
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-
-		err := srv.Shutdown(ctx)
-		if err != nil {
-			shutdownError <- err
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	worker := jobs.Worker{Models: app.models, Sender: app.mailer, Logger: app.logger}
+	done := make(chan struct{})
+	go func() { defer close(done); worker.Run(ctx) }()
+	errs := make(chan error, 1)
+	go func() { errs <- srv.ListenAndServe() }()
+	app.logger.Info("server starting", "address", srv.Addr, "environment", app.configuration.Environment)
+	select {
+	case err := <-errs:
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
 		}
-
-		app.logger.Printf("completing background tasks address %s", srv.Addr)
-
-		app.wg.Wait()
-		shutdownError <- nil
-	}()
-
-	app.logger.Printf("starting server address %s env %s", srv.Addr, app.configuration.Environment)
-
-	err := srv.ListenAndServe()
-	if !errors.Is(err, http.ErrServerClosed) {
+		return err
+	case <-ctx.Done():
+		stop()
+	}
+	deadline, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(deadline); err != nil {
 		return err
 	}
-
-	err = <-shutdownError
-	if err != nil {
-		return err
+	select {
+	case <-done:
+		app.logger.Info("server stopped")
+		return nil
+	case <-deadline.Done():
+		return deadline.Err()
 	}
-
-	app.logger.Printf("stopped server %s address", srv.Addr)
-
-	return nil
 }

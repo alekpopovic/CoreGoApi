@@ -1,11 +1,12 @@
 package server
 
 import (
+	"api.codepop.co.rs/internal/jobs"
 	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -56,9 +57,9 @@ func setup(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	box := make(mailbox, 10)
-	app := &application{models: data.NewModels(db), mailer: box, logger: log.New(io.Discard, "", 0)}
+	app := &application{models: data.NewModels(db), mailer: box, logger: slog.New(slog.NewJSONHandler(io.Discard, nil))}
 	t.Cleanup(func() {
-		app.wg.Wait()
+
 		if err := db.Close(); err != nil {
 			t.Error(err)
 		}
@@ -85,7 +86,7 @@ func (f *fixture) request(method, path, body string, status int) map[string]any 
 func (f *fixture) register(email string) int64 {
 	f.Helper()
 	reg := f.request("POST", "/v1/users", fmt.Sprintf(`{"name":"Test","email":%q,"password":"test-password"}`, email), 201)
-	activation := f.inbox.token(f.T, "activationToken")
+	activation := f.delivered(f.T, "activationToken")
 	body := fmt.Sprintf(`{"token":%q}`, activation)
 	f.request("PUT", "/v1/users/activated", body, 200)
 	f.request("PUT", "/v1/users/activated", body, 422)
@@ -117,7 +118,7 @@ func TestAccountAndMovies(t *testing.T) {
 	f.request("DELETE", path, "", 200)
 	f.request("GET", path, "", 404)
 	f.request("POST", "/v1/tokens/password-reset", `{"email":"movies@example.org"}`, 202)
-	token := f.inbox.token(t, "passwordResetToken")
+	token := f.delivered(t, "passwordResetToken")
 	f.request("PUT", "/v1/users/password", fmt.Sprintf(`{"token":%q,"password":"new-password"}`, token), 200)
 	f.request("GET", "/v1/movies", "", 401)
 }
@@ -156,4 +157,38 @@ func TestSessions(t *testing.T) {
 	f.request("GET", "/v1/admin/users", "", 200)
 	f.request("DELETE", "/v1/tokens/authentication", "", 200)
 	f.request("GET", "/v1/me", "", 401)
+}
+
+func (f *fixture) delivered(t *testing.T, key string) string {
+	t.Helper()
+	w := jobs.Worker{Models: f.models, Sender: f.inbox, Logger: f.logger}
+	if found, err := w.Deliver(t.Context()); err != nil || !found {
+		t.Fatalf("pending email: %v", err)
+	}
+	return f.inbox.token(t, key)
+}
+
+func TestOperations(t *testing.T) {
+	f := setup(t)
+	f.configuration.MetricsToken = "local-fixture"
+	h := f.observed(f.routes())
+	for _, tc := range []struct {
+		path, key string
+		status    int
+	}{
+		{"/livez", "", 200}, {"/readyz", "", 200}, {"/metrics", "", 401}, {"/metrics", "local-fixture", 200},
+	} {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest("GET", tc.path, nil)
+		if tc.key != "" {
+			r.Header.Set("Authorization", "Bearer "+tc.key)
+		}
+		h.ServeHTTP(w, r)
+		if w.Code != tc.status || w.Header().Get("X-Request-Id") == "" {
+			t.Fatal(tc.path, w.Code)
+		}
+		if tc.key != "" && !strings.Contains(w.Body.String(), "corego_db_connections_open") {
+			t.Fatal("missing database metrics")
+		}
+	}
 }

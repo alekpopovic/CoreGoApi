@@ -1,10 +1,9 @@
 package server
 
 import (
-	"context"
+	"api.codepop.co.rs/internal/jobs"
 	"errors"
 	"net/http"
-	"time"
 
 	"api.codepop.co.rs/internal/data"
 	"api.codepop.co.rs/internal/validator"
@@ -80,34 +79,10 @@ func (app *application) requestToken(w http.ResponseWriter, r *http.Request, sco
 		app.failedValidationResponse(w, r, v.Errors)
 		return
 	}
-	// Do the lookup after scheduling to give all valid addresses the same response.
-	app.background(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		u, err := app.models.Users.GetByEmail(ctx, input.Email)
-		if errors.Is(err, data.ErrRecordNotFound) {
-			return
-		}
-		if err != nil {
-			app.logger.Print("account lookup failed")
-			return
-		}
-		if u.Activated != (scope == data.ScopePasswordReset) {
-			return
-		}
-		ttl, tpl, key := 45*time.Minute, "token_password_reset.tmpl", "passwordResetToken"
-		if scope == data.ScopeActivation {
-			ttl, tpl, key = 72*time.Hour, "token_activation.tmpl", "activationToken"
-		}
-		token, err := app.models.Tokens.New(ctx, u.ID, ttl, scope)
-		if err != nil {
-			app.logger.Print("token creation failed")
-			return
-		}
-		if err := app.mailer.Send(u.Email, tpl, map[string]any{key: token.Plaintext}); err != nil {
-			app.logger.Print("token email delivery failed")
-		}
-	})
+	if err := jobs.Enqueue(r.Context(), app.models.DB, input.Email, scope); err != nil {
+		app.serverErrorResponse(w, r, err)
+		return
+	}
 	if err := app.writeJSON(w, 202, envelope{"message": "If eligible, you will receive an email with instructions."}, nil); err != nil {
 		app.logError(r, err)
 	}

@@ -22,7 +22,7 @@ The HTTP layer delegates account changes to `internal/users` and movie patches t
 3. In handlers, use `readJSON`, `writeJSON`, `envelope`, and the response helpers in `errors.go`. Preserve existing HTTP status codes and JSON keys. Keep model validation in `internal/data` and use `internal/validator`.
 4. Keep SQL in the models under `internal/data`. Use query parameters, timeouts, and an allowlist for sort fields. Preserve optimistic locking and the error mappings for `ErrEditConflict` and `ErrRecordNotFound`.
 5. For schema changes, add the next numbered pair of `.up.sql` and `.down.sql` files in `migrations/`. Test both directions on a disposable database.
-6. Email templates in `internal/mailer/templates` are embedded at build time. Use `app.background` for asynchronous delivery. SQL instrumentation lives in `internal/database/db.go` and `internal/querypulse`.
+6. Email templates in `internal/mailer/templates` are embedded at build time. Queue mail via `internal/jobs` in the same transaction as account creation. SQL instrumentation lives in `internal/database/db.go` and `internal/querypulse`.
 
 ## Testing
 

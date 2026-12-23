@@ -3,7 +3,7 @@ package server
 import (
 	"encoding/json"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,7 +11,7 @@ import (
 )
 
 func TestAnonymousRoutes(t *testing.T) {
-	app := &application{logger: log.New(io.Discard, "", 0)}
+	app := &application{logger: slog.New(slog.NewJSONHandler(io.Discard, nil))}
 	app.configuration.Environment = "test"
 	handler := app.routes()
 
@@ -56,7 +56,7 @@ func TestAnonymousRoutes(t *testing.T) {
 }
 
 func TestLongPassword(t *testing.T) {
-	app := &application{logger: log.New(io.Discard, "", 0)}
+	app := &application{logger: slog.New(slog.NewJSONHandler(io.Discard, nil))}
 	w := httptest.NewRecorder()
 	app.registerUserHandler(w, httptest.NewRequest("POST", "/v1/users", strings.NewReader(`{"name":"Test","email":"test@example.org","password":"`+strings.Repeat("a", 73)+`"}`)))
 	if w.Code != 422 {

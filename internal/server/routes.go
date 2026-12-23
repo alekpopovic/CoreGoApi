@@ -1,7 +1,10 @@
 package server
 
 import (
+	"context"
+	"crypto/subtle"
 	"net/http"
+	"time"
 
 	"github.com/julienschmidt/httprouter"
 )
@@ -43,11 +46,32 @@ func (app *application) routes() http.Handler {
 	router.HandlerFunc("GET", "/v1/admin/users", app.requirePermission("users:manage", app.listUsers))
 	router.HandlerFunc("PUT", "/v1/admin/users/:id/role", app.requirePermission("users:manage", app.setRole))
 
-	return app.recoverPanic(
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /livez", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) })
+	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), time.Second)
+		defer cancel()
+		if app.models.DB == nil || app.models.DB.PingContext(ctx) != nil {
+			w.WriteHeader(503)
+			return
+		}
+		w.WriteHeader(200)
+	})
+	if secret := app.configuration.MetricsToken; secret != "" {
+		mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, r *http.Request) {
+			if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+secret)) != 1 {
+				w.WriteHeader(401)
+				return
+			}
+			app.scrape(w, r)
+		})
+	}
+	mux.Handle("/", app.recoverPanic(
 		app.enableCORS(
 			app.rateLimit(
-				app.authenticate(router),
+				app.authenticate(app.audited(router)),
 			),
 		),
-	)
+	))
+	return mux
 }
