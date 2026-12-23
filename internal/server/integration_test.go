@@ -357,3 +357,20 @@ func TestReadinessOnClosedPool(t *testing.T) {
 		t.Fatal(w.Code)
 	}
 }
+
+func TestOrganizations(t *testing.T) {
+	f := setup(t)
+	f.register("owner@example.org")
+	f.register("member@example.org")
+	f.login("owner@example.org")
+	org := f.request("POST", "/v1/organizations", `{"name":"Example"}`, 201)
+	path := fmt.Sprintf("/v1/organizations/%.0f", org["id"])
+	f.request("POST", path+"/resources", `{"payload":{"example":true}}`, 201)
+	f.request("POST", path+"/invitations", `{"email":"member@example.org","role":"reader"}`, 200)
+	f.bearer = ""
+	f.login("member@example.org")
+	f.request("GET", path+"/resources", "", 404)
+	f.request("POST", path+"/accept", "", 200)
+	f.request("GET", path+"/resources", "", 200)
+	f.request("POST", path+"/resources", `{"payload":{}}`, 403)
+}
