@@ -258,7 +258,7 @@ paths:
     post:
       operationId: sandboxCheckout
       parameters: [{name: organization, in: query, description: Bill an owned organization, schema: {type: integer, minimum: 1}}]
-      requestBody: {content: {application/json: {schema: {type: object, properties: {plan: {type: string, enum: [monthly, annual]}, coupon: {type: string}}}}}}
+      requestBody: {content: {application/json: {schema: {type: object, properties: {plan: {type: string, enum: [monthly, annual, business, enterprise]}, seats: {type: integer, minimum: 1, maximum: 1000}, coupon: {type: string}}}}}}
       summary: Start or reuse a Paddle Sandbox checkout (billing feature)
       security: [{Bearer: []}]
       responses:
@@ -282,7 +282,7 @@ paths:
     put:
       operationId: changeSubscription
       parameters: [{name: organization, in: query, description: Bill an owned organization, schema: {type: integer, minimum: 1}}]
-      summary: Select monthly or annual plan with next-period proration
+      summary: Select monthly, annual, business or enterprise with next-period proration
       security: [{Bearer: []}]
       requestBody: {content: {application/json: {schema: {type: object}}}}
       responses:

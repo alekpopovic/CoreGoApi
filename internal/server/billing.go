@@ -51,7 +51,10 @@ func (a *application) billing(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == "PUT" || r.URL.Path == "/v1/me/checkout" {
-		var input struct{ Plan, Coupon string }
+		var input struct {
+			Plan, Coupon string
+			Seats        int
+		}
 		if r.ContentLength != 0 {
 			if err := a.readJSON(w, r, &input); err != nil {
 				a.badRequestResponse(w, r, err)
@@ -64,6 +67,10 @@ func (a *application) billing(w http.ResponseWriter, r *http.Request) {
 		}
 		var err error
 		s, err = s.Select(input.Plan, input.Coupon)
+		if input.Seats < 0 || input.Seats > 1000 || input.Seats > 0 && !s.ByMember {
+			err = billing.ErrPlan
+		}
+		s.Seats = input.Seats
 		if err != nil {
 			a.errorResponse(w, r, 422, err.Error())
 			return

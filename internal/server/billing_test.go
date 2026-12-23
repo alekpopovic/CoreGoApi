@@ -146,7 +146,7 @@ func TestReconcileSandbox(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
-	if err = f.models.ApplySubscription(ctx, ref, "sub_wrong", "evt_wrong", "active", "", "invalid", nil, time.Now()); err != nil {
+	if err = f.models.ApplySubscription(ctx, ref, "sub_wrong", "evt_wrong", "active", "", "invalid", nil, time.Now(), data.Pricing{}); err != nil {
 		t.Fatal(err)
 	}
 	if sub, e := f.models.Subscription(ctx, u.ID); e != nil || sub.Status != "free" {

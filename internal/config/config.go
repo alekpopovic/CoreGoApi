@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-type Paddle struct{ Key, Secret, Price, Annual, Coupon, Discount string }
+type Paddle struct{ Key, Secret, Price, Annual, Business, Enterprise, Coupon, Discount string }
 type Config struct {
 	AuditDays              int
 	RPID, RPOrigin         string
@@ -70,6 +70,18 @@ func Load(args []string) (Config, error) {
 	if c.Features["billing"] {
 		c.Paddle = Paddle{Key: os.Getenv("PADDLE_SANDBOX_API_KEY"), Secret: os.Getenv("PADDLE_SANDBOX_WEBHOOK_SECRET"), Price: os.Getenv("PADDLE_SANDBOX_PRICE_ID")}
 		c.Paddle.Annual = os.Getenv("PADDLE_SANDBOX_ANNUAL_PRICE_ID")
+		c.Paddle.Business = os.Getenv("PADDLE_SANDBOX_BUSINESS_PRICE_ID")
+		c.Paddle.Enterprise = os.Getenv("PADDLE_SANDBOX_ENTERPRISE_PRICE_ID")
+		seen := map[string]bool{}
+		for _, price := range []string{c.Paddle.Price, c.Paddle.Annual, c.Paddle.Business, c.Paddle.Enterprise} {
+			if price == "" {
+				continue
+			}
+			if seen[price] || !strings.HasPrefix(price, "pri_") {
+				return c, fmt.Errorf("sandbox price IDs must be distinct and start with pri_")
+			}
+			seen[price] = true
+		}
 		c.Paddle.Coupon = os.Getenv("PADDLE_SANDBOX_COUPON")
 		c.Paddle.Discount = os.Getenv("PADDLE_SANDBOX_DISCOUNT_ID")
 		if c.Paddle.Key == "" || c.Paddle.Secret == "" || !strings.HasPrefix(c.Paddle.Price, "pri_") {

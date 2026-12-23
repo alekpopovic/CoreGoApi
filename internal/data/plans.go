@@ -18,7 +18,7 @@ type Limits struct {
 func (m Models) Limits(ctx context.Context, owner, org int64) (l Limits, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	err = m.Users.DB.QueryRowContext(ctx, `SELECT name,organizations,resources,members,storage_bytes FROM plan_limits WHERE name=CASE WHEN EXISTS(SELECT FROM subscriptions WHERE user_id=$1 AND organization IN (0,$2) AND status IN ('active','trialing') AND valid_until>now()) THEN 'pro' ELSE 'free' END`, owner, org).Scan(&l.Name, &l.Organizations, &l.Resources, &l.Members, &l.Bytes)
+	err = m.Users.DB.QueryRowContext(ctx, `SELECT name,organizations,resources,members,storage_bytes FROM plan_limits WHERE name=coalesce((SELECT tier FROM subscriptions WHERE user_id=$1 AND organization IN (0,$2) AND status IN ('active','trialing') AND valid_until>now() ORDER BY organization DESC,occurred_at DESC LIMIT 1),'free')`, owner, org).Scan(&l.Name, &l.Organizations, &l.Resources, &l.Members, &l.Bytes)
 	return
 }
 func (m Models) AccountUsage(ctx context.Context, id int64) (json.RawMessage, error) {
@@ -63,6 +63,13 @@ func (m Models) MemberCapacity(ctx context.Context, id int64) error {
 	if e = m.Users.DB.QueryRowContext(ctx, "SELECT count(*) FROM members WHERE org_id=$1", id).Scan(&n); e != nil {
 		return e
 	}
+	if l.Name == "business" || l.Name == "enterprise" {
+		sub, e := m.ScopedSubscription(ctx, owner, id)
+		if e != nil {
+			return e
+		}
+		l.Members = min(l.Members, sub.Seats)
+	}
 	if n >= l.Members {
 		return ErrEditConflict
 	}
@@ -77,4 +84,15 @@ func (m Models) BillingOwner(ctx context.Context, org, user int64) error {
 		return ErrRecordNotFound
 	}
 	return err
+}
+
+func (m Models) BillableMembers(ctx context.Context, owner, org int64) (int, error) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	var n int
+	err := m.DB.QueryRowContext(ctx, "SELECT count(*) FROM members m JOIN organizations o ON m.org_id=o.id WHERE o.id=$1 AND o.owner_id=$2", org, owner).Scan(&n)
+	if err == nil && n == 0 {
+		return 0, ErrRecordNotFound
+	}
+	return n, err
 }

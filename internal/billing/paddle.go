@@ -23,6 +23,8 @@ var ErrPayload = errors.New("invalid subscription event")
 
 type Service struct {
 	Breaker      *ReadBreaker
+	Seats        int
+	ByMember     bool
 	Models       data.Models
 	Config       config.Paddle
 	Transport    http.RoundTripper
@@ -31,7 +33,14 @@ type Service struct {
 }
 
 func (s Service) Checkout(ctx context.Context, user *data.User) (string, error) {
-	ref, link, attempt, err := s.Models.ReserveCheckout(ctx, user, s.Config.Price+":"+s.Discount+":"+strconv.FormatInt(s.Organization, 10), s.Organization)
+	if err := s.countSeats(ctx, user); err != nil {
+		return "", err
+	}
+	suffix := ""
+	if s.ByMember {
+		suffix = ":" + strconv.Itoa(s.Seats)
+	}
+	ref, link, attempt, err := s.Models.ReserveCheckout(ctx, user, s.Config.Price+":"+s.Discount+":"+strconv.FormatInt(s.Organization, 10)+suffix, s.Organization)
 	if err != nil || link != "" {
 		return link, err
 	}
@@ -52,7 +61,7 @@ func (s Service) Checkout(ctx context.Context, user *data.User) (string, error) 
 func (s Service) create(ctx context.Context, ref, attempt string) (string, error) {
 	ctx, span := otel.Tracer("coregoapi/billing").Start(ctx, "billing.create")
 	defer span.End()
-	input := map[string]any{"items": []any{map[string]any{"price_id": s.Config.Price, "quantity": 1}}, "custom_data": map[string]string{"corego_ref": ref, "attempt": attempt}}
+	input := map[string]any{"items": []any{map[string]any{"price_id": s.Config.Price, "quantity": max(1, s.Seats)}}, "custom_data": map[string]string{"corego_ref": ref, "attempt": attempt}}
 	if s.Discount != "" {
 		input["discount_id"] = s.Discount
 	}
@@ -109,7 +118,16 @@ type providerRecord struct {
 	Period struct {
 		Until *time.Time `json:"ends_at"`
 	} `json:"current_billing_period"`
-	Items []struct{ Price struct{ ID string } }
+	Items []struct {
+		Quantity int
+		Price    struct {
+			ID   string
+			Unit struct {
+				Amount   string
+				Currency string `json:"currency_code"`
+			} `json:"unit_price"`
+		}
+	}
 }
 
 func (s Service) Receive(r *http.Request) error {
@@ -169,14 +187,31 @@ func (s Service) apply(ctx context.Context, e event) error {
 	if e.ID == "" || d.ID == "" || e.At.IsZero() || d.Status == "" {
 		return ErrPayload
 	}
+	plan := data.Pricing{Tier: "pro", Seats: 1, Periods: 12}
 	matched := false
 	for _, item := range d.Items {
-		if item.Price.ID == s.Config.Price || s.Config.Annual != "" && item.Price.ID == s.Config.Annual {
-			matched = true
+		if item.Price.ID == "" {
+			continue
 		}
+		switch item.Price.ID {
+		case s.Config.Price:
+		case s.Config.Annual:
+			plan.Periods = 1
+		case s.Config.Business:
+			plan.Tier = "business"
+		case s.Config.Enterprise:
+			plan.Tier = "enterprise"
+		default:
+			continue
+		}
+		matched = true
+		plan.Seats = max(item.Quantity, 1)
+		plan.Currency = item.Price.Unit.Currency
+		plan.Amount = item.Price.Unit.Amount
+		break
 	}
 	if !matched {
 		d.Status = "unrecognized_plan"
 	}
-	return s.Models.ApplySubscription(ctx, d.Custom.Reference, d.ID, e.ID, d.Status, d.Customer, d.Custom.Attempt, d.Period.Until, e.At)
+	return s.Models.ApplySubscription(ctx, d.Custom.Reference, d.ID, e.ID, d.Status, d.Customer, d.Custom.Attempt, d.Period.Until, e.At, plan)
 }

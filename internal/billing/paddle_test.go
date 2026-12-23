@@ -107,3 +107,17 @@ func TestReadBreaker(t *testing.T) {
 		t.Fatal("mutation retried")
 	}
 }
+
+func TestTeamCatalog(t *testing.T) {
+	s := Service{Config: config.Paddle{Price: "pri_pro", Business: "pri_team"}}
+	if _, e := s.Select("business", ""); e != ErrPlan {
+		t.Fatal("personal seat plan")
+	}
+	s.Organization = 1
+	if _, e := s.Select("enterprise", ""); e != ErrPlan {
+		t.Fatal("missing price")
+	}
+	if team, e := s.Select("business", ""); e != nil || !team.ByMember || team.Config.Price != "pri_team" {
+		t.Fatal("seat price selection")
+	}
+}

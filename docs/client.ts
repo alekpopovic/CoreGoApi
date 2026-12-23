@@ -10,7 +10,7 @@ export function account(baseUrl: string, token: string) {
   const client = api(baseUrl, token);
   return {
     client,
-    checkout(plan: "monthly" | "annual", coupon?: string, organization?: number) {
+    checkout(plan: "monthly" | "annual" | "business" | "enterprise", coupon?: string, organization?: number) {
       return client.POST("/v1/me/checkout", {
         params: { query: { organization } },
         body: { plan, coupon },

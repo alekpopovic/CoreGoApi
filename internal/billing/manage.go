@@ -13,6 +13,18 @@ var ErrPlan = errors.New("unsupported plan or coupon")
 func (s Service) Select(plan, coupon string) (Service, error) {
 	switch plan {
 	case "", "monthly":
+	case "business", "enterprise":
+		if s.Organization == 0 {
+			return s, ErrPlan
+		}
+		s.Config.Price = s.Config.Business
+		if plan == "enterprise" {
+			s.Config.Price = s.Config.Enterprise
+		}
+		if s.Config.Price == "" {
+			return s, ErrPlan
+		}
+		s.ByMember = true
 	case "annual":
 		if s.Config.Annual == "" {
 			return s, ErrPlan
@@ -74,9 +86,24 @@ func (s Service) Manage(ctx context.Context, u *data.User, action, id string) (a
 	case "cancel":
 		err = s.call(ctx, "POST", path+"/cancel", map[string]string{"effective_from": "next_billing_period"}, nil)
 	case "change":
-		err = s.call(ctx, "PATCH", path, map[string]any{"items": []any{map[string]any{"price_id": s.Config.Price, "quantity": 1}}, "proration_billing_mode": "prorated_next_billing_period"}, nil)
+		if e := s.countSeats(ctx, u); e != nil {
+			return nil, e
+		}
+		err = s.call(ctx, "PATCH", path, map[string]any{"items": []any{map[string]any{"price_id": s.Config.Price, "quantity": max(s.Seats, 1)}}, "proration_billing_mode": "prorated_next_billing_period"}, nil)
 	default:
 		return nil, ErrPlan
 	}
 	return "submitted", err
+}
+
+func (s *Service) countSeats(ctx context.Context, u *data.User) error {
+	if !s.ByMember {
+		return nil
+	}
+	n, e := s.Models.BillableMembers(ctx, u.ID, s.Organization)
+	if e != nil {
+		return e
+	}
+	s.Seats = max(s.Seats, n)
+	return nil
 }

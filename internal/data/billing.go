@@ -10,6 +10,8 @@ import (
 )
 
 type Subscription struct {
+	Tier   string     `json:"tier"`
+	Seats  int        `json:"seats"`
 	Status string     `json:"status"`
 	Until  *time.Time `json:"valid_until,omitempty"`
 	Pro    bool       `json:"pro"`
@@ -22,9 +24,9 @@ func (m Models) ScopedSubscription(ctx context.Context, id, org int64) (Subscrip
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	var s Subscription
-	err := m.Users.DB.QueryRowContext(ctx, `SELECT status,valid_until,status IN ('active','trialing') AND coalesce(valid_until>now(),false) AS pro FROM subscriptions WHERE user_id=$1 AND organization=$2 ORDER BY pro DESC,occurred_at DESC LIMIT 1`, id, org).Scan(&s.Status, &s.Until, &s.Pro)
+	err := m.Users.DB.QueryRowContext(ctx, `SELECT tier,seats,status,valid_until,status IN ('active','trialing') AND coalesce(valid_until>now(),false) AS pro FROM subscriptions WHERE user_id=$1 AND organization=$2 ORDER BY pro DESC,occurred_at DESC LIMIT 1`, id, org).Scan(&s.Tier, &s.Seats, &s.Status, &s.Until, &s.Pro)
 	if errors.Is(err, sql.ErrNoRows) {
-		return Subscription{Status: "free"}, nil
+		return Subscription{Status: "free", Tier: "free"}, nil
 	}
 	return s, err
 }
@@ -86,7 +88,13 @@ func (m Models) SaveCheckout(ctx context.Context, ref, attempt, link string) err
 	}
 	return err
 }
-func (m Models) ApplySubscription(ctx context.Context, ref, sub, event, status, customer, attempt string, until *time.Time, at time.Time) error {
+
+type Pricing struct {
+	Tier, Amount, Currency string
+	Seats, Periods         int
+}
+
+func (m Models) ApplySubscription(ctx context.Context, ref, sub, event, status, customer, attempt string, until *time.Time, at time.Time, plan Pricing) error {
 	return m.Transaction(ctx, func(tx Models) error {
 		db := tx.Users.DB
 		var id int64
@@ -107,13 +115,16 @@ func (m Models) ApplySubscription(ctx context.Context, ref, sub, event, status, 
 				return err
 			}
 		}
-		res, err := db.ExecContext(ctx, `INSERT INTO subscriptions(id,user_id,event_id,status,valid_until,occurred_at,customer,organization) VALUES($1,$2,$3,$4,$5,$6,$7,$8)
-ON CONFLICT(id) DO UPDATE SET customer=$7,event_id=$3,status=$4,valid_until=$5,occurred_at=$6 WHERE subscriptions.user_id=$2 AND subscriptions.occurred_at<$6 AND subscriptions.event_id<>$3`, sub, id, event, status, until, at, customer, org)
+		res, err := db.ExecContext(ctx, `INSERT INTO subscriptions(id,user_id,event_id,status,valid_until,occurred_at,customer,organization,tier,seats,currency,annual_minor) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,nullif($12,'')::numeric*$10::int*$13::int)
+ON CONFLICT(id) DO UPDATE SET tier=excluded.tier,seats=excluded.seats,currency=excluded.currency,annual_minor=excluded.annual_minor,customer=$7,event_id=$3,status=$4,valid_until=$5,occurred_at=$6 WHERE subscriptions.user_id=$2 AND subscriptions.occurred_at<$6 AND subscriptions.event_id<>$3`, sub, id, event, status, until, at, customer, org, plan.Tier, plan.Seats, plan.Currency, plan.Amount, plan.Periods)
 		if err != nil {
 			return err
 		}
 		n, err := res.RowsAffected()
 		if err != nil || n == 0 {
+			return err
+		}
+		if _, err = db.ExecContext(ctx, "INSERT INTO subscription_history VALUES($1,$2,$3) ON CONFLICT DO NOTHING", sub, at, status); err != nil {
 			return err
 		}
 		_, err = db.ExecContext(ctx, "UPDATE billing_accounts SET checkout_url=NULL,attempt=NULL,reserved_until=NULL WHERE user_id=$1 AND attempt=$2", id, attempt)
