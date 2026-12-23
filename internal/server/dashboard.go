@@ -64,7 +64,7 @@ func (a *application) adminSection(w http.ResponseWriter, r *http.Request) {
 			}
 			after = n
 		}
-		rows, e := a.models.AdminRows(ctx, section, qs.Get("q"), qs.Get("state"), after)
+		rows, e := a.models.AdminRows(ctx, section, qs.Get("q"), qs.Get("state"), after, qs.Get("after_subscription"))
 		a.respond(w, r, 200, envelope{"rows": rows}, e)
 		return
 	}

@@ -22,6 +22,7 @@ paths:
       summary: Inspect users, organizations, audit, roles, subscriptions, revenue, plans, performance or features
       security: [{Bearer: []}]
       parameters:
+      - {name: after_subscription, in: query, description: Last subscription ID paired with the user ID in after, schema: {type: string}}
       - {name: section, in: path, required: true, schema: {type: string}}
       responses:
         '200': {description: Success}

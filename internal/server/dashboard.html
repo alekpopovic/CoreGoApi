@@ -127,7 +127,7 @@ async function inspect(session,append=false){
  const name=prompt('Organization name',entry.name);
  if(name)return change(key,'console/organization','PUT',{id:entry.id,name},'Rename organization #'+entry.id);
  }));
- cursor=view==='subscriptions'?entry.user_id:entry.id;
+ cursor=view==='subscriptions'?entry.user_id+'&after_subscription='+encodeURIComponent(entry.id):entry.id;
  }
  if(!data.rows.length)row('details','No records');
  el('next').hidden=data.rows.length<50||!cursor;

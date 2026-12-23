@@ -34,7 +34,7 @@ func (m Models) Control(ctx context.Context, action, name string, id int64, enab
 	}
 	return e
 }
-func (m Models) AdminRows(ctx context.Context, section, search, state string, after int64) (json.RawMessage, error) {
+func (m Models) AdminRows(ctx context.Context, section, search, state string, after int64, lastSubscription string) (json.RawMessage, error) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	var q string
@@ -48,7 +48,8 @@ func (m Models) AdminRows(ctx context.Context, section, search, state string, af
 	case "audit":
 		q = "SELECT id,actor,method,path,status,created_at FROM audit_events WHERE ($1::bigint=0 OR id<$1) ORDER BY id DESC LIMIT 50"
 	case "subscriptions":
-		q = "SELECT id,user_id,organization,status,valid_until FROM subscriptions WHERE user_id>$1 ORDER BY user_id,id LIMIT 50"
+		q = "SELECT id,user_id,organization,status,valid_until FROM subscriptions WHERE user_id>$1 OR ($2::text<>'' AND user_id=$1 AND id>$2) ORDER BY user_id,id LIMIT 50"
+		args = append(args, lastSubscription)
 	case "revenue":
 		q = "SELECT currency,sum(total::numeric)::text AS gross_minor FROM payments WHERE status='completed' AND total ~ '^[0-9]+$' GROUP BY currency ORDER BY currency"
 		args = nil
