@@ -172,3 +172,7 @@ With `EXTERNAL_WORKER=true`, run `cmd/worker` separately. Set `GO_API_WORKERS` f
 ## Feature rollout
 
 Set `GO_API_FEATURES` to a comma-separated subset of `api-keys,dashboard,billing` and restart the API. All three switches default to off. Unknown entries fail startup. Apply the migrations before enabling features and use consistent settings across replicas.
+
+## Outgoing notification signatures
+
+Set `NOTIFICATION_SIGNING_SECRET` on the worker to enable signing alongside existing bearer authentication. Use an independent random secret. Verify `X-CoreGo-Signature` in constant time against `v1=` followed by lowercase hex HMAC-SHA256 of the ASCII `X-CoreGo-Timestamp` (Unix seconds), a dot and the exact body bytes. Reject timestamps outside a short clock window and deduplicate by delivery ID.

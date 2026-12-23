@@ -84,6 +84,9 @@ failed_at=CASE WHEN $3<>'' AND attempts>=5 THEN now() END WHERE id=$1 AND attemp
 			return
 		}
 		req.Header.Set("Content-Type", "application/json")
+		if secret := os.Getenv("NOTIFICATION_SIGNING_SECRET"); secret != "" {
+			signWebhook(req, body, secret, time.Now())
+		}
 		req.Header.Set("Authorization", "Bearer "+os.Getenv("NOTIFICATION_SECRET"))
 		res, err = client.Do(req)
 	}
