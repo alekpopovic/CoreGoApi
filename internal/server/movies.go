@@ -1,6 +1,7 @@
 package server
 
 import (
+	"api.codepop.co.rs/internal/cache"
 	"errors"
 	"fmt"
 	"net/http"
@@ -51,6 +52,9 @@ func (app *application) createMovieHandler(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	if e := app.cache.InvalidateMovies(r.Context()); e != nil {
+		app.logger.Warn("movie cache invalidation failed")
+	}
 	headers := make(http.Header)
 	headers.Set("Location", fmt.Sprintf("/v1/movies/%d", movie.ID))
 
@@ -139,6 +143,9 @@ func (app *application) updateMovieHandler(w http.ResponseWriter, r *http.Reques
 	}
 
 	w.Header().Set("ETag", fmt.Sprintf("\"%d\"", movie.Version))
+	if e := app.cache.InvalidateMovies(r.Context()); e != nil {
+		app.logger.Warn("movie cache invalidation failed")
+	}
 	err = app.writeJSON(w, http.StatusOK, envelope{"movie": movie}, nil)
 	if err != nil {
 		app.serverErrorResponse(w, r, err)
@@ -163,6 +170,9 @@ func (app *application) deleteMovieHandler(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	if e := app.cache.InvalidateMovies(r.Context()); e != nil {
+		app.logger.Warn("movie cache invalidation failed")
+	}
 	err = app.writeJSON(w, http.StatusOK, envelope{"message": localize(w, r, "movie successfully deleted")}, nil)
 	if err != nil {
 		app.serverErrorResponse(w, r, err)
@@ -201,6 +211,13 @@ func (app *application) listMoviesHandler(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	page, key := app.cache.MoviePage(r.Context(), input)
+	if page.Movies != nil {
+		if e := app.writeJSON(w, 200, page, nil); e != nil {
+			app.logError(r, e)
+		}
+		return
+	}
 	movies, metadata, err := app.models.Movies.GetAll(r.Context(), input.Title, input.Genres, input.Filters)
 
 	if err != nil {
@@ -208,7 +225,9 @@ func (app *application) listMoviesHandler(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	err = app.writeJSON(w, http.StatusOK, envelope{"movies": movies, "metadata": metadata}, nil)
+	page = cache.Page{Movies: movies, Metadata: metadata}
+	app.cache.SavePage(r.Context(), key, page)
+	err = app.writeJSON(w, 200, page, nil)
 	if err != nil {
 		app.serverErrorResponse(w, r, err)
 	}
