@@ -132,3 +132,4 @@ In production, administrator operations require enrollment in MFA. POST /v1/admi
 ## Federated login
 
 Configure a trusted HTTPS OpenID Connect broker with Google, GitHub, Microsoft, Apple or WebAuthn passkeys enabled there. Set OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET and OIDC_REDIRECT_URL (HTTPS frontend callback). POST an empty JSON object to /v1/tokens/oidc to begin login. To link an identity, authenticate both calls with the same account and include password in the first request. Store state in the browser session, open url, verify the returned state before posting state and code to the same endpoint, with mfa for enrolled users. The API verifies PKCE, issuer, audience and nonce. Identity linking never uses email matching.
+Set REDIS_URL to enable an additional shared per-IP request budget. The local token bucket remains active. Configured Redis outages return 503. Authorization always reads current database grants.

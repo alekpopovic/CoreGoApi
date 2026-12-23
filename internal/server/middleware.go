@@ -95,6 +95,22 @@ func (app *application) rateLimit(next http.Handler) http.Handler {
 		c.lastSeen = now
 		mu.Unlock()
 		sensitive := r.Method != "GET" && (strings.HasPrefix(r.URL.Path, "/v1/tokens/") || strings.HasPrefix(r.URL.Path, "/v1/users") || strings.HasPrefix(r.URL.Path, "/v1/me"))
+		if app.cache != nil {
+			key, maximum, window := "api:"+ip, cfg.Burst+int(60*cfg.RPS), time.Minute
+			if sensitive {
+				key = "account:" + ip
+				maximum = 6
+			}
+			ok, err := app.cache.Allow(r.Context(), key, maximum, window)
+			if err != nil {
+				app.errorResponse(w, r, 503, "rate limiter unavailable")
+				return
+			}
+			if !ok {
+				app.rateLimitExceededResponse(w, r)
+				return
+			}
+		}
 		if !c.general.Allow() || sensitive && !c.auth.Allow() {
 			app.rateLimitExceededResponse(w, r)
 			return

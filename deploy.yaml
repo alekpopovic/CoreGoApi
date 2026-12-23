@@ -24,6 +24,7 @@ services:
       GO_API_DB_DSN: ${GO_API_DB_DSN:?database URL required}
       GO_API_AUTO_MIGRATE: "false"
       GO_API_ENV: production
+      REDIS_URL: ${REDIS_URL:-}
       GO_API_METRICS_TOKEN: ${GO_API_METRICS_TOKEN:-}
       GO_API_MFA_KEY: ${GO_API_MFA_KEY:-}
       SMTP_HOST: ${SMTP_HOST:?SMTP server required}
