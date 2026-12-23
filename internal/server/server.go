@@ -1,12 +1,14 @@
 package server
 
 import (
+	"api.codepop.co.rs/internal/billing"
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -28,6 +30,11 @@ func (app *application) serve() error {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
+		var group sync.WaitGroup
+		defer group.Wait()
+		if app.configuration.Features["billing"] {
+			group.Go(func() { billing.Service{Models: app.models, Config: app.configuration.Paddle}.Run(ctx, app.logger) })
+		}
 		if os.Getenv("EXTERNAL_WORKER") != "true" {
 			worker.Run(ctx)
 		}
@@ -37,6 +44,8 @@ func (app *application) serve() error {
 	app.logger.Info("server starting", "address", srv.Addr, "environment", app.configuration.Environment)
 	select {
 	case err := <-errs:
+		stop()
+		<-done
 		if errors.Is(err, http.ErrServerClosed) {
 			return nil
 		}

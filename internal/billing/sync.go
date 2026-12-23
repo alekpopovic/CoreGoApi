@@ -1,0 +1,103 @@
+package billing
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"go.opentelemetry.io/otel"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"time"
+)
+
+func (s Service) call(ctx context.Context, method, path string, input, out any) error {
+	ctx, span := otel.Tracer("coregoapi").Start(ctx, "paddle."+method)
+	defer span.End()
+	var body bytes.Buffer
+	if input != nil {
+		if err := json.NewEncoder(&body).Encode(input); err != nil {
+			return err
+		}
+	}
+	req, err := http.NewRequestWithContext(ctx, method, "https://sandbox-api.paddle.com"+path, &body)
+	if err != nil {
+		return ErrProvider
+	}
+	req.Header.Set("Authorization", "Bearer "+s.Config.Key)
+	req.Header.Set("Content-Type", "application/json")
+	client := http.Client{Transport: s.Transport, Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, err := client.Do(req)
+	if err != nil {
+		return ErrProvider
+	}
+	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode/100 != 2 {
+		return ErrProvider
+	}
+	if out != nil && json.NewDecoder(io.LimitReader(res.Body, 16<<20)).Decode(out) != nil {
+		return ErrProvider
+	}
+	return nil
+}
+func (s Service) syncPage(ctx context.Context, collection string) error {
+	ctx, cancel := context.WithTimeout(ctx, 50*time.Second)
+	defer cancel()
+	cursor, err := s.Models.ClaimSync(ctx, collection)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	path := "/" + collection + "?per_page=30&order_by=id%5BDESC%5D"
+	if cursor != "" {
+		path += "&after=" + url.QueryEscape(cursor)
+	}
+	var page struct {
+		Data []providerRecord
+		Meta struct {
+			Pagination struct {
+				More bool `json:"has_more"`
+			}
+		}
+	}
+	if err = s.call(ctx, "GET", path, nil, &page); err != nil {
+		return err
+	}
+	kind := "subscription.updated"
+	if collection == "transactions" {
+		kind = "transaction.updated"
+	}
+	next := ""
+	for _, d := range page.Data {
+		if d.Custom.Reference != "" {
+			if err = s.apply(ctx, event{Kind: kind, Data: d, At: d.Updated, ID: "sync-" + d.ID + "-" + d.Updated.UTC().Format(time.RFC3339Nano)}); err != nil {
+				return err
+			}
+		}
+		if page.Meta.Pagination.More {
+			next = d.ID
+		}
+	}
+	return s.Models.FinishSync(ctx, collection, next)
+}
+func (s Service) Run(ctx context.Context, logger *slog.Logger) {
+	ticks := time.NewTicker(30 * time.Second)
+	defer ticks.Stop()
+	for {
+		for _, collection := range []string{"transactions", "subscriptions"} {
+			if err := s.syncPage(ctx, collection); err != nil && ctx.Err() == nil {
+				logger.Error("Paddle reconciliation failed", "collection", collection)
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticks.C:
+		}
+	}
+}

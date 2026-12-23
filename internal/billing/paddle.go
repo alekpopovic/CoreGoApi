@@ -22,21 +22,28 @@ type Service struct {
 	Models    data.Models
 	Config    config.Paddle
 	Transport http.RoundTripper
+	Discount  string
 }
 
 func (s Service) Checkout(ctx context.Context, user *data.User) (string, error) {
-	ref, link, err := s.Models.ReserveCheckout(ctx, user)
+	ref, link, attempt, err := s.Models.ReserveCheckout(ctx, user, s.Config.Price+":"+s.Discount)
 	if err != nil || link != "" {
 		return link, err
 	}
-	link, err = s.create(ctx, ref)
+	link, err = s.create(ctx, ref, attempt)
 	if err != nil {
 		return "", err
 	}
-	return link, s.Models.SaveCheckout(ctx, ref, link)
+	save, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+	defer cancel()
+	return link, s.Models.SaveCheckout(save, ref, attempt, link)
 }
-func (s Service) create(ctx context.Context, ref string) (string, error) {
-	body, err := json.Marshal(map[string]any{"items": []any{map[string]any{"price_id": s.Config.Price, "quantity": 1}}, "custom_data": map[string]string{"corego_ref": ref}})
+func (s Service) create(ctx context.Context, ref, attempt string) (string, error) {
+	input := map[string]any{"items": []any{map[string]any{"price_id": s.Config.Price, "quantity": 1}}, "custom_data": map[string]string{"corego_ref": ref, "attempt": attempt}}
+	if s.Discount != "" {
+		input["discount_id"] = s.Discount
+	}
+	body, err := json.Marshal(input)
 	if err != nil {
 		return "", err
 	}
@@ -66,19 +73,26 @@ func (s Service) create(ctx context.Context, ref string) (string, error) {
 }
 
 type event struct {
-	ID   string    `json:"event_id"`
-	Kind string    `json:"event_type"`
-	At   time.Time `json:"occurred_at"`
-	Data struct {
-		ID, Status string
-		Custom     struct {
-			Reference string `json:"corego_ref"`
-		} `json:"custom_data"`
-		Period struct {
-			Until *time.Time `json:"ends_at"`
-		} `json:"current_billing_period"`
-		Items []struct{ Price struct{ ID string } }
-	}
+	ID   string         `json:"event_id"`
+	Kind string         `json:"event_type"`
+	At   time.Time      `json:"occurred_at"`
+	Data providerRecord `json:"data"`
+}
+type providerRecord struct {
+	ID, Status string
+	Customer   string    `json:"customer_id"`
+	Currency   string    `json:"currency_code"`
+	Updated    time.Time `json:"updated_at"`
+	Checkout   struct{ URL string }
+	Details    struct{ Totals struct{ Total string } }
+	Custom     struct {
+		Attempt   string `json:"attempt"`
+		Reference string `json:"corego_ref"`
+	} `json:"custom_data"`
+	Period struct {
+		Until *time.Time `json:"ends_at"`
+	} `json:"current_billing_period"`
+	Items []struct{ Price struct{ ID string } }
 }
 
 func (s Service) Receive(r *http.Request) error {
@@ -90,7 +104,16 @@ func (s Service) Receive(r *http.Request) error {
 	if json.NewDecoder(r.Body).Decode(&e) != nil {
 		return ErrPayload
 	}
+	return s.apply(r.Context(), e)
+}
+func (s Service) apply(ctx context.Context, e event) error {
 	switch e.Kind {
+	case "transaction.created", "transaction.updated", "transaction.completed", "transaction.canceled", "transaction.paid", "transaction.payment_failed":
+		d := e.Data
+		if d.Custom.Reference == "" || d.ID == "" || e.At.IsZero() {
+			return nil
+		}
+		return s.Models.Payment(ctx, d.Custom.Reference, d.Custom.Attempt, d.ID, d.Status, d.Currency, d.Details.Totals.Total, d.Checkout.URL, e.At)
 	case "subscription.created", "subscription.updated", "subscription.activated", "subscription.canceled", "subscription.paused", "subscription.resumed", "subscription.past_due", "subscription.trialing":
 	default:
 		return nil
@@ -111,5 +134,5 @@ func (s Service) Receive(r *http.Request) error {
 	if !matched {
 		d.Status = "unrecognized_plan"
 	}
-	return s.Models.ApplySubscription(r.Context(), d.Custom.Reference, d.ID, e.ID, d.Status, d.Period.Until, e.At)
+	return s.Models.ApplySubscription(ctx, d.Custom.Reference, d.ID, e.ID, d.Status, d.Customer, d.Period.Until, e.At)
 }

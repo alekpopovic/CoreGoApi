@@ -25,14 +25,20 @@ func TestPaddleSubscription(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ref, _, err := f.models.ReserveCheckout(t.Context(), u)
+	ref, _, attempt, err := f.models.ReserveCheckout(t.Context(), u, "pri_test:")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, e := f.models.ReserveCheckout(t.Context(), u); e != data.ErrEditConflict {
+	if _, _, _, e := f.models.ReserveCheckout(t.Context(), u, "pri_test:"); e != data.ErrEditConflict {
 		t.Fatal("duplicate checkout")
 	}
-	if err = f.models.SaveCheckout(t.Context(), ref, "https://example.org/checkout"); err != nil {
+	if e := f.models.SaveCheckout(t.Context(), ref, "stale", "https://example.org/wrong"); e != data.ErrEditConflict {
+		t.Fatal("stale checkout")
+	}
+	if err = f.models.Payment(t.Context(), ref, attempt, "txn_fixture", "draft", "USD", "1000", "https://example.org/checkout", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err = f.models.SaveCheckout(t.Context(), ref, attempt, "https://example.org/checkout"); err != nil {
 		t.Fatal(err)
 	}
 	f.request("POST", "/v1/me/checkout", "", 200)

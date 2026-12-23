@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -26,7 +27,7 @@ func (m Models) Subscription(ctx context.Context, id int64) (Subscription, error
 }
 
 // Reserve one checkout per account. Provider calls run outside the transaction.
-func (m Models) ReserveCheckout(ctx context.Context, u *User) (ref, link string, err error) {
+func (m Models) ReserveCheckout(ctx context.Context, u *User, selection string) (ref, link, attempt string, err error) {
 	err = m.Transaction(ctx, func(tx Models) error {
 		if e := tx.Users.Lock(ctx, u); e != nil {
 			return e
@@ -43,28 +44,37 @@ func (m Models) ReserveCheckout(ctx context.Context, u *User) (ref, link string,
 			return e
 		}
 		var busy bool
-		if e = db.QueryRowContext(ctx, "SELECT reference,coalesce(checkout_url,''),coalesce(reserved_until>now(),false) FROM billing_accounts WHERE user_id=$1 FOR UPDATE", u.ID).Scan(&ref, &link, &busy); e != nil {
+		var previous string
+		if e = db.QueryRowContext(ctx, "SELECT reference,coalesce(attempt,''),coalesce(selection,''),coalesce(checkout_url,''),coalesce(reserved_until>now(),false) FROM billing_accounts WHERE user_id=$1 FOR UPDATE", u.ID).Scan(&ref, &attempt, &previous, &link, &busy); e != nil {
 			return e
 		}
 		if busy {
-			if link == "" {
+			if link == "" || selection != previous {
 				return ErrEditConflict
 			}
 			return nil
 		}
+		attempt = rand.Text()
 		link = ""
-		_, e = db.ExecContext(ctx, "UPDATE billing_accounts SET checkout_url=NULL,reserved_until=now()+interval '30 seconds' WHERE user_id=$1", u.ID)
+		_, e = db.ExecContext(ctx, "UPDATE billing_accounts SET attempt=$2,selection=$3,checkout_url=NULL,reserved_until=now()+interval '30 minutes' WHERE user_id=$1", u.ID, attempt, selection)
 		return e
 	})
 	return
 }
-func (m Models) SaveCheckout(ctx context.Context, ref, link string) error {
+func (m Models) SaveCheckout(ctx context.Context, ref, attempt, link string) error {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	_, err := m.DB.ExecContext(ctx, "UPDATE billing_accounts SET checkout_url=$2,reserved_until=now()+interval '30 minutes' WHERE reference=$1 AND reserved_until>now()", ref, link)
+	res, err := m.DB.ExecContext(ctx, "UPDATE billing_accounts SET checkout_url=$2,reserved_until=now()+interval '30 minutes' WHERE reference=$1 AND attempt=$3 AND reserved_until>now() AND (checkout_url IS NULL OR checkout_url=$2)", ref, link, attempt)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err == nil && n == 0 {
+		return ErrEditConflict
+	}
 	return err
 }
-func (m Models) ApplySubscription(ctx context.Context, ref, sub, event, status string, until *time.Time, at time.Time) error {
+func (m Models) ApplySubscription(ctx context.Context, ref, sub, event, status, customer string, until *time.Time, at time.Time) error {
 	return m.Transaction(ctx, func(tx Models) error {
 		db := tx.Users.DB
 		var id int64
@@ -75,8 +85,8 @@ func (m Models) ApplySubscription(ctx context.Context, ref, sub, event, status s
 		if err != nil {
 			return err
 		}
-		res, err := db.ExecContext(ctx, `INSERT INTO subscriptions(id,user_id,event_id,status,valid_until,occurred_at) VALUES($1,$2,$3,$4,$5,$6)
-ON CONFLICT(id) DO UPDATE SET event_id=$3,status=$4,valid_until=$5,occurred_at=$6 WHERE subscriptions.user_id=$2 AND subscriptions.occurred_at<$6 AND subscriptions.event_id<>$3`, sub, id, event, status, until, at)
+		res, err := db.ExecContext(ctx, `INSERT INTO subscriptions(id,user_id,event_id,status,valid_until,occurred_at,customer) VALUES($1,$2,$3,$4,$5,$6,$7)
+ON CONFLICT(id) DO UPDATE SET customer=$7,event_id=$3,status=$4,valid_until=$5,occurred_at=$6 WHERE subscriptions.user_id=$2 AND subscriptions.occurred_at<$6 AND subscriptions.event_id<>$3`, sub, id, event, status, until, at, customer)
 		if err != nil {
 			return err
 		}
@@ -84,7 +94,37 @@ ON CONFLICT(id) DO UPDATE SET event_id=$3,status=$4,valid_until=$5,occurred_at=$
 		if err != nil || n == 0 {
 			return err
 		}
-		_, err = db.ExecContext(ctx, "UPDATE billing_accounts SET checkout_url=NULL,reserved_until=NULL WHERE user_id=$1", id)
+		_, err = db.ExecContext(ctx, "UPDATE billing_accounts SET checkout_url=NULL,attempt=NULL,reserved_until=NULL WHERE user_id=$1", id)
 		return err
 	})
+}
+
+func (m Models) Payment(ctx context.Context, ref, attempt, id, status, currency, total, link string, at time.Time) error {
+	return m.Transaction(ctx, func(tx Models) error {
+		db := tx.Users.DB
+		res, err := db.ExecContext(ctx, `INSERT INTO payments SELECT $1,reference,$3,$4,$5,$6 FROM billing_accounts WHERE reference=$2
+ON CONFLICT(id) DO UPDATE SET status=$3,total=$4,currency=$5,updated_at=$6 WHERE payments.updated_at<$6 AND payments.reference=$2`, id, ref, status, total, currency, at)
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		if err != nil || n == 0 {
+			return err
+		}
+		if (status == "draft" || status == "ready") && strings.HasPrefix(link, "https://") && attempt != "" {
+			_, err = db.ExecContext(ctx, "UPDATE billing_accounts SET checkout_url=$3 WHERE reference=$1 AND attempt=$2 AND checkout_url IS NULL AND reserved_until>now()", ref, attempt, link)
+		} else if status == "completed" || status == "paid" || status == "canceled" {
+			_, err = db.ExecContext(ctx, "UPDATE billing_accounts SET checkout_url=NULL WHERE reference=$1 AND attempt=$2", ref, attempt)
+		}
+		return err
+	})
+}
+func (m Models) ClaimSync(ctx context.Context, name string) (string, error) {
+	var cursor string
+	err := m.DB.QueryRowContext(ctx, "UPDATE sync_jobs SET due=now()+interval '2 minutes' WHERE name=$1 AND due<=now() RETURNING cursor_id", name).Scan(&cursor)
+	return cursor, err
+}
+func (m Models) FinishSync(ctx context.Context, name, cursor string) error {
+	_, err := m.DB.ExecContext(ctx, "UPDATE sync_jobs SET cursor_id=$2,due=now()+CASE WHEN $2='' THEN interval '10 minutes' ELSE interval '30 seconds' END WHERE name=$1", name, cursor)
+	return err
 }

@@ -22,7 +22,7 @@ func TestSandboxOnly(t *testing.T) {
 		}
 		return &http.Response{StatusCode: 201, Body: io.NopCloser(strings.NewReader(`{"data":{"checkout":{"url":"https://example.org/pay"}}}`))}, nil
 	})}
-	link, err := s.create(t.Context(), "fixture")
+	link, err := s.create(t.Context(), "fixture", "test")
 	if err != nil || link != "https://example.org/pay" {
 		t.Fatal("checkout failed")
 	}
