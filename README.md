@@ -112,3 +112,7 @@ For example, `GET /v1/movies?title=sunrise&genres=drama&page=1&page_size=20&sort
 ```json
 {"code":"validation_failed","error":{"page":"must be greater than zero"}}
 ```
+
+## Deployment
+
+Build locally with `make docker-build smoke`. See [deployment and recovery](docs/deployment.md) for the production Compose file, separate migration job, TLS termination, backup and restore. No external environment is changed by these checks.

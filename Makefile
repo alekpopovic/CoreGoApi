@@ -96,3 +96,8 @@ bench:
 fuzz:
 	go test ./internal/server -fuzz=FuzzReadJSON -fuzztime=5s
 	go test ./internal/validator -fuzz=FuzzEmail -fuzztime=5s
+
+.PHONY: smoke
+## smoke - verify an existing image with isolated PostgreSQL and Mailpit
+smoke:
+	scripts/smoke.sh

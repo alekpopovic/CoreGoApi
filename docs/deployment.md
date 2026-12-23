@@ -1,0 +1,37 @@
+# Deployment and recovery
+
+## Release
+
+1. Run `make check`, `make coverage` and `make docker-build smoke`. The smoke test creates a private Docker network, checks an actual registration in Mailpit, and restores a PostgreSQL dump into an empty database.
+2. Tag the tested image with its Git commit. Use that immutable reference or digest for `API_IMAGE` on the target host. The runtime is a read-only scratch image with a numeric user, CA certificates, migration files and statically linked binaries.
+3. Use a separate PostgreSQL 16 instance. Set `GO_API_DB_DSN` to the runtime connection URL. For a remote database use TLS with certificate verification. Set `MIGRATION_DSN` for a separate schema owner able to create citext. Grant the application role access to the application tables and sequences. Back up the database before migrating.
+4. Inject the database URLs, SMTP settings and stable MFA key from the deployment secret store. Supply `SMTP_HOST`, `SMTP_PORT`, `SMTP_SENDER` and any required credentials. Verify mail delivery with the provider. Restrict Docker daemon access. Avoid printing resolved Compose configuration.
+5. On a dedicated host run the commands below. The one-off migration must succeed before the API starts. For incompatible schema changes, drain traffic and stop the previous release first.
+
+```sh
+docker compose -f deploy.yaml config -q
+docker compose -f deploy.yaml run --rm migrate
+docker compose -f deploy.yaml up -d --wait api
+curl -fsS http://127.0.0.1:4000/readyz
+```
+
+Place a TLS reverse proxy in front of the loopback listener. Restrict metrics to the monitoring network. Configure trusted forwarding and allowed browser origins explicitly. Keep this deployment at one replica when relying on in-process rate limits. Use a shared gateway limit before scaling. Allow 25 seconds to stop. Ensure the previous image and an independently stored backup remain available.
+
+## Backup and restore
+
+Use the PostgreSQL 16 client tools against the intended instance with `PGHOST`, `PGUSER`, `PGDATABASE` and a protected password file. Restrict permissions, encrypt archives at rest and copy them off-host. Retain the application MFA key separately.
+
+```sh
+umask 077
+mkdir -p backups
+archive="backups/corego-$(date -u +%Y%m%dT%H%M%SZ).dump"
+pg_dump --format=custom --file="$archive"
+pg_restore --list "$archive" >/dev/null
+createdb corego_restore_check
+pg_restore --exit-on-error --no-owner --no-privileges --dbname=corego_restore_check "$archive"
+psql --dbname=corego_restore_check -c 'TABLE schema_migrations'
+```
+
+Use a fresh, isolated database for every restore drill. Verify the migration version, row counts and permissions. Keep SMTP disabled during verification. Before resuming service on a restored copy, reconcile queued emails and invalidate restored sessions and recovery tokens. Review any factor or account changes since the snapshot.
+
+For an application rollback, redeploy the previous image only if the schema is compatible. A rollback of migration 8 requires zero enabled authenticators. Check this before running any rollback. PostgreSQL migrations can remove data. Prefer a forward fix or a verified restore when rollback would lose data. Recheck readiness and run authenticated smoke tests before switching traffic.

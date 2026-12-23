@@ -20,4 +20,4 @@ jobs:
         with:
           name: coverage
           path: tmp/coverage.*
-      - run: make docker-build
+      - run: make docker-build smoke

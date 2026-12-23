@@ -4,3 +4,8 @@ vendor/
 /tmp/*
 !/tmp/
 !/tmp/.keep
+
+.env.*
+!.env.example
+*.dump
+backups/

@@ -7,7 +7,6 @@ deploy.yaml
 docker-compose.yaml
 Dockerfile
 Dockerfile.local
-LICENSE
 README.md
 
 .env
@@ -17,3 +16,7 @@ compose.yaml
 
 tmp/
 vendor/
+
+.env.*
+*.dump
+backups/

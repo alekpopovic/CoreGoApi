@@ -1,0 +1,35 @@
+# Use an external PostgreSQL instance. Run the migration job once before rollout.
+x-runtime: &runtime
+  image: ${API_IMAGE:-coregoapi:local}
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  user: "65532:65532"
+services:
+  migrate:
+    <<: *runtime
+    profiles: [migration]
+    environment:
+      GO_API_DB_DSN: ${MIGRATION_DSN:-${GO_API_DB_DSN:?database URL required}}
+    entrypoint: ["/app/migrate"]
+    command: ["up"]
+    healthcheck:
+      disable: true
+  api:
+    <<: *runtime
+    restart: unless-stopped
+    stop_grace_period: 25s
+    ports: ["127.0.0.1:4000:4000"]
+    environment:
+      GO_API_DB_DSN: ${GO_API_DB_DSN:?database URL required}
+      GO_API_AUTO_MIGRATE: "false"
+      GO_API_ENV: production
+      GO_API_METRICS_TOKEN: ${GO_API_METRICS_TOKEN:-}
+      GO_API_MFA_KEY: ${GO_API_MFA_KEY:-}
+      SMTP_HOST: ${SMTP_HOST:?SMTP server required}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_SENDER: ${SMTP_SENDER:?sender required}
+      TRUSTED_PROXY_IP: ${TRUSTED_PROXY_IP:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
