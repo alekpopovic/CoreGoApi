@@ -6,6 +6,26 @@ info:
     sending an access token. The v1 contract accepts additive fields. Breaking changes
     use a new URL version. Accept-Language sr selects Serbian Latin for supported messages with English fallback. Error codes remain stable.
 paths:
+  /v1/me/uploads:
+    post:
+      operationId: stageUpload
+      summary: Issue a five-minute S3 POST form for an account-scoped upload up to 32 MiB
+      security: [{Bearer: []}]
+      responses:
+        '200': {description: Upload URL, multipart fields and ticket}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      operationId: finishUpload
+      summary: Validate and store the staged file with a fresh object ID
+      security: [{Bearer: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [ticket], properties: {ticket: {type: string}}}
+      responses:
+        '201': {description: Stored file ID}
+        default: {$ref: '#/components/responses/Error'}
   /v1/me/consents:
     get:
       operationId: consentHistory

@@ -20,6 +20,9 @@ func (app *application) routes() http.Handler {
 	}
 	app.organizationRoutes(router)
 	app.passkeyRoutes(router)
+	for _, method := range []string{"POST", "PUT"} {
+		router.HandlerFunc(method, "/v1/me/uploads", app.requireActivatedUser(app.staging))
+	}
 	for _, method := range []string{"GET", "POST"} {
 		router.HandlerFunc(method, "/v1/me/consents", app.requireActivatedUser(app.consents))
 	}

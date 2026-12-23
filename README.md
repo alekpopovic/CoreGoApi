@@ -204,3 +204,7 @@ Enable `dashboard` and open `/admin` over HTTPS. The public page contains only t
 ## Integration access
 
 With `api-keys` enabled, use an activated reader's bearer token to POST `/v1/me/keys`. Choose `?scope=list`, `?scope=details` or the default `read`. PUT `/v1/me/keys/{id}` rotates the key. Store the returned `api_key.key` immediately. Supply it alone in `X-API-Key` for GET requests to `/v1/movies` and `/v1/movies/{id}`. GET `/v1/me/keys` lists active IDs and expiration dates. DELETE `/v1/me/keys/{id}` revokes an owned key. Up to ten active keys are allowed. Each expires after 30 days or when the user version changes, including name or password changes.
+
+## Direct object storage uploads
+
+Configure a private S3 bucket with a lifecycle rule to expire abandoned objects under `staging/` after one day. Allow browser form POSTs only from your application origin. POST `/v1/me/uploads` with an activated account. Submit all returned `upload.fields` followed by the file as the last multipart field named `file` to `upload.url` within five minutes. Keep the form private. PUT `/v1/me/uploads` with `{"ticket":"..."}` within 15 minutes of upload. The API reads the staged bytes, checks the format and configured scanner, then saves a separate object and applies the quota. Only the final file ID is usable for downloads. The staging limit is 32 MiB with two concurrent finalizations per API process. Configure the scanner and container memory accordingly. Request a new form after a failed validation.

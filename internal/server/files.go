@@ -2,6 +2,7 @@ package server
 
 import (
 	"api.codepop.co.rs/internal/storage"
+	"context"
 	"crypto/rand"
 	"database/sql"
 	"errors"
@@ -17,6 +18,54 @@ func (a *application) upload(w http.ResponseWriter, r *http.Request) {
 		a.errorResponse(w, r, 422, "invalid upload or over 5 MiB")
 		return
 	}
+	a.saveFile(w, r, b)
+}
+
+var stagingSlots = make(chan struct{}, 2)
+
+func (a *application) staging(w http.ResponseWriter, r *http.Request) {
+	if !storage.Configured() {
+		a.notFoundResponse(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	owner := a.contextGetUser(r).ID
+	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+	defer cancel()
+	if r.Method == "POST" {
+		form, e := storage.Stage(ctx, owner)
+		a.respond(w, r, 200, envelope{"upload": form}, e)
+		return
+	}
+	select {
+	case stagingSlots <- struct{}{}:
+		defer func() { <-stagingSlots }()
+	default:
+		a.errorResponse(w, r, 503, "upload capacity reached")
+		return
+	}
+	var input struct{ Ticket string }
+	if e := a.readJSON(w, r, &input); e != nil {
+		a.badRequestResponse(w, r, e)
+		return
+	}
+	b, e := storage.ReadStage(ctx, owner, input.Ticket)
+	if errors.Is(e, storage.ErrStage) {
+		a.notFoundResponse(w, r)
+		return
+	}
+	if e != nil {
+		a.serverErrorResponse(w, r, e)
+		return
+	}
+	a.saveFile(w, r.WithContext(ctx), b)
+	if storage.DiscardStage(ctx, owner, input.Ticket) != nil {
+		a.logger.Warn("staging cleanup failed")
+	}
+}
+
+func (a *application) saveFile(w http.ResponseWriter, r *http.Request, b []byte) {
+	var err error
 	mime := http.DetectContentType(b)
 	switch mime {
 	case "image/png", "image/jpeg", "application/pdf":

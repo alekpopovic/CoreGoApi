@@ -601,3 +601,16 @@ func TestConsentHistory(t *testing.T) {
 		t.Fatal("foreign records")
 	}
 }
+
+func TestStagingRequiresStorage(t *testing.T) {
+	t.Setenv("S3_ENDPOINT", "")
+	f := setup(t)
+	for _, method := range []string{"POST", "PUT"} {
+		f.request(method, "/v1/me/uploads", "{}", 401)
+	}
+	f.register("upload@example.org")
+	f.login("upload@example.org")
+	for _, method := range []string{"POST", "PUT"} {
+		f.request(method, "/v1/me/uploads", "{}", 404)
+	}
+}
