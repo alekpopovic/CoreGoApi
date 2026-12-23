@@ -71,6 +71,14 @@ func generate(root, name string) (result error) {
 func valid(name string)bool{return strings.TrimSpace(name)!=""&&len(name)<=255}`,
 		"repository.go": `import("context";"database/sql")
 type Store struct{DB *sql.DB}
+func(s Store)list(ctx context.Context,owner,after int64)([]Record,error){
+rows,err:=s.DB.QueryContext(ctx,"SELECT id,name FROM mod_NAME WHERE owner=$1 AND id>$2 ORDER BY id LIMIT 50",owner,after)
+if err!=nil{return nil,err}
+defer func(){_=rows.Close()}()
+items:=[]Record{}
+for rows.Next(){var item Record;if err=rows.Scan(&item.ID,&item.Name);err!=nil{return nil,err};items=append(items,item)}
+return items,rows.Err()
+}
 func(s Store)run(ctx context.Context,owner,id int64,method,name string)(Record,error){
  var r Record
  var row *sql.Row
@@ -84,6 +92,11 @@ func(s Store)run(ctx context.Context,owner,id int64,method,name string)(Record,e
 }`,
 		"service.go": `import("context";"time";"errors")
 var ErrInput=errors.New("invalid input")
+func(s Store)List(ctx context.Context,owner,after int64)([]Record,error){
+if owner<=0||after<0{return nil,ErrInput}
+ctx,cancel:=context.WithTimeout(ctx,3*time.Second);defer cancel()
+return s.list(ctx,owner,after)
+}
 func(s Store)Execute(ctx context.Context,owner,id int64,method,name string)(Record,error){
  if owner<=0||method!="POST"&&id<=0||(method=="POST"||method=="PUT")&&!valid(name){return Record{},ErrInput}
  ctx,cancel:=context.WithTimeout(ctx,3*time.Second);defer cancel()
@@ -93,10 +106,10 @@ func(s Store)Execute(ctx context.Context,owner,id int64,method,name string)(Reco
 func TestValidation(t *testing.T){if valid(" ")||!valid("example"){t.Fatal("unexpected validation")}}`,
 	}
 	pathsToWrite := map[string]string{
-		prefix + ".up.sql":   "CREATE TABLE mod_NAME(id bigserial PRIMARY KEY,owner bigint NOT NULL REFERENCES users ON DELETE CASCADE,name text NOT NULL);",
+		prefix + ".up.sql":   "CREATE TABLE mod_NAME(id bigserial PRIMARY KEY,owner bigint NOT NULL REFERENCES users ON DELETE CASCADE,name text NOT NULL); CREATE INDEX mod_NAME_owner ON mod_NAME(owner,id);",
 		prefix + ".down.sql": "DROP TABLE mod_NAME;",
 		filepath.Join(root, "internal/server", name+"_generated.go"): `package server
-import("net/http";"errors";"database/sql";resource "api.codepop.co.rs/internal/NAME";"github.com/julienschmidt/httprouter")
+import("net/http";"strconv";"errors";"database/sql";resource "api.codepop.co.rs/internal/NAME";"github.com/julienschmidt/httprouter")
 func init(){modules=append(modules,func(a *application,router *httprouter.Router){
  handler:=a.requireActivatedUser(func(w http.ResponseWriter,r *http.Request){
  var body struct{Name string}
@@ -107,6 +120,14 @@ func init(){modules=append(modules,func(a *application,router *httprouter.Router
  if errors.Is(err,resource.ErrInput){a.errorResponse(w,r,422,"invalid input");return}
  a.respond(w,r,200,envelope{"record":row},err)
  })
+ router.HandlerFunc("GET","/v1/NAME",a.requireActivatedUser(func(w http.ResponseWriter,r *http.Request){
+ var after int64
+ if value:=r.URL.Query().Get("after");value!=""{
+ n,err:=strconv.ParseInt(value,10,64);if err!=nil||n<0{a.errorResponse(w,r,422,"invalid cursor");return};after=n
+ }
+ items,err:=(resource.Store{DB:a.models.DB}).List(r.Context(),a.contextGetUser(r).ID,after)
+ a.respond(w,r,200,envelope{"records":items},err)
+ }))
  router.HandlerFunc("POST","/v1/NAME",handler)
  for _,method:=range []string{"GET","PUT","DELETE"}{router.HandlerFunc(method,"/v1/NAME/:id",handler)}
 })}`,
@@ -140,6 +161,7 @@ func init(){modules=append(modules,func(a *application,router *httprouter.Router
 		switch method {
 		case "post":
 			section += "  /v1/" + name + ":\n"
+			section += "    get:\n      summary: List up to 50 owned records\n      operationId: listModule" + name + "\n      security: [{Bearer: []}]\n      parameters: [{name: after, in: query, schema: {type: integer, minimum: 0}}]\n      responses: {'200': {description: Owned records}, default: {description: Error}}\n"
 		case "get":
 			section += "  /v1/" + name + "/{id}:\n    parameters: [{name: id, in: path, required: true, schema: {type: integer}}]\n"
 		}

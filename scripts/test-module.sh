@@ -16,12 +16,15 @@ func TestGeneratedCRUD(t *testing.T){
  f.register("second@example.org")
  f.login("first@example.org")
  first:=f.bearer
+ f.request("GET","/v1/products?after=-1","",422)
  res:=f.request("POST","/v1/products",`{"name":"Sample"}`,200)
+ if len(f.request("GET","/v1/products","",200)["records"].([]any))!=1{t.Fatal("missing owned record")}
  path:=fmt.Sprintf("/v1/products/%.0f",res["record"].(map[string]any)["id"])
  f.request("GET",path,"",200)
  f.request("PUT",path,`{"name":"Updated"}`,200)
  f.bearer=""
  f.login("second@example.org")
+ if len(f.request("GET","/v1/products","",200)["records"].([]any))!=0{t.Fatal("cross-account listing")}
  f.request("GET",path,"",404)
  f.request("DELETE",path,"",404)
  f.bearer=first
