@@ -132,7 +132,11 @@ func (app *application) authenticate(next http.Handler) http.Handler {
 				app.invalidAuthenticationTokenResponse(w, r)
 				return
 			}
-			u, err := app.models.MovieReader(r.Context(), key)
+			scope := "details"
+			if r.URL.Path == "/v1/movies" {
+				scope = "list"
+			}
+			u, err := app.models.MovieReader(r.Context(), key, scope)
 			if errors.Is(err, data.ErrRecordNotFound) {
 				app.invalidAuthenticationTokenResponse(w, r)
 				return

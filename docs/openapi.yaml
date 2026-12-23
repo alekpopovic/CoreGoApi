@@ -74,6 +74,7 @@ paths:
     post:
       summary: Issue a read-only movie key for 30 days (api-keys feature)
       operationId: issueMovieKey
+      parameters: [{name: scope, in: query, schema: {type: string, enum: [read, list, details], default: read}}]
       security: [{Bearer: []}]
       responses:
         '201': {description: Secret returned only once in api_key.key}
@@ -87,6 +88,16 @@ paths:
         '200': {description: Key IDs and expiration dates}
         default: {$ref: '#/components/responses/Error'}
   /v1/me/keys/{id}:
+    put:
+      operationId: rotateKey
+      summary: Rotate an active owned key without changing its scope
+      security: [{Bearer: []}]
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: integer}}
+      requestBody: {content: {application/json: {schema: {type: object}}}}
+      responses:
+        '200': {description: Success}
+        default: {$ref: '#/components/responses/Error'}
     delete:
       summary: Revoke an owned movie key
       operationId: revokeMovieKey

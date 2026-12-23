@@ -436,7 +436,7 @@ func TestAPIKeys(t *testing.T) {
 	f.request("GET", "/v1/me/keys", "", 401)
 	f.register("readerkey@example.org")
 	f.login("readerkey@example.org")
-	k := f.request("POST", "/v1/me/keys", "", 201)["api_key"].(map[string]any)
+	k := f.request("POST", "/v1/me/keys?scope=list", "", 201)["api_key"].(map[string]any)
 	if f.request("GET", "/v1/me/keys", "", 200)["api_keys"].([]any)[0].(map[string]any)["key"] != nil {
 		t.Fatal("exposed key")
 	}
@@ -450,6 +450,12 @@ func TestAPIKeys(t *testing.T) {
 		}
 	}
 	check("GET", "/v1/movies", 200)
+	check("GET", "/v1/movies/1", 401)
+	next := f.request("PUT", fmt.Sprintf("/v1/me/keys/%.0f", k["id"]), "", 200)["api_key"].(map[string]any)
+	check("GET", "/v1/movies", 401)
+	k = next
+	check("GET", "/v1/movies", 200)
+	check("GET", "/v1/movies/1", 401)
 	check("POST", "/v1/movies", 401)
 	check("GET", "/v1/me", 401)
 	f.request("DELETE", fmt.Sprintf("/v1/me/keys/%.0f", k["id"]), "", 200)
