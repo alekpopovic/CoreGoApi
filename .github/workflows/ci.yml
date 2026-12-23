@@ -12,6 +12,7 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+      - run: docker run --rm -v "$PWD:/src:ro" zricethezav/gitleaks:v8.24.2 dir --redact /src
       - run: make check
       - run: npx --yes @redocly/cli@2.98.0 lint --extends=minimal docs/openapi.yaml
       - run: make tools lint vuln

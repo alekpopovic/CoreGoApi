@@ -37,6 +37,7 @@ func (w Worker) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-cleanup.C:
+			_, _ = w.Models.DB.ExecContext(ctx, "DELETE FROM refresh_history WHERE deadline<=now(); DELETE FROM login_attempts WHERE started<now()-interval '1 day'")
 			if _, err := w.Models.DB.ExecContext(ctx, "DELETE FROM tokens WHERE expiry<=now()"); err != nil {
 				w.Logger.Error("token cleanup failed")
 			}

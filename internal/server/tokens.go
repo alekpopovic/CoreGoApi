@@ -32,6 +32,18 @@ func (app *application) createAuthenticationTokenHandler(w http.ResponseWriter, 
 		return
 	}
 
+	var attempts int
+	err = app.models.DB.QueryRowContext(r.Context(), `INSERT INTO login_attempts VALUES(lower($1),now(),1)
+ ON CONFLICT(account) DO UPDATE SET attempts=CASE WHEN login_attempts.started<now()-interval '10 minutes' THEN 1 ELSE login_attempts.attempts+1 END,
+ started=CASE WHEN login_attempts.started<now()-interval '10 minutes' THEN now() ELSE login_attempts.started END RETURNING attempts`, input.Email).Scan(&attempts)
+	if err != nil {
+		app.serverErrorResponse(w, r, err)
+		return
+	}
+	if attempts > 10 {
+		app.rateLimitExceededResponse(w, r)
+		return
+	}
 	user, err := app.models.Users.GetByEmail(r.Context(), input.Email)
 	if err != nil {
 		switch {
@@ -55,6 +67,9 @@ func (app *application) createAuthenticationTokenHandler(w http.ResponseWriter, 
 	}
 
 	pair, err := app.authService().Login(r.Context(), user, input.Code)
+	if err == nil {
+		_, _ = app.models.DB.ExecContext(r.Context(), "DELETE FROM login_attempts WHERE account=lower($1)", input.Email)
+	}
 	app.credentials(w, r, pair, err)
 
 }

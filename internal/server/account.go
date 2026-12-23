@@ -162,7 +162,12 @@ func (app *application) sensitive(w http.ResponseWriter, r *http.Request) {
 			app.respond(w, r, 201, envelope{"uri": uri}, err)
 			return
 		}
-		err = service.SetMFA(ctx, u, input.Code, r.Method == http.MethodPut)
+		var codes []string
+		err = service.SetMFA(ctx, u, input.Code, r.Method == http.MethodPut, &codes)
+		if err == nil && len(codes) > 0 {
+			app.respond(w, r, 200, envelope{"recovery_codes": codes}, nil)
+			return
+		}
 	}
 	app.respond(w, r, 200, envelope{"message": "account updated"}, err)
 }

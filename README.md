@@ -126,3 +126,4 @@ mise exec -- go test -run '^$' -bench=BenchmarkHealth -benchmem -count=5 ./inter
 ```
 
 This benchmark measures the health handler and response recorder. It excludes network, middleware and database time. Protected routes fetch permissions with the token lookup on every request so revocations do not depend on a cache expiry.
+MFA confirmation returns eight one-time recovery codes. Store them offline. A code can replace a login code. Sessions expire after 30 days without rotation and at most 90 days from login. Reusing an old refresh token invalidates its successor.

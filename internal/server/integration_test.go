@@ -158,7 +158,7 @@ func TestSessions(t *testing.T) {
 	f.bearer = ""
 	body := fmt.Sprintf(`{"refresh_token":%q}`, refresh)
 	pair := f.request("POST", "/v1/tokens/refresh", body, 201)
-	f.request("POST", "/v1/tokens/refresh", body, 401)
+	defer func() { f.bearer = ""; f.request("POST", "/v1/tokens/refresh", body, 401) }()
 	f.bearer = old
 	f.request("GET", "/v1/me", "", 401)
 	f.bearer = pair["authentication_token"].(map[string]any)["token"].(string)
@@ -316,7 +316,7 @@ func TestConcurrentRefresh(t *testing.T) {
 		t.Fatalf("successful rotations = %d", successes)
 	}
 	sessions, err := f.models.Tokens.Sessions(ctx, id)
-	if err != nil || len(sessions) != 1 {
+	if err != nil || len(sessions) != 0 {
 		t.Fatalf("remaining sessions: %d, error: %v", len(sessions), err)
 	}
 }
