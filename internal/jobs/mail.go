@@ -23,9 +23,10 @@ func Enqueue(ctx context.Context, db data.DBTX, email, kind string) error {
 }
 
 type Worker struct {
-	Models data.Models
-	Sender Sender
-	Logger *slog.Logger
+	SkipCleanup bool
+	Models      data.Models
+	Sender      Sender
+	Logger      *slog.Logger
 }
 
 func (w Worker) Run(ctx context.Context) {
@@ -38,13 +39,20 @@ func (w Worker) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-cleanup.C:
+			if w.SkipCleanup {
+				continue
+			}
 			w.cleanupFiles(ctx)
 			_, _ = w.Models.DB.ExecContext(ctx, "DELETE FROM movie_requests WHERE created_at<now()-interval '1 day'; DELETE FROM oauth_states WHERE expiry<=now(); DELETE FROM refresh_history WHERE deadline<=now(); DELETE FROM login_attempts WHERE started<now()-interval '1 day'")
 			if _, err := w.Models.DB.ExecContext(ctx, "DELETE FROM tokens WHERE expiry<=now()"); err != nil {
 				w.Logger.Error("token cleanup failed")
 			}
 		case <-poll.C:
-			w.notice(ctx)
+			for range 16 {
+				if ctx.Err() != nil || !w.notice(ctx) {
+					break
+				}
+			}
 			for i := 0; i < 20 && ctx.Err() == nil; i++ {
 				found, err := w.Deliver(ctx)
 				if err != nil {

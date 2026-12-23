@@ -28,10 +28,10 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
 	var wg sync.WaitGroup
-	for range 4 {
+	for index := range c.Workers {
 		wg.Go(func() {
 			m := c.SMTP
-			worker := jobs.Worker{Models: data.NewModels(db), Sender: mailer.New(m.Host, m.Port, m.Username, m.Password, m.Sender), Logger: slog.New(slog.NewJSONHandler(os.Stdout, nil))}
+			worker := jobs.Worker{SkipCleanup: index != 0, Models: data.NewModels(db), Sender: mailer.New(m.Host, m.Port, m.Username, m.Password, m.Sender), Logger: slog.New(slog.NewJSONHandler(os.Stdout, nil))}
 			worker.Run(ctx)
 		})
 	}

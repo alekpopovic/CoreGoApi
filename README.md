@@ -164,3 +164,7 @@ Run `make load-local` for an isolated PostgreSQL 16 comparison with 100,000 movi
 ## Request traces
 
 Set `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` to the full OTLP/HTTP traces URL to enable batch export. The API accepts W3C traceparent and correlates request logs by trace ID. Spans carry the HTTP method and response status. Headers, URLs, request bodies and SQL arguments are excluded.
+
+## Worker capacity
+
+With `EXTERNAL_WORKER=true`, run `cmd/worker` separately. Set `GO_API_WORKERS` from 1 to 32 (default 4) per process. Only the first worker in each process performs periodic cleanup. Each polling cycle processes up to 16 notifications and 20 account emails per worker. Watch `corego_pending_deliveries` and `corego_failed_deliveries`. Administrators can retry a failed notification with `POST /v1/admin/deliveries/{id}/retry`.

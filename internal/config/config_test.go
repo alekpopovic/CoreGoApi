@@ -14,7 +14,7 @@ func TestLoad(t *testing.T) {
 	if err != nil || c.Port != 4990 || c.SMTP.Port != 1025 || c.Origins[1] != "https://other.example.org" {
 		t.Fatalf("load failed: %v", err)
 	}
-	for name, value := range map[string]string{"GO_API_PORT": "0", "GO_API_DB_DSN": "", "TRUSTED_PROXY_IP": "not-an-ip", "SMTP_PORT": "abc", "GO_API_LIMITER_BURST": "0", "GO_API_MFA_KEY": "short", "GO_API_DB_MAX_IDLE_TIME": "invalid"} {
+	for name, value := range map[string]string{"GO_API_WORKERS": "33", "GO_API_PORT": "0", "GO_API_DB_DSN": "", "TRUSTED_PROXY_IP": "not-an-ip", "SMTP_PORT": "abc", "GO_API_LIMITER_BURST": "0", "GO_API_MFA_KEY": "short", "GO_API_DB_MAX_IDLE_TIME": "invalid"} {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv(name, value)
 			if _, err := Load(nil); err == nil {

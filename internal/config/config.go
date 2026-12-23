@@ -11,6 +11,7 @@ import (
 )
 
 type Config struct {
+	Workers      int
 	Tracing      bool
 	MetricsToken string
 	MFAKey       []byte
@@ -52,6 +53,7 @@ func Load(args []string) (Config, error) {
 		c.MFAKey = decoded
 	}
 	fs := flag.NewFlagSet("api", flag.ContinueOnError)
+	fs.IntVar(&c.Workers, "workers", 4, "external worker concurrency (1-32)")
 	fs.IntVar(&c.Port, "port", 4000, "HTTP port")
 	fs.StringVar(&c.Environment, "env", "development", "environment")
 	fs.StringVar(&c.DB.DSN, "db-dsn", "", "database connection")
@@ -100,6 +102,9 @@ func Load(args []string) (Config, error) {
 	}
 	if c.DB.DSN == "" {
 		return c, fmt.Errorf("missing GO_API_DB_DSN")
+	}
+	if c.Workers < 1 || c.Workers > 32 {
+		return c, fmt.Errorf("invalid worker count")
 	}
 	if c.Port < 1 || c.Port > 65535 || c.SMTP.Port < 1 || c.SMTP.Port > 65535 {
 		return c, fmt.Errorf("invalid port")

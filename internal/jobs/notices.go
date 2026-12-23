@@ -35,7 +35,7 @@ func ValidEndpoint(endpoint string) bool {
 	}
 	return false
 }
-func (w Worker) notice(ctx context.Context) {
+func (w Worker) notice(ctx context.Context) (claimed bool) {
 	var id, user int64
 	var channel, message, email string
 	var sub []byte
@@ -49,6 +49,7 @@ func (w Worker) notice(ctx context.Context) {
 	if err != nil {
 		return
 	}
+	claimed = true
 	reason := "attempts exhausted"
 	defer func() {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
@@ -97,4 +98,5 @@ failed_at=CASE WHEN $3<>'' AND attempts>=5 THEN now() END WHERE id=$1 AND attemp
 	if err == nil {
 		reason = ""
 	}
+	return
 }
