@@ -168,7 +168,7 @@ func (m MovieModel) GetAll(ctx context.Context, title string, genres []string, f
 		return nil, Metadata{}, err
 	}
 
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	totalRecords := 0
 	movies := []*Movie{}

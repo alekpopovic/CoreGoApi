@@ -69,3 +69,30 @@ build:
 .PHONY: docker-build
 dbuild docker-build:
 	docker build -t coregoapi:local .
+
+.PHONY: test-integration coverage tools lint vuln bench fuzz
+## test-integration - run race tests and migration checks on disposable PostgreSQL 16
+test-integration:
+	scripts/integration.sh
+
+## coverage - generate tmp/coverage.out and HTML with integration coverage
+coverage:
+	scripts/integration.sh -coverpkg=./internal/... -coverprofile=tmp/coverage.out
+	go tool cover -html=tmp/coverage.out -o tmp/coverage.html
+	go tool cover -func=tmp/coverage.out | tail -1
+
+## tools - install pinned checkers into tmp/tools
+tools:
+	GOBIN=$(CURDIR)/tmp/tools go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
+	GOBIN=$(CURDIR)/tmp/tools go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+
+## lint / vuln - check source and dependencies
+lint:
+	golangci-lint run ./...
+vuln:
+	govulncheck ./...
+bench:
+	go test -run '^$$' -bench=. -benchmem ./internal/...
+fuzz:
+	go test ./internal/server -fuzz=FuzzReadJSON -fuzztime=5s
+	go test ./internal/validator -fuzz=FuzzEmail -fuzztime=5s

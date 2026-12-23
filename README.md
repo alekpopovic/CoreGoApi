@@ -78,3 +78,7 @@ Browser clients can use a comma-separated list of exact origins in `CORS_ORIGINS
 The server reads environment variables first, then CLI flags. Map flags to uppercase names with underscores and prefix them with `GO_API_` (for example `GO_API_PORT`, `GO_API_ENV`, `GO_API_DB_MAX_OPEN_CONNS`, `GO_API_LIMITER_RPS`). SMTP settings use the `SMTP_` prefix. Use `go run ./cmd/api -help` for the full flag list. Use PostgreSQL URLs for the DSN.
 
 Set `GO_API_AUTO_MIGRATE=false` to separate schema changes from API startup. Run `make migrate-up` before starting new code. `make migrate-down` reverses one migration and can discard data. Check the target database and backup first.
+
+## Testing
+
+Run `make tools` once to install the pinned linters. Use `make lint vuln` for static analysis and `make coverage` for an HTML report in `tmp/coverage.html`. Both `make test-integration` and `make coverage` use a disposable PostgreSQL 16 container on a random loopback port, apply and reverse migrations, and run the suite with the race detector. Use `make fuzz` for short JSON and email fuzz runs and `make bench` for allocation benchmarks.

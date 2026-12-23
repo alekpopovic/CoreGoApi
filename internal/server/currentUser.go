@@ -15,5 +15,7 @@ func (app *application) currentUserHandler(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	app.writeJSON(w, http.StatusOK, envelope{"user": user}, nil)
+	if err := app.writeJSON(w, http.StatusOK, envelope{"user": user}, nil); err != nil {
+		app.logError(r, err)
+	}
 }

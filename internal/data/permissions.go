@@ -39,7 +39,7 @@ func (m PermissionModel) GetAllForUser(ctx context.Context, userID int64) (Permi
 		return nil, err
 	}
 
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var permissions Permissions
 

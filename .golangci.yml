@@ -1,0 +1,8 @@
+version: "2"
+linters:
+  exclusions:
+    rules:
+      # SQL adapters must retain the legacy methods required by driver.Conn and driver.Stmt.
+      - path: internal/querypulse/(commands|driver).go
+        linters: [staticcheck]
+        text: "SA1019"

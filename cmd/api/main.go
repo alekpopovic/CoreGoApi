@@ -31,7 +31,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	m := c.SMTP
 	return server.Run(c, db, log.New(os.Stdout, "", log.LstdFlags), mailer.New(m.Host, m.Port, m.Username, m.Password, m.Sender))
 }

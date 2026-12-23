@@ -21,7 +21,7 @@ func Migrate(c config.Config, direction string) error {
 	if err != nil {
 		return fmt.Errorf("migration setup failed (%T)", err)
 	}
-	defer m.Close()
+	defer func() { _, _ = m.Close() }()
 	switch direction {
 	case "up":
 		err = m.Up()

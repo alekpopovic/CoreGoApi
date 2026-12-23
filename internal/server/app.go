@@ -10,8 +10,8 @@ import (
 )
 
 const (
-	version      string = "0.0.1"
-	requestIDKey int    = 0
+	version      string     = "0.0.1"
+	requestIDKey contextKey = "requestID"
 )
 
 type application struct {

@@ -45,7 +45,7 @@ func (m Models) Transaction(ctx context.Context, fn func(Models) error) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	if err = fn(bind(m.DB, tx)); err != nil {
 		return err
 	}

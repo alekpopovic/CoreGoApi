@@ -16,7 +16,7 @@ func TestRollback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	m := NewModels(db)
 	u := &User{Name: "Rollback", Email: "rollback@example.org"}
 	u.Password.hash = []byte("fixture")
