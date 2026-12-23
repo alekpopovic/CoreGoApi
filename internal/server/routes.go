@@ -19,6 +19,12 @@ func (app *application) routes() http.Handler {
 		mount(app, router)
 	}
 	app.organizationRoutes(router)
+	if app.configuration.Features["api-keys"] {
+		for _, method := range []string{"GET", "POST"} {
+			router.HandlerFunc(method, "/v1/me/keys", app.requirePermission("movies:read", app.keys))
+		}
+		router.HandlerFunc("DELETE", "/v1/me/keys/:id", app.requireActivatedUser(app.keys))
+	}
 	for _, method := range []string{"GET", "PUT"} {
 		router.HandlerFunc(method, "/v1/me/notifications", app.requireActivatedUser(app.notices))
 	}

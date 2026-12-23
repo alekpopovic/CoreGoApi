@@ -6,6 +6,31 @@ info:
     sending an access token. The v1 contract accepts additive fields. Breaking changes
     use a new URL version.
 paths:
+  /v1/me/keys:
+    post:
+      summary: Issue a read-only movie key for 30 days (api-keys feature)
+      operationId: issueMovieKey
+      security: [{Bearer: []}]
+      responses:
+        '201': {description: Secret returned only once in api_key.key}
+        '409': {description: Ten active keys already exist}
+        default: {$ref: '#/components/responses/Error'}
+    get:
+      summary: List active movie keys without secrets
+      operationId: listMovieKeys
+      security: [{Bearer: []}]
+      responses:
+        '200': {description: Key IDs and expiration dates}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/me/keys/{id}:
+    delete:
+      summary: Revoke an owned movie key
+      operationId: revokeMovieKey
+      security: [{Bearer: []}]
+      parameters: [{name: id, in: path, required: true, schema: {type: integer}}]
+      responses:
+        '200': {description: Revoked}
+        default: {$ref: '#/components/responses/Error'}
   /v1/admin/deliveries/{id}/retry:
     post:
       summary: Requeue a failed notification (users:manage)
@@ -1210,6 +1235,7 @@ paths:
           $ref: '#/components/responses/Error'
       security:
       - Bearer: []
+      - MovieKey: []
       parameters:
       - {name: cursor, in: query, schema: {type: boolean, default: false}, description: 'Use sort=id and page=1. Omit totals and pass next_after as after until next_after is absent.'}
       - {name: after, in: query, schema: {type: integer, minimum: 0}, description: 'Positive cursors require sort=id and page=1.'}
@@ -1326,6 +1352,7 @@ paths:
           $ref: '#/components/responses/Error'
       security:
       - Bearer: []
+      - MovieKey: []
       parameters:
       - name: id
         in: path
@@ -1462,6 +1489,7 @@ paths:
       operationId: getMetrics
 components:
   securitySchemes:
+    MovieKey: {type: apiKey, in: header, name: X-API-Key}
     Bearer:
       type: http
       scheme: bearer

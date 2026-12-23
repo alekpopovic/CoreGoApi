@@ -413,3 +413,30 @@ func TestQueuedEmail(t *testing.T) {
 	f.bearer = ""
 	f.login("newmail@example.org")
 }
+
+func TestAPIKeys(t *testing.T) {
+	f := setup(t)
+	f.configuration.Features = map[string]bool{"api-keys": true}
+	f.handler = f.routes()
+	f.request("GET", "/v1/me/keys", "", 401)
+	f.register("readerkey@example.org")
+	f.login("readerkey@example.org")
+	k := f.request("POST", "/v1/me/keys", "", 201)["api_key"].(map[string]any)
+	if f.request("GET", "/v1/me/keys", "", 200)["api_keys"].([]any)[0].(map[string]any)["key"] != nil {
+		t.Fatal("exposed key")
+	}
+	check := func(method, path string, want int) {
+		r := httptest.NewRequest(method, path, nil)
+		r.Header.Set("X-API-Key", k["key"].(string))
+		w := httptest.NewRecorder()
+		f.handler.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatal(path, w.Code)
+		}
+	}
+	check("GET", "/v1/movies", 200)
+	check("POST", "/v1/movies", 401)
+	check("GET", "/v1/me", 401)
+	f.request("DELETE", fmt.Sprintf("/v1/me/keys/%.0f", k["id"]), "", 200)
+	check("GET", "/v1/movies", 401)
+}

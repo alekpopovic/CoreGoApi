@@ -1,0 +1,74 @@
+package data
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
+	"errors"
+	"time"
+)
+
+type APIKey struct {
+	ID      int64     `json:"id"`
+	Secret  string    `json:"key,omitempty"`
+	Expires time.Time `json:"expires"`
+}
+
+func (m Models) IssueKey(ctx context.Context, u *User) (APIKey, error) {
+	k := APIKey{Secret: "cg_" + rand.Text()}
+	digest := sha256.Sum256([]byte(k.Secret))
+	err := m.Transaction(ctx, func(tx Models) error {
+		if err := tx.Users.Lock(ctx, u); err != nil {
+			return err
+		}
+		err := tx.Users.DB.QueryRowContext(ctx, `INSERT INTO api_keys(user_id,version,digest)
+SELECT $1::bigint,$2::integer,$3::bytea WHERE (SELECT count(*) FROM api_keys WHERE user_id=$1 AND version=$2 AND expires>now())<10 RETURNING id,expires`, u.ID, u.Version, digest[:]).Scan(&k.ID, &k.Expires)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrEditConflict
+		}
+		return err
+	})
+	return k, err
+}
+func (m Models) Keys(ctx context.Context, u *User) ([]APIKey, error) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	rows, err := m.DB.QueryContext(ctx, "SELECT id,expires FROM api_keys WHERE user_id=$1 AND version=$2 AND expires>now() ORDER BY id", u.ID, u.Version)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	keys := []APIKey{}
+	for rows.Next() {
+		var k APIKey
+		if err := rows.Scan(&k.ID, &k.Expires); err != nil {
+			return nil, err
+		}
+		keys = append(keys, k)
+	}
+	return keys, rows.Err()
+}
+func (m Models) RevokeKey(ctx context.Context, owner, id int64) error {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	err := m.DB.QueryRowContext(ctx, "DELETE FROM api_keys WHERE user_id=$1 AND id=$2 RETURNING id", owner, id).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrRecordNotFound
+	}
+	return err
+}
+func (m Models) MovieReader(ctx context.Context, secret string) (*User, error) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	digest := sha256.Sum256([]byte(secret))
+	u := &User{Activated: true, Permissions: Permissions{"movies:read"}}
+	err := m.DB.QueryRowContext(ctx, `SELECT u.id FROM users u JOIN api_keys k ON k.user_id=u.id
+ WHERE k.digest=$1 AND k.version=u.version AND k.expires>now() AND u.activated AND u.deleted_at IS NULL AND (u.suspended_until IS NULL OR u.suspended_until<=now())
+ AND EXISTS(SELECT 1 FROM permissions p WHERE p.code='movies:read' AND p.id IN (
+ SELECT permission_id FROM users_permissions WHERE user_id=u.id UNION SELECT permission_id FROM role_permissions JOIN user_roles USING(role) WHERE user_id=u.id))`, digest[:]).Scan(&u.ID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrRecordNotFound
+	}
+	return u, err
+}

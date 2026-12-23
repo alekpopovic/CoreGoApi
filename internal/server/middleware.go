@@ -42,7 +42,7 @@ func (app *application) enableCORS(next http.Handler) http.Handler {
 			h.Set("Access-Control-Expose-Headers", "ETag, Location, X-Request-Id")
 			if r.Method == "OPTIONS" && r.Header.Get("Access-Control-Request-Method") != "" {
 				h.Set("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, DELETE")
-				h.Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Expected-Version, If-Match, Idempotency-Key")
+				h.Set("Access-Control-Allow-Headers", "Authorization, X-API-Key, Content-Type, X-Expected-Version, If-Match, Idempotency-Key")
 				w.WriteHeader(http.StatusNoContent)
 				return
 			}
@@ -125,6 +125,24 @@ func (app *application) authenticate(next http.Handler) http.Handler {
 		w.Header().Add("Vary", "Authorization")
 
 		authorizationHeader := r.Header.Get("Authorization")
+		if key := r.Header.Get("X-API-Key"); key != "" {
+			w.Header().Add("Vary", "X-API-Key")
+			if !app.configuration.Features["api-keys"] || authorizationHeader != "" || r.Method != "GET" || !movieReadPath.MatchString(r.URL.Path) {
+				app.invalidAuthenticationTokenResponse(w, r)
+				return
+			}
+			u, err := app.models.MovieReader(r.Context(), key)
+			if errors.Is(err, data.ErrRecordNotFound) {
+				app.invalidAuthenticationTokenResponse(w, r)
+				return
+			}
+			if err != nil {
+				app.serverErrorResponse(w, r, err)
+				return
+			}
+			next.ServeHTTP(w, app.contextSetUser(r, u))
+			return
+		}
 
 		if authorizationHeader == "" {
 			r = app.contextSetUser(r, data.AnonymousUser)
