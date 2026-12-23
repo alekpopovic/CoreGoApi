@@ -7,6 +7,7 @@ import (
 	"errors"
 	"github.com/julienschmidt/httprouter"
 	"net/http"
+	"strconv"
 	"strings"
 )
 
@@ -53,6 +54,13 @@ func (a *application) organization(w http.ResponseWriter, r *http.Request) {
 	case strings.Count(path, "/") == 4:
 		action = path[strings.LastIndex(path, "/")+1:]
 	}
+	if raw := r.URL.Query().Get("before"); raw != "" {
+		input.Before, err = strconv.ParseInt(raw, 10, 64)
+		if err != nil || input.Before < 1 {
+			a.errorResponse(w, r, 422, "invalid cursor")
+			return
+		}
+	}
 	out, err := organizations.Execute(ctx, a.models, u, id, action, member, input, a.configuration.Features["quotas"])
 	if errors.Is(err, organizations.ErrQuota) {
 		a.errorResponse(w, r, 409, err.Error())
@@ -66,6 +74,9 @@ func (a *application) organization(w http.ResponseWriter, r *http.Request) {
 	result := envelope{"message": "updated"}
 	if out.Record != nil {
 		result = envelope{"data": out.Record}
+	}
+	if out.Next > 0 {
+		result["next_before"] = out.Next
 	}
 	if out.ID != 0 {
 		status = 201

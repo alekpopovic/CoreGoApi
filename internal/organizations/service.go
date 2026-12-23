@@ -13,10 +13,12 @@ import (
 var ErrDenied = errors.New("membership required")
 
 type Input struct {
+	Before            int64 `json:"-"`
 	Name, Email, Role string
 	Settings, Payload json.RawMessage
 }
 type Result struct {
+	Next   int64
 	ID     int64
 	Record json.RawMessage
 }
@@ -59,7 +61,7 @@ func Execute(ctx context.Context, m data.Models, u *data.User, id int64, action,
 		}
 		if action == "resources" || action == "add" {
 			if action == "resources" {
-				return tx.Resources(ctx, id, &result.Record)
+				return tx.Resources(ctx, id, input.Before, &result.Record, &result.Next)
 			}
 			if role == "reader" || len(input.Payload) == 0 {
 				return ErrDenied

@@ -389,6 +389,16 @@ func TestOrganizations(t *testing.T) {
 	org := f.request("POST", "/v1/organizations", `{"name":"Example"}`, 201)
 	path := fmt.Sprintf("/v1/organizations/%.0f", org["id"])
 	f.request("POST", path+"/resources", `{"payload":{"example":true}}`, 201)
+	f.request("GET", path+"/resources?before=-1", "", 422)
+	f.request("DELETE", path+"/members/999999", "", 404)
+	if _, err := f.models.DB.ExecContext(t.Context(), `INSERT INTO resources(org_id,payload) SELECT $1,'{}' FROM generate_series(1,100)`, org["id"]); err != nil {
+		t.Fatal(err)
+	}
+	page := f.request("GET", path+"/resources", "", 200)
+	last := f.request("GET", fmt.Sprintf("%s/resources?before=%.0f", path, page["next_before"]), "", 200)
+	if len(last["data"].([]any)) != 1 || last["next_before"] != nil {
+		t.Fatal("invalid resource cursor")
+	}
 	f.request("POST", path+"/invitations", `{"email":"member@example.org","role":"reader"}`, 200)
 	f.bearer = ""
 	f.login("member@example.org")

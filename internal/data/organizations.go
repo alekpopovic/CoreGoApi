@@ -44,10 +44,10 @@ func (m Models) ScopeOrganization(ctx context.Context, id int64) error {
 	_, err := m.Users.DB.ExecContext(ctx, "SELECT set_config('corego.org',$1::bigint::text,true)", id)
 	return err
 }
-func (m Models) Resources(ctx context.Context, id int64, record *json.RawMessage) error {
+func (m Models) Resources(ctx context.Context, id, before int64, record *json.RawMessage, next *int64) error {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	return m.Users.DB.QueryRowContext(ctx, "SELECT coalesce(jsonb_agg(item),'[]') FROM (SELECT id,payload FROM resources WHERE org_id=$1 ORDER BY id DESC LIMIT 100) item", id).Scan(record)
+	return m.Users.DB.QueryRowContext(ctx, "WITH page AS (SELECT id,payload FROM resources WHERE org_id=$1 AND ($2::bigint=0 OR id<$2) ORDER BY id DESC LIMIT 101) SELECT coalesce(jsonb_agg(item ORDER BY id DESC),'[]'),CASE WHEN (SELECT count(*) FROM page)>100 THEN min(id) ELSE 0 END FROM (SELECT * FROM page ORDER BY id DESC LIMIT 100) item", id, before).Scan(record, next)
 }
 func (m Models) AddResource(ctx context.Context, id int64, payload string, resource *int64) error {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
@@ -80,7 +80,14 @@ func (m Models) DeleteOrganization(ctx context.Context, id int64, owner int64) e
 func (m Models) RemoveMember(ctx context.Context, id int64, member string) error {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	_, err := m.Users.DB.ExecContext(ctx, "DELETE FROM members WHERE org_id=$1 AND user_id::text=$2 AND role<>'owner'", id, member)
+	res, err := m.Users.DB.ExecContext(ctx, "DELETE FROM members WHERE org_id=$1 AND user_id::text=$2 AND role<>'owner'", id, member)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err == nil && n == 0 {
+		return ErrRecordNotFound
+	}
 	return err
 }
 

@@ -550,6 +550,7 @@ paths:
         default:
           description: Error
       parameters:
+      - {name: before, in: query, description: Pass next_before for the next 100 records in descending ID order, schema: {type: integer, minimum: 1}}
       - name: id
         in: path
         required: true
