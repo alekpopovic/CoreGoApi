@@ -50,6 +50,13 @@ func (app *application) observed(next http.Handler) http.Handler {
 		w.Header().Set("X-Request-Id", id)
 		start := time.Now()
 		out := &recordingWriter{ResponseWriter: w}
+		traceID := ""
+		if app.tracer != nil {
+			traced, span := app.startSpan(r)
+			defer finishSpan(span, out)
+			traceID = span.SpanContext().TraceID().String()
+			r = traced
+		}
 		next.ServeHTTP(out, r.WithContext(context.WithValue(r.Context(), requestIDKey, id)))
 		elapsed := time.Since(start)
 		app.metrics.total.Add(1)
@@ -62,7 +69,7 @@ func (app *application) observed(next http.Handler) http.Handler {
 			app.metrics.errors.Add(1)
 		}
 		app.metrics.micros.Add(uint64(elapsed.Microseconds()))
-		app.logger.Info("http request", "request_id", id, "method", r.Method, "path", r.URL.Path, "status", out.status, "bytes", out.bytes, "duration_ms", float64(elapsed.Microseconds())/1000)
+		app.logger.Info("http request", "trace_id", traceID, "request_id", id, "method", r.Method, "path", r.URL.Path, "status", out.status, "bytes", out.bytes, "duration_ms", float64(elapsed.Microseconds())/1000)
 	})
 }
 

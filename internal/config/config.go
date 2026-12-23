@@ -11,6 +11,7 @@ import (
 )
 
 type Config struct {
+	Tracing      bool
 	MetricsToken string
 	MFAKey       []byte
 	Home         string
@@ -41,6 +42,7 @@ type Config struct {
 
 func Load(args []string) (Config, error) {
 	var c Config
+	c.Tracing = os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT") != "" || os.Getenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT") != ""
 	c.MetricsToken = os.Getenv("GO_API_METRICS_TOKEN")
 	if key := os.Getenv("GO_API_MFA_KEY"); key != "" {
 		decoded, err := base64.StdEncoding.DecodeString(key)

@@ -4,6 +4,7 @@ import (
 	"api.codepop.co.rs/internal/cache"
 	"database/sql"
 	"errors"
+	"go.opentelemetry.io/otel/trace"
 	"log/slog"
 	"os"
 
@@ -18,6 +19,7 @@ const (
 )
 
 type application struct {
+	tracer        trace.Tracer
 	cache         *cache.Store
 	configuration config.Config
 	logger        *slog.Logger
@@ -36,5 +38,10 @@ func Run(conf config.Config, db *sql.DB, logger *slog.Logger, mailer jobs.Sender
 		defer func() { _ = store.Close() }()
 		app.cache = store
 	}
+	stop, err := app.startTracing()
+	if err != nil {
+		return err
+	}
+	defer stop()
 	return app.serve()
 }

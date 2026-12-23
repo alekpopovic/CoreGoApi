@@ -160,3 +160,7 @@ Run `make test-module` to test the generator in a disposable copy with PostgreSQ
 Use `GET /v1/movies?cursor=true&page_size=20` and pass `metadata.next_after` as `after` until absent. This mode keeps ID order and skips the count. Omit cursor mode for page numbers and totals.
 
 Run `make load-local` for an isolated PostgreSQL 16 comparison with 100,000 movies, eight concurrent clients and 200 requests per mode. The in-process HTTP test includes authentication and race instrumentation. Use the separate k6 profile for network measurements. Its initial targets are p95 under 500 ms and p99 under one second.
+
+## Request traces
+
+Set `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` to the full OTLP/HTTP traces URL to enable batch export. The API accepts W3C traceparent and correlates request logs by trace ID. Spans carry the HTTP method and response status. Headers, URLs, request bodies and SQL arguments are excluded.
