@@ -9,3 +9,8 @@ Dockerfile
 Dockerfile.local
 LICENSE
 README.md
+
+.env
+.git
+.codex
+compose.yaml

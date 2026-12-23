@@ -44,6 +44,11 @@ db/migrations/up: confirm
 # QUALITY CONTROL
 # ==================================================================================== #
 
+## check: verify modules, formatting, vet, test and build
+.PHONY: check
+check:
+	@.codex/check.sh
+
 ## audit: tidy and vendor dependencies and format, vet and test all code
 .PHONY: audit
 audit: vendor
@@ -68,7 +73,7 @@ vendor:
 # BUILD
 # ==================================================================================== #
 
-## build/api: build the cmd/api application
+## build: build the cmd/api application
 .PHONY: build
 build:
 	@echo 'Building cmd/api...'

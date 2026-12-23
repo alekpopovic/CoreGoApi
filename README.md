@@ -1,1 +1,68 @@
-# GoApi
+# CoreGoApi
+
+CoreGoApi is a Go REST API for registering and activating accounts, issuing tokens, and managing movies. It stores data in PostgreSQL 16 and sends email over SMTP.
+
+## Development
+
+The project uses Go 1.27.5. If you use mise, run `mise install` from the repository root. If your shell already uses the project’s Go version, you can omit `mise exec --` from the commands below.
+
+```sh
+mise exec -- go version
+make check
+.codex/check.sh -race
+```
+
+`make check` verifies modules, checks formatting, runs `go vet` and the tests, and builds the API. These checks run without PostgreSQL or SMTP. The race detector requires cgo and a C compiler. See [AGENTS.md](AGENTS.md) for the architecture and Codex workflow.
+
+## Run locally
+
+To run PostgreSQL in Docker and the API on your host, start by creating the Compose environment file and starting the database. The example credentials are for local development only.
+
+```sh
+test -f .env || cp .env.example .env
+docker compose up -d postgres
+docker compose exec postgres pg_isready -h 127.0.0.1 -U postgres -d go_api
+```
+
+Repeat the readiness check until PostgreSQL accepts connections. From the repository root, start the API in the same shell.
+
+```sh
+export GO_API_HOME="$PWD"
+export GO_API_DB_DSN='postgres://postgres:postgres@127.0.0.1:5433/go_api?sslmode=disable'
+mise exec -- go run ./cmd/api
+```
+
+**Startup applies all pending migrations** from `$GO_API_HOME/migrations`. Check that the connection string points to a development database.
+
+To run both services in Docker, stop the host API to free port 4000. Once PostgreSQL is ready, run `docker compose up --build api`. Inside Docker, the example environment file uses `postgres:5432` for the database and `/app` for the project root.
+
+### Verify the API
+
+Run these requests in a second terminal.
+
+```sh
+curl -i http://localhost:4000/v1/healthcheck
+curl -i http://localhost:4000/v1/movies
+```
+
+The health check returns HTTP 200 with status `available`. The movies request returns HTTP 401 without a token. Stop the host API with Ctrl+C and run `docker compose down` to stop the containers. The database volume persists.
+
+## Endpoints
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/v1/healthcheck` | Check status, environment, and version |
+| POST | `/v1/users` | Register an account |
+| PUT | `/v1/users/activated`, `/v1/users/password` | Activate an account or reset a password using a token |
+| POST | `/v1/tokens/authentication`, `/v1/tokens/activation`, `/v1/tokens/password-reset` | Issue a token for the requested operation |
+| GET | `/v1/movies`, `/v1/movies/:id` | List or retrieve movies with `movies:read` |
+| POST | `/v1/movies` | Create a movie with `movies:write` |
+| PATCH, DELETE | `/v1/movies/:id` | Update or delete a movie with `movies:write` |
+
+Movie endpoints require an activated account and an `Authorization: Bearer <token>` header. New accounts receive only `movies:read`.
+
+Activation and password recovery require an SMTP server. The default address is `localhost:1025`. The Compose configuration does not include an SMTP service.
+
+## Before production
+
+Remove the default SMTP credentials from `cmd/api/main.go` and rotate them if they have been used. The SQL logger in `cmd/api/db.go` prints query arguments that may contain user data. Disable argument logging or redact sensitive values before processing real accounts.
