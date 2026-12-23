@@ -2,21 +2,13 @@ package users
 
 import (
 	"context"
+	"errors"
+	"github.com/lib/pq"
 
 	"api.codepop.co.rs/internal/data"
 )
 
-var roles = map[string][]string{
-	"reader": {"movies:read"},
-	"editor": {"movies:read", "movies:write"},
-	"admin":  {"movies:read", "movies:write", "users:manage"},
-}
-
-func SetRole(ctx context.Context, m data.Models, id int64, role string) error {
-	codes, ok := roles[role]
-	if !ok {
-		return data.ErrRecordNotFound
-	}
+func SetRoles(ctx context.Context, m data.Models, id int64, roles []string) error {
 	return m.Transaction(ctx, func(tx data.Models) error {
 		res, err := tx.Users.DB.ExecContext(ctx, "UPDATE users SET version=version+1 WHERE id=$1", id)
 		if err != nil {
@@ -33,8 +25,15 @@ func SetRole(ctx context.Context, m data.Models, id int64, role string) error {
  (SELECT id FROM permissions WHERE code IN ('movies:read','movies:write','users:manage'))`, id); err != nil {
 			return err
 		}
-		if err := tx.Permissions.AddForUser(ctx, id, codes...); err != nil {
+		if _, err = tx.Users.DB.ExecContext(ctx, "DELETE FROM user_roles WHERE user_id=$1", id); err != nil {
 			return err
+		}
+		res, err = tx.Users.DB.ExecContext(ctx, "INSERT INTO user_roles SELECT $1,name FROM roles WHERE name=ANY($2)", id, pq.Array(roles))
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n != int64(len(roles)) {
+			return ErrRole
 		}
 		return tx.Tokens.RevokeAll(ctx, id)
 	})
@@ -56,3 +55,5 @@ func List(ctx context.Context, m data.Models, after int64) ([]data.User, error) 
 	}
 	return result, rows.Err()
 }
+
+var ErrRole = errors.New("invalid role")

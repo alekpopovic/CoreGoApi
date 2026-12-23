@@ -177,6 +177,13 @@ func (app *application) requirePermission(code string, next http.HandlerFunc) ht
 	fn := func(w http.ResponseWriter, r *http.Request) {
 		user := app.contextGetUser(r)
 
+		if code == "users:manage" && app.configuration.Environment == "production" {
+			var enabled bool
+			if err := app.models.DB.QueryRowContext(r.Context(), "SELECT enabled FROM authenticators WHERE user_id=$1", user.ID).Scan(&enabled); err != nil || !enabled {
+				app.notPermittedResponse(w, r)
+				return
+			}
+		}
 		if !user.Permissions.Include(code) {
 			app.notPermittedResponse(w, r)
 			return

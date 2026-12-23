@@ -13,6 +13,7 @@ import (
 
 func (app *application) routes() http.Handler {
 	router := httprouter.New()
+	router.HandlerFunc("POST", "/v1/admin/roles", app.requirePermission("users:manage", app.createRole))
 
 	router.NotFound = http.HandlerFunc(app.notFoundResponse)
 	router.MethodNotAllowed = http.HandlerFunc(app.methodNotAllowedResponse)

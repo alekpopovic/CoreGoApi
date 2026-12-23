@@ -188,7 +188,8 @@ func (m UserModel) GetForToken(ctx context.Context, tokenScope, tokenPlaintext s
 	query := `
         SELECT users.id, users.created_at, users.name, users.email, users.password_hash, users.activated, users.version,
         ARRAY(SELECT p.code FROM users_permissions up JOIN permissions p ON p.id=up.permission_id
-              WHERE up.user_id=users.id)
+              WHERE up.user_id=users.id UNION
+ SELECT p.code FROM user_roles ur JOIN role_permissions rp USING(role) JOIN permissions p ON p.id=rp.permission_id WHERE ur.user_id=users.id)
         FROM users
         INNER JOIN tokens
         ON users.id = tokens.user_id

@@ -197,16 +197,64 @@ func (app *application) setRole(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input struct {
-		Role string `json:"role"`
+		Role  string   `json:"role"`
+		Roles []string `json:"roles"`
 	}
 	if err = app.readJSON(w, r, &input); err != nil {
 		app.badRequestResponse(w, r, err)
 		return
 	}
-	if !validator.PermittedValue(input.Role, "admin", "reader", "editor") {
+	if input.Role != "" {
+		input.Roles = append(input.Roles, input.Role)
+	}
+	if len(input.Roles) == 0 {
+		app.failedValidationResponse(w, r, map[string]string{"roles": "required"})
+		return
+	}
+	err = users.SetRoles(r.Context(), app.models, id, input.Roles)
+	if errors.Is(err, users.ErrRole) {
 		app.failedValidationResponse(w, r, map[string]string{"role": "invalid role"})
 		return
 	}
-	err = users.SetRole(r.Context(), app.models, id, input.Role)
+
 	app.respond(w, r, 200, envelope{"message": "role updated"}, err)
+}
+
+func (app *application) createRole(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		Name        string
+		Permissions []string
+	}
+	if err := app.readJSON(w, r, &input); err != nil {
+		app.badRequestResponse(w, r, err)
+		return
+	}
+	if len(input.Permissions) == 0 || len(input.Name) > 60 || strings.TrimSpace(input.Name) == "" {
+		app.errorResponse(w, r, 422, "name and permissions required")
+		return
+	}
+	err := app.models.Transaction(r.Context(), func(tx data.Models) error {
+		result, err := tx.Users.DB.ExecContext(r.Context(), "INSERT INTO roles VALUES($1) ON CONFLICT DO NOTHING", input.Name)
+		if err != nil {
+			return err
+		}
+		if n, _ := result.RowsAffected(); n == 0 {
+			return data.ErrEditConflict
+		}
+		for _, code := range input.Permissions {
+			result, err = tx.Users.DB.ExecContext(r.Context(), "INSERT INTO role_permissions SELECT $1,id FROM permissions WHERE code=$2 ON CONFLICT DO NOTHING", input.Name, code)
+			if err != nil {
+				return err
+			}
+			if n, _ := result.RowsAffected(); n == 0 {
+				return users.ErrRole
+			}
+		}
+		return nil
+	})
+	if errors.Is(err, users.ErrRole) {
+		app.errorResponse(w, r, 422, "invalid permissions")
+		return
+	}
+	app.respond(w, r, 201, envelope{"role": input.Name}, err)
 }
