@@ -63,3 +63,23 @@ func TestLongPassword(t *testing.T) {
 		t.Fatalf("expected validation error, got %d", w.Code)
 	}
 }
+func TestProxyAndCORS(t *testing.T) {
+	app := &application{}
+	app.configuration.origins = []string{"https://client.example"}
+	r := httptest.NewRequest("OPTIONS", "/v1/movies", nil)
+	r.Header.Set("X-Real-IP", "203.0.113.9")
+	if app.clientIP(r) == "203.0.113.9" {
+		t.Fatal("untrusted forwarding header")
+	}
+	app.configuration.trustedProxy = app.clientIP(r)
+	if app.clientIP(r) != "203.0.113.9" {
+		t.Fatal("trusted proxy ignored")
+	}
+	r.Header.Set("Origin", "https://client.example")
+	r.Header.Set("Access-Control-Request-Method", "PATCH")
+	w := httptest.NewRecorder()
+	app.routes().ServeHTTP(w, r)
+	if w.Code != 204 || w.Header().Get("Access-Control-Allow-Origin") != r.Header.Get("Origin") {
+		t.Fatal(w.Result().Status)
+	}
+}

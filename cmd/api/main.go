@@ -4,8 +4,10 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net/netip"
 	"os"
 	"strconv"
+	"strings"
 
 	"api.codepop.co.rs/internal/data"
 	"api.codepop.co.rs/internal/mailer"
@@ -41,6 +43,13 @@ func main() {
 	flag.StringVar(&conf.smtp.sender, "smtp-sender", env("SMTP_SENDER", "CoreGoApi <no-reply@codepop.co.rs>"), "SMTP sender")
 
 	flag.Parse()
+	conf.origins = strings.Split(os.Getenv("CORS_ORIGINS"), ",")
+	conf.trustedProxy = os.Getenv("TRUSTED_PROXY_IP")
+	if conf.trustedProxy != "" {
+		if _, err := netip.ParseAddr(conf.trustedProxy); err != nil {
+			log.Fatal("invalid TRUSTED_PROXY_IP")
+		}
+	}
 
 	logger := log.New(os.Stdout, "", log.Ldate|log.Ltime)
 

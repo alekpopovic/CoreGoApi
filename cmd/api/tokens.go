@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"time"
@@ -31,7 +32,7 @@ func (app *application) createAuthenticationTokenHandler(w http.ResponseWriter, 
 		return
 	}
 
-	user, err := app.models.Users.GetByEmail(input.Email)
+	user, err := app.models.Users.GetByEmail(r.Context(), input.Email)
 	if err != nil {
 		switch {
 		case errors.Is(err, data.ErrRecordNotFound):
@@ -53,7 +54,7 @@ func (app *application) createAuthenticationTokenHandler(w http.ResponseWriter, 
 		return
 	}
 
-	token, err := app.models.Tokens.New(user.ID, 24*time.Hour, data.ScopeAuthentication)
+	token, err := app.models.Tokens.New(r.Context(), user.ID, 24*time.Hour, data.ScopeAuthentication)
 	if err != nil {
 		app.serverErrorResponse(w, r, err)
 		return
@@ -66,123 +67,54 @@ func (app *application) createAuthenticationTokenHandler(w http.ResponseWriter, 
 }
 
 func (app *application) createPasswordResetTokenHandler(w http.ResponseWriter, r *http.Request) {
-	var input struct {
-		Email string `json:"email"`
-	}
-
-	err := app.readJSON(w, r, &input)
-	if err != nil {
-		app.badRequestResponse(w, r, err)
-		return
-	}
-
-	v := validator.New()
-
-	if data.ValidateEmail(v, input.Email); !v.Valid() {
-		app.failedValidationResponse(w, r, v.Errors)
-		return
-	}
-
-	user, err := app.models.Users.GetByEmail(input.Email)
-	if err != nil {
-		switch {
-		case errors.Is(err, data.ErrRecordNotFound):
-			v.AddError("email", "no matching email address found")
-			app.failedValidationResponse(w, r, v.Errors)
-		default:
-			app.serverErrorResponse(w, r, err)
-		}
-		return
-	}
-
-	if !user.Activated {
-		v.AddError("email", "user account must be activated")
-		app.failedValidationResponse(w, r, v.Errors)
-		return
-	}
-
-	token, err := app.models.Tokens.New(user.ID, 45*time.Minute, data.ScopePasswordReset)
-	if err != nil {
-		app.serverErrorResponse(w, r, err)
-		return
-	}
-
-	app.background(func() {
-		data := map[string]any{
-			"passwordResetToken": token.Plaintext,
-		}
-
-		err := app.mailer.Send(user.Email, "token_password_reset.tmpl", data)
-		if err != nil {
-			app.logger.Print("password reset email delivery failed")
-		}
-	})
-
-	env := envelope{"message": "an email will be sent to you containing password reset instructions"}
-
-	err = app.writeJSON(w, http.StatusAccepted, env, nil)
-	if err != nil {
-		app.serverErrorResponse(w, r, err)
-	}
+	app.requestToken(w, r, data.ScopePasswordReset)
+}
+func (app *application) createActivationTokenHandler(w http.ResponseWriter, r *http.Request) {
+	app.requestToken(w, r, data.ScopeActivation)
 }
 
-func (app *application) createActivationTokenHandler(w http.ResponseWriter, r *http.Request) {
+func (app *application) requestToken(w http.ResponseWriter, r *http.Request, scope string) {
 	var input struct {
 		Email string `json:"email"`
 	}
-
-	err := app.readJSON(w, r, &input)
-	if err != nil {
+	if err := app.readJSON(w, r, &input); err != nil {
 		app.badRequestResponse(w, r, err)
 		return
 	}
-
 	v := validator.New()
-
 	if data.ValidateEmail(v, input.Email); !v.Valid() {
 		app.failedValidationResponse(w, r, v.Errors)
 		return
 	}
-
-	user, err := app.models.Users.GetByEmail(input.Email)
-	if err != nil {
-		switch {
-		case errors.Is(err, data.ErrRecordNotFound):
-			v.AddError("email", "no matching email address found")
-			app.failedValidationResponse(w, r, v.Errors)
-		default:
-			app.serverErrorResponse(w, r, err)
-		}
-		return
-	}
-
-	if user.Activated {
-		v.AddError("email", "user has already been activated")
-		app.failedValidationResponse(w, r, v.Errors)
-		return
-	}
-
-	token, err := app.models.Tokens.New(user.ID, 3*24*time.Hour, data.ScopeActivation)
-	if err != nil {
-		app.serverErrorResponse(w, r, err)
-		return
-	}
-
+	// Do the lookup after scheduling to give all valid addresses the same response.
 	app.background(func() {
-		data := map[string]any{
-			"activationToken": token.Plaintext,
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		u, err := app.models.Users.GetByEmail(ctx, input.Email)
+		if errors.Is(err, data.ErrRecordNotFound) {
+			return
 		}
-
-		err := app.mailer.Send(user.Email, "token_activation.tmpl", data)
 		if err != nil {
-			app.logger.Print("activation email delivery failed")
+			app.logger.Print("account lookup failed")
+			return
+		}
+		if u.Activated != (scope == data.ScopePasswordReset) {
+			return
+		}
+		ttl, tpl, key := 45*time.Minute, "token_password_reset.tmpl", "passwordResetToken"
+		if scope == data.ScopeActivation {
+			ttl, tpl, key = 72*time.Hour, "token_activation.tmpl", "activationToken"
+		}
+		token, err := app.models.Tokens.New(ctx, u.ID, ttl, scope)
+		if err != nil {
+			app.logger.Print("token creation failed")
+			return
+		}
+		if err := app.mailer.Send(u.Email, tpl, map[string]any{key: token.Plaintext}); err != nil {
+			app.logger.Print("token email delivery failed")
 		}
 	})
-
-	env := envelope{"message": "an email will be sent to you containing activation instructions"}
-
-	err = app.writeJSON(w, http.StatusAccepted, env, nil)
-	if err != nil {
-		app.serverErrorResponse(w, r, err)
+	if err := app.writeJSON(w, 202, envelope{"message": "If eligible, you will receive an email with instructions."}, nil); err != nil {
+		app.logError(r, err)
 	}
 }

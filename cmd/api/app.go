@@ -14,9 +14,11 @@ const (
 )
 
 type configuration struct {
-	port        int
-	environment string
-	db          struct {
+	port         int
+	environment  string
+	origins      []string
+	trustedProxy string
+	db           struct {
 		dsn          string
 		maxOpenConns int
 		maxIdleConns int

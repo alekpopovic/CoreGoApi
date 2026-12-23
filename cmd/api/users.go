@@ -45,7 +45,19 @@ func (app *application) registerUserHandler(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	err = app.models.Users.Insert(user)
+	var token *data.Token
+	ctx := r.Context()
+	err = app.models.Transaction(ctx, func(m data.Models) error {
+		if err := m.Users.Insert(ctx, user); err != nil {
+			return err
+		}
+		if err := m.Permissions.AddForUser(ctx, user.ID, "movies:read"); err != nil {
+			return err
+		}
+		var tokenErr error
+		token, tokenErr = m.Tokens.New(ctx, user.ID, 3*24*time.Hour, data.ScopeActivation)
+		return tokenErr
+	})
 	if err != nil {
 		switch {
 		case errors.Is(err, data.ErrDuplicateEmail):
@@ -54,18 +66,6 @@ func (app *application) registerUserHandler(w http.ResponseWriter, r *http.Reque
 		default:
 			app.serverErrorResponse(w, r, err)
 		}
-		return
-	}
-
-	err = app.models.Permissions.AddForUser(user.ID, "movies:read")
-	if err != nil {
-		app.serverErrorResponse(w, r, err)
-		return
-	}
-
-	token, err := app.models.Tokens.New(user.ID, 3*24*time.Hour, data.ScopeActivation)
-	if err != nil {
-		app.serverErrorResponse(w, r, err)
 		return
 	}
 
@@ -105,7 +105,7 @@ func (app *application) activateUserHandler(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	user, err := app.models.Users.GetForToken(data.ScopeActivation, input.TokenPlaintext)
+	user, err := app.models.Users.GetForToken(r.Context(), data.ScopeActivation, input.TokenPlaintext)
 	if err != nil {
 		switch {
 		case errors.Is(err, data.ErrRecordNotFound):
@@ -119,7 +119,13 @@ func (app *application) activateUserHandler(w http.ResponseWriter, r *http.Reque
 
 	user.Activated = true
 
-	err = app.models.Users.Update(user)
+	ctx := r.Context()
+	err = app.models.Transaction(ctx, func(m data.Models) error {
+		if err := m.Users.Update(ctx, user); err != nil {
+			return err
+		}
+		return m.Tokens.DeleteAllForUser(ctx, data.ScopeActivation, user.ID)
+	})
 	if err != nil {
 		switch {
 		case errors.Is(err, data.ErrEditConflict):
@@ -127,12 +133,6 @@ func (app *application) activateUserHandler(w http.ResponseWriter, r *http.Reque
 		default:
 			app.serverErrorResponse(w, r, err)
 		}
-		return
-	}
-
-	err = app.models.Tokens.DeleteAllForUser(data.ScopeActivation, user.ID)
-	if err != nil {
-		app.serverErrorResponse(w, r, err)
 		return
 	}
 
@@ -164,7 +164,7 @@ func (app *application) updateUserPasswordHandler(w http.ResponseWriter, r *http
 		return
 	}
 
-	user, err := app.models.Users.GetForToken(data.ScopePasswordReset, input.TokenPlaintext)
+	user, err := app.models.Users.GetForToken(r.Context(), data.ScopePasswordReset, input.TokenPlaintext)
 	if err != nil {
 		switch {
 		case errors.Is(err, data.ErrRecordNotFound):
@@ -182,7 +182,16 @@ func (app *application) updateUserPasswordHandler(w http.ResponseWriter, r *http
 		return
 	}
 
-	err = app.models.Users.Update(user)
+	ctx := r.Context()
+	err = app.models.Transaction(ctx, func(m data.Models) error {
+		if err := m.Users.Update(ctx, user); err != nil {
+			return err
+		}
+		if err := m.Tokens.DeleteAllForUser(ctx, data.ScopeAuthentication, user.ID); err != nil {
+			return err
+		}
+		return m.Tokens.DeleteAllForUser(ctx, data.ScopePasswordReset, user.ID)
+	})
 	if err != nil {
 		switch {
 		case errors.Is(err, data.ErrEditConflict):
@@ -190,12 +199,6 @@ func (app *application) updateUserPasswordHandler(w http.ResponseWriter, r *http
 		default:
 			app.serverErrorResponse(w, r, err)
 		}
-		return
-	}
-
-	err = app.models.Tokens.DeleteAllForUser(data.ScopePasswordReset, user.ID)
-	if err != nil {
-		app.serverErrorResponse(w, r, err)
 		return
 	}
 

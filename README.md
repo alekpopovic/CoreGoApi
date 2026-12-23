@@ -70,3 +70,5 @@ Rotate any SMTP credentials previously committed to the repository. Configure SM
 ## Local tools
 
 Run `make setup` and `make dev` to start the API with Air, PostgreSQL and Mailpit. Run `make logs` for service logs and `make down` to stop. Compose binds local ports to loopback and overrides the database and email settings for development. Optional services are available with `docker compose --profile tools --profile cache up -d` (Adminer on 8080 and Redis on 6379). The API does not depend on them.
+
+Browser clients can use a comma-separated list of exact origins in `CORS_ORIGINS`. To accept `X-Real-IP`, set `TRUSTED_PROXY_IP` to the immediate reverse proxy address and configure it to overwrite the header. Otherwise the server uses the TCP peer. Recovery and activation requests return the same 202 response for all syntactically valid email addresses.

@@ -1,0 +1,17 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+db=$(docker run -d --rm -e POSTGRES_PASSWORD=local_test -p 127.0.0.1::5432 postgres:16)
+trap 'docker stop "$db" >/dev/null' EXIT
+for i in {1..60}; do
+  if docker exec "$db" pg_isready -h 127.0.0.1 -U postgres >/dev/null; then break; fi
+  sleep 0.5
+done
+apply_sql() {
+  docker exec -i "$db" psql -X -U postgres -q -v ON_ERROR_STOP=1 < "$1"
+}
+for file in migrations/*.up.sql; do apply_sql "$file"; done
+export TEST_DB_DSN="postgres://postgres:local_test@$(docker port "$db" 5432/tcp)/postgres?sslmode=disable"
+go test -count=1 -race "$@" ./...
+files=(migrations/*.down.sql)
+for ((i=${#files[@]}-1; i>=0; i--)); do apply_sql "${files[i]}"; done

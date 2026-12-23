@@ -10,8 +10,9 @@ import (
 
 	"api.codepop.co.rs/internal/data"
 	"api.codepop.co.rs/internal/validator"
-	"github.com/tomasen/realip"
 	"golang.org/x/time/rate"
+	"net"
+	"slices"
 )
 
 func (app *application) recoverPanic(next http.Handler) http.Handler {
@@ -29,62 +30,74 @@ func (app *application) recoverPanic(next http.Handler) http.Handler {
 
 func (app *application) enableCORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Cache-Control", "no-store")
+		h.Add("Vary", "Origin")
+		if origin := r.Header.Get("Origin"); origin != "" && slices.Contains(app.configuration.origins, origin) {
+			h.Set("Access-Control-Allow-Origin", origin)
+			if r.Method == "OPTIONS" && r.Header.Get("Access-Control-Request-Method") != "" {
+				h.Set("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, DELETE")
+				h.Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Expected-Version")
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+		}
 		next.ServeHTTP(w, r)
 	})
 }
 
-func (app *application) rateLimit(next http.Handler) http.Handler {
-	type client struct {
-		limiter  *rate.Limiter
-		lastSeen time.Time
+func (app *application) clientIP(r *http.Request) string {
+	ip, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
 	}
-
-	var (
-		mu      sync.Mutex
-		clients = make(map[string]*client)
-	)
-
-	go func() {
-		for {
-			time.Sleep(time.Minute)
-
-			mu.Lock()
-
-			for ip, client := range clients {
-				if time.Since(client.lastSeen) > 3*time.Minute {
-					delete(clients, ip)
-				}
-			}
-
-			mu.Unlock()
+	if ip == app.configuration.trustedProxy {
+		if addr := net.ParseIP(r.Header.Get("X-Real-IP")); addr != nil {
+			return addr.String()
 		}
-	}()
+	}
+	return ip
+}
 
+func (app *application) rateLimit(next http.Handler) http.Handler {
+	cfg := app.configuration.limiter
+	if !cfg.enabled {
+		return next
+	}
+	type client struct {
+		general, auth *rate.Limiter
+		lastSeen      time.Time
+	}
+	var mu sync.Mutex
+	clients := map[string]*client{}
+	cleanup := time.Now()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if app.configuration.limiter.enabled {
-			ip := realip.FromRequest(r)
-
-			mu.Lock()
-
-			if _, found := clients[ip]; !found {
-				clients[ip] = &client{
-					limiter: rate.NewLimiter(rate.Limit(app.configuration.limiter.rps), app.configuration.limiter.burst),
+		ip := app.clientIP(r)
+		mu.Lock()
+		now := time.Now()
+		if now.Sub(cleanup) > time.Minute {
+			for k, c := range clients {
+				if now.Sub(c.lastSeen) > 3*time.Minute {
+					delete(clients, k)
 				}
 			}
-
-			clients[ip].lastSeen = time.Now()
-
-			if !clients[ip].limiter.Allow() {
-				mu.Unlock()
-				app.rateLimitExceededResponse(w, r)
-				return
-			}
-
-			mu.Unlock()
+			cleanup = now
 		}
-
+		c := clients[ip]
+		if c == nil {
+			c = &client{general: rate.NewLimiter(rate.Limit(cfg.rps), cfg.burst), auth: rate.NewLimiter(rate.Every(10*time.Second), 5)}
+			clients[ip] = c
+		}
+		c.lastSeen = now
+		mu.Unlock()
+		sensitive := r.Method != "GET" && (strings.HasPrefix(r.URL.Path, "/v1/tokens/") || strings.HasPrefix(r.URL.Path, "/v1/users"))
+		if !c.general.Allow() || sensitive && !c.auth.Allow() {
+			app.rateLimitExceededResponse(w, r)
+			return
+		}
 		next.ServeHTTP(w, r)
 	})
 }
@@ -116,7 +129,7 @@ func (app *application) authenticate(next http.Handler) http.Handler {
 			return
 		}
 
-		user, err := app.models.Users.GetForToken(data.ScopeAuthentication, token)
+		user, err := app.models.Users.GetForToken(r.Context(), data.ScopeAuthentication, token)
 		if err != nil {
 			switch {
 			case errors.Is(err, data.ErrRecordNotFound):
@@ -165,7 +178,7 @@ func (app *application) requirePermission(code string, next http.HandlerFunc) ht
 	fn := func(w http.ResponseWriter, r *http.Request) {
 		user := app.contextGetUser(r)
 
-		permissions, err := app.models.Permissions.GetAllForUser(user.ID)
+		permissions, err := app.models.Permissions.GetAllForUser(r.Context(), user.ID)
 		if err != nil {
 			app.serverErrorResponse(w, r, err)
 			return
