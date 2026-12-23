@@ -31,18 +31,7 @@ func ValidEndpoint(endpoint string) bool {
 func (w Worker) DeliverNotice(ctx context.Context) (claimed bool) {
 	ctx, span := otel.Tracer("coregoapi/jobs").Start(ctx, "jobs.DeliverNotice")
 	defer span.End()
-	var id, user int64
-	var channel, message, email, locale string
-	var sub []byte
-	var enabled, opted bool
-	var attempt int
-	claim, cancel := context.WithTimeout(ctx, 3*time.Second)
-	err := w.Models.DB.QueryRowContext(claim, `WITH job AS (
- UPDATE deliveries SET due=now()+interval '2 minutes'*power(2,attempts)*(1+random()*0.2),attempts=attempts+1
- WHERE id=(SELECT id FROM deliveries WHERE sent IS NULL AND failed_at IS NULL AND due<=now() ORDER BY due,id LIMIT 1 FOR UPDATE SKIP LOCKED)
- RETURNING *)
- SELECT j.attempts,j.id,n.user_id,j.channel,n.message,u.email,p.push,coalesce(p.email,true),coalesce(u.settings->>'locale',''),coalesce(p.webhook,false) FROM job j JOIN notices n ON n.id=j.notice_id JOIN users u ON u.id=n.user_id LEFT JOIN notification_prefs p ON p.user_id=u.id`).Scan(&attempt, &id, &user, &channel, &message, &email, &sub, &enabled, &locale, &opted)
-	cancel()
+	job, err := w.Models.ClaimNotice(ctx)
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) && ctx.Err() == nil {
 			w.Logger.Error("notification claim failed")
@@ -54,40 +43,39 @@ func (w Worker) DeliverNotice(ctx context.Context) (claimed bool) {
 	defer func() {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 		defer cancel()
-		_, e := w.Models.DB.ExecContext(ctx, `UPDATE deliveries SET last_error=NULLIF($3,''),sent=CASE WHEN $3='' THEN now() END,
-failed_at=CASE WHEN $3<>'' AND attempts>=5 THEN now() END WHERE id=$1 AND attempts=$2 AND sent IS NULL`, id, attempt, reason)
+		e := w.Models.FinishNotice(ctx, job, reason)
 		if e != nil {
-			w.Logger.Error("delivery status update failed", "id", id)
+			w.Logger.Error("delivery status update failed", "id", job.ID)
 		}
 	}()
-	if attempt > 5 {
+	if job.Attempt > 5 {
 		return
 	}
 	reason = "invalid destination"
 	client := &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	var res *http.Response
-	body, _ := json.Marshal(map[string]any{"event": "new_device", "message": message, "user_id": user, "delivery_id": id})
-	switch channel {
+	body, _ := json.Marshal(map[string]any{"event": "new_device", "message": job.Message, "user_id": job.UserID, "delivery_id": job.ID})
+	switch job.Channel {
 	case "email":
-		if enabled {
+		if job.EmailEnabled {
 			template := "notice.tmpl"
-			if locale == "sr" {
+			if job.Locale == "sr" {
 				template = "sr_" + template
 			}
-			err = w.send(ctx, email, template, map[string]string{"Message": message})
+			err = w.send(ctx, job.Email, template, map[string]string{"Message": job.Message})
 		}
 	case "push":
 		var dest webpush.Subscription
-		if json.Unmarshal(sub, &dest) != nil || !ValidEndpoint(dest.Endpoint) {
+		if json.Unmarshal(job.Push, &dest) != nil || !ValidEndpoint(dest.Endpoint) {
 			return
 		}
 		res, err = webpush.SendNotificationWithContext(ctx, body, &dest, &webpush.Options{HTTPClient: client, TTL: 600, Subscriber: os.Getenv("VAPID_CONTACT"), VAPIDPublicKey: os.Getenv("VAPID_PUBLIC_KEY"), VAPIDPrivateKey: os.Getenv("VAPID_PRIVATE_KEY")})
 	case "integration":
-		if !opted {
+		if !job.WebhookEnabled {
 			reason = ""
 			return
 		}
-		integration, ok := WebhookFor(user)
+		integration, ok := WebhookFor(job.UserID)
 		if !ok {
 			return
 		}

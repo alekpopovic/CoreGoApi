@@ -29,10 +29,7 @@ func (w Worker) send(ctx context.Context, recipient, template string, values any
 }
 
 func Enqueue(ctx context.Context, db data.DBTX, email, kind string) error {
-	_, err := db.ExecContext(ctx, `INSERT INTO mail_jobs(user_id,user_version,kind)
- SELECT id,version,$2 FROM users WHERE email=$1 AND activated=($2='password-reset')
- ON CONFLICT DO NOTHING`, email, kind)
-	return err
+	return data.EnqueueMail(ctx, db, email, kind)
 }
 
 type Worker struct {
@@ -85,38 +82,28 @@ func (w Worker) Run(ctx context.Context) {
 func (w Worker) Deliver(ctx context.Context) (bool, error) {
 	ctx, span := otel.Tracer("coregoapi/jobs").Start(ctx, "jobs.Deliver")
 	defer span.End()
-	var id, uid int64
-	var email, kind, template, locale string
+	var job data.MailJob
+	var template string
 	var values map[string]any
-	var attempt int
 	err := w.Models.Transaction(ctx, func(tx data.Models) error {
-		var current bool
-		err := tx.Users.DB.QueryRowContext(ctx, `SELECT j.id,u.id,coalesce(j.destination,u.email),j.kind,j.attempts+1,coalesce(u.settings->>'locale',''),
- (u.version=j.user_version AND u.activated=(j.kind IN ('password-reset','email-change')))
- FROM mail_jobs j JOIN users u ON u.id=j.user_id
- WHERE failed_at IS NULL AND due<=now() ORDER BY priority DESC,due,j.id LIMIT 1 FOR UPDATE OF u,j SKIP LOCKED`).Scan(&id, &uid, &email, &kind, &attempt, &locale, &current)
+		var err error
+		job, err = tx.ClaimMail(ctx)
 		if err != nil {
 			return err
 		}
-		if !current || attempt > 5 {
-			if attempt > 5 {
-				w.Logger.Error("mail attempts exhausted", "job_id", id)
-				_, err = tx.Users.DB.ExecContext(ctx, "UPDATE mail_jobs SET failed_at=now() WHERE id=$1", id)
-				return err
-			}
-			_, err = tx.Users.DB.ExecContext(ctx, "DELETE FROM mail_jobs WHERE id=$1", id)
-			return err
+		if job.Attempt > 5 {
+			w.Logger.Error("mail attempts exhausted", "job_id", job.ID)
+			return nil
 		}
-		_, err = tx.Users.DB.ExecContext(ctx, "UPDATE mail_jobs SET attempts=$2,due=now()+interval '2 minutes' * power(2,$2::int-1)*(1+random()*0.2) WHERE id=$1", id, attempt)
-		if err != nil {
-			return err
+		if !job.Current {
+			return nil
 		}
 		scope, key, ttl := data.ScopeActivation, "activationToken", 72*time.Hour
 		template = "token_activation.tmpl"
-		switch kind {
+		switch job.Kind {
 		case "email-change":
 			template = "change.tmpl"
-			code, e := tx.Users.ChangeCode(ctx, uid, email)
+			code, e := tx.Users.ChangeCode(ctx, job.UserID, job.Email)
 			if e != nil {
 				return e
 			}
@@ -128,17 +115,11 @@ func (w Worker) Deliver(ctx context.Context) (bool, error) {
 			scope, key, ttl = data.ScopePasswordReset, "passwordResetToken", 45*time.Minute
 			template = "token_password_reset.tmpl"
 		}
-		if _, err = tx.Users.DB.ExecContext(ctx, "DELETE FROM tokens WHERE hash=(SELECT token_hash FROM mail_jobs WHERE id=$1)", id); err != nil {
-			return err
-		}
-		token, err := tx.Tokens.New(ctx, uid, ttl, scope)
+		token, err := tx.MailToken(ctx, job, ttl, scope)
 		if err != nil {
 			return err
 		}
-		if _, err = tx.Users.DB.ExecContext(ctx, "UPDATE mail_jobs SET token_hash=$2 WHERE id=$1", id, token.Hash); err != nil {
-			return err
-		}
-		values = map[string]any{"userID": uid, key: token.Plaintext}
+		values = map[string]any{"userID": job.UserID, key: token.Plaintext}
 		return nil
 	})
 	if errors.Is(err, sql.ErrNoRows) {
@@ -147,31 +128,30 @@ func (w Worker) Deliver(ctx context.Context) (bool, error) {
 	if err != nil || values == nil {
 		return true, err
 	}
-	if locale == "sr" {
+	if job.Locale == "sr" {
 		template = "sr_" + template
 	}
-	if err = w.send(ctx, email, template, values); err != nil {
+	if err = w.send(ctx, job.Email, template, values); err != nil {
 		return true, err
 	}
 	// Record successful delivery even if shutdown started while SMTP was in flight.
 	ack, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 	defer cancel()
-	_, err = w.Models.DB.ExecContext(ack, "DELETE FROM mail_jobs WHERE id=$1 AND attempts=$2", id, attempt)
+	err = w.Models.AcknowledgeMail(ack, job)
 	return true, err
 }
 
 func (w Worker) cleanupFiles(ctx context.Context) {
 	for range 1000 {
-		var id string
-		var remote bool
-		if err := w.Models.DB.QueryRowContext(ctx, "SELECT id,remote FROM files WHERE owner IS NULL OR expires<=now() LIMIT 1").Scan(&id, &remote); err != nil {
+		id, remote, err := w.Models.NextExpiredFile(ctx)
+		if err != nil {
 			return
 		}
 		if remote && storage.Delete(ctx, id) != nil {
 			w.Logger.Error("object removal failed")
 			return
 		}
-		if _, err := w.Models.DB.ExecContext(ctx, "DELETE FROM files WHERE id=$1", id); err != nil {
+		if err := w.Models.DeleteExpiredFile(ctx, id); err != nil {
 			return
 		}
 	}
