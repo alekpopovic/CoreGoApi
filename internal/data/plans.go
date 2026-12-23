@@ -86,13 +86,16 @@ func (m Models) BillingOwner(ctx context.Context, org, user int64) error {
 	return err
 }
 
-func (m Models) BillableMembers(ctx context.Context, owner, org int64) (int, error) {
+func (m Models) BillableMembers(ctx context.Context, owner, org int64, tier string) (int, int, error) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	var n int
-	err := m.DB.QueryRowContext(ctx, "SELECT count(*) FROM members m JOIN organizations o ON m.org_id=o.id WHERE o.id=$1 AND o.owner_id=$2", org, owner).Scan(&n)
-	if err == nil && n == 0 {
-		return 0, ErrRecordNotFound
+	var n, limit int
+	err := m.DB.QueryRowContext(ctx, `SELECT count(*),p.members
+		FROM members m JOIN organizations o ON m.org_id=o.id
+		JOIN plan_limits p ON p.name=$3
+		WHERE o.id=$1 AND o.owner_id=$2 GROUP BY p.members`, org, owner, tier).Scan(&n, &limit)
+	if err == sql.ErrNoRows {
+		return 0, 0, ErrRecordNotFound
 	}
-	return n, err
+	return n, limit, err
 }

@@ -53,7 +53,7 @@ func (a *application) billing(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "PUT" || r.URL.Path == "/v1/me/checkout" {
 		var input struct {
 			Plan, Coupon string
-			Seats        int
+			Seats        *int
 		}
 		if r.ContentLength != 0 {
 			if err := a.readJSON(w, r, &input); err != nil {
@@ -67,10 +67,12 @@ func (a *application) billing(w http.ResponseWriter, r *http.Request) {
 		}
 		var err error
 		s, err = s.Select(input.Plan, input.Coupon)
-		if input.Seats < 0 || input.Seats > 1000 || input.Seats > 0 && !s.ByMember {
-			err = billing.ErrPlan
+		if input.Seats != nil {
+			s.Seats = *input.Seats
+			if s.Seats < 1 || s.Seats > 1000 || !s.ByMember {
+				err = billing.ErrPlan
+			}
 		}
-		s.Seats = input.Seats
 		if err != nil {
 			a.errorResponse(w, r, 422, err.Error())
 			return
@@ -93,6 +95,10 @@ func (a *application) billing(w http.ResponseWriter, r *http.Request) {
 			invoice = r.URL.Query().Get("before")
 		}
 		result, e := s.Manage(r.Context(), u, action, invoice)
+		if errors.Is(e, billing.ErrSeats) {
+			a.errorResponse(w, r, 422, e.Error())
+			return
+		}
 		if errors.Is(e, billing.ErrProvider) {
 			a.errorResponse(w, r, 503, "sandbox unavailable")
 			return
@@ -101,6 +107,10 @@ func (a *application) billing(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	url, err := s.Checkout(r.Context(), u)
+	if errors.Is(err, billing.ErrSeats) {
+		a.errorResponse(w, r, 422, err.Error())
+		return
+	}
 	if errors.Is(err, billing.ErrProvider) {
 		a.errorResponse(w, r, 503, "sandbox checkout unavailable")
 		return

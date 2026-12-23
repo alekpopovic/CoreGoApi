@@ -307,6 +307,7 @@ paths:
       parameters: [{name: organization, in: query, description: Bill an owned organization, schema: {type: integer, minimum: 1}}]
       requestBody: {content: {application/json: {schema: {type: object, properties: {plan: {type: string, enum: [monthly, annual, business, enterprise]}, seats: {type: integer, minimum: 1, maximum: 1000}, coupon: {type: string}}}}}}
       summary: Start or reuse a Paddle Sandbox checkout (billing feature)
+      description: Business and Enterprise require organization ownership. Seats default to current membership and must cover all members without exceeding the plan limit.
       security: [{Bearer: []}]
       responses:
         '200':
@@ -330,8 +331,9 @@ paths:
       operationId: changeSubscription
       parameters: [{name: organization, in: query, description: Bill an owned organization, schema: {type: integer, minimum: 1}}]
       summary: Select monthly, annual, business or enterprise with next-period proration
+      description: For team plans seats default to current membership. Counts below membership or above the plan limit are rejected.
       security: [{Bearer: []}]
-      requestBody: {content: {application/json: {schema: {type: object}}}}
+      requestBody: {content: {application/json: {schema: {type: object, properties: {plan: {type: string, enum: [monthly, annual, business, enterprise]}, seats: {type: integer, minimum: 1, maximum: 1000}}}}}}
       responses:
         '200': {description: Success}
         default: {$ref: '#/components/responses/Error'}

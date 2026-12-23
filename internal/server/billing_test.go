@@ -201,3 +201,85 @@ func TestPollingOnlyDisablesWebhook(t *testing.T) {
 		t.Fatal("missing verification key")
 	}
 }
+
+func TestTeamTrial(t *testing.T) {
+	f := setup(t)
+	ctx := t.Context()
+	f.configuration.Features = map[string]bool{"billing": true, "quotas": true}
+	f.configuration.Paddle = config.Paddle{Price: "pri_pro", Business: "pri_business", Enterprise: "pri_enterprise", Secret: "fixture"}
+	f.handler = f.routes()
+	f.register("trial-member@example.org")
+	owner := f.register("trial-owner@example.org")
+	f.login("trial-owner@example.org")
+	user, err := f.models.Users.GetByEmail(ctx, "trial-owner@example.org")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ownerToken := f.bearer
+	for _, tc := range []struct {
+		tier, amount string
+		seats        int
+	}{{"business", "2000", 2}, {"enterprise", "5000", 3}} {
+		org := int64(f.request("POST", "/v1/organizations", fmt.Sprintf(`{"name":%q}`, tc.tier), 201)["id"].(float64))
+		path := fmt.Sprintf("/v1/organizations/%d", org)
+		query := fmt.Sprintf("?organization=%d", org)
+		f.request("POST", path+"/invitations", `{"email":"trial-member@example.org","role":"reader"}`, 200)
+		f.bearer = ""
+		f.login("trial-member@example.org")
+		f.request("POST", path+"/accept", "", 200)
+		f.request("POST", "/v1/me/checkout"+query, `{"plan":"business"}`, 404)
+		f.bearer = ownerToken
+		for _, seats := range []int{0, 1, 251, 1001} {
+			f.request("POST", "/v1/me/checkout"+query, fmt.Sprintf(`{"plan":"business","seats":%d}`, seats), 422)
+		}
+		service := billing.Service{Models: f.models, Config: f.configuration.Paddle, Organization: org}
+		var ref, attempt string
+		service.Transport = sandboxTransport(func(r *http.Request) (*http.Response, error) {
+			var input struct {
+				Items []struct {
+					Price    string `json:"price_id"`
+					Quantity int
+				}
+				Custom map[string]string `json:"custom_data"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&input); err != nil || len(input.Items) != 1 || input.Items[0].Price != "pri_"+tc.tier || input.Items[0].Quantity != tc.seats {
+				t.Fatal("incorrect tier or quantity", err)
+			}
+			ref, attempt = input.Custom["corego_ref"], input.Custom["attempt"]
+			return &http.Response{StatusCode: 201, Body: io.NopCloser(strings.NewReader(`{"data":{"checkout":{"url":"https://example.org/checkout"}}}`))}, nil
+		})
+		selected, err := service.Select(tc.tier, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tc.seats == 3 {
+			selected.Seats = 3
+		}
+		if _, err = selected.Checkout(ctx, user); err != nil {
+			t.Fatal(err)
+		}
+		for i, status := range []string{"trialing", "active", "past_due"} {
+			now := time.Now().UTC()
+			body := fmt.Sprintf(`{"event_id":"evt_%s_%d","event_type":"subscription.%s","occurred_at":%q,"data":{"id":"sub_%s","status":%q,"custom_data":{"corego_ref":%q,"attempt":%q},"items":[{"quantity":%d,"price":{"id":"pri_%s","unit_price":{"amount":%q,"currency_code":"USD"}}}],"current_billing_period":{"ends_at":%q}}}`, tc.tier, i, []string{"trialing", "activated", "past_due"}[i], now.Add(time.Duration(i)*time.Second).Format(time.RFC3339Nano), tc.tier, status, ref, attempt, tc.seats, tc.tier, tc.amount, now.AddDate(0, 0, 14).Format(time.RFC3339))
+			req := httptest.NewRequest("POST", "/v1/webhooks/paddle", strings.NewReader(body))
+			mac := hmac.New(sha256.New, []byte("fixture"))
+			_, _ = fmt.Fprintf(mac, "%d:%s", now.Unix(), body)
+			req.Header.Set("Paddle-Signature", fmt.Sprintf("ts=%d;h1=%x", now.Unix(), mac.Sum(nil)))
+			w := httptest.NewRecorder()
+			f.handler.ServeHTTP(w, req)
+			if w.Code != 200 {
+				t.Fatal(w.Code)
+			}
+			sub, err := f.models.ScopedSubscription(ctx, owner, org)
+			if err != nil || sub.Tier != tc.tier || sub.Seats != tc.seats || sub.Status != status || sub.Pro != (status != "past_due") {
+				t.Fatal("unexpected team subscription", sub, err)
+			}
+			if personal, e := f.models.Subscription(ctx, owner); e != nil || personal.Pro {
+				t.Fatal("organization subscription applied to personal account", e)
+			}
+			if status == "trialing" {
+				f.request("PUT", "/v1/me/subscription"+query, `{"plan":"enterprise","seats":1}`, 422)
+			}
+		}
+	}
+}

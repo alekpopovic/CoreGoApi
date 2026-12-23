@@ -8,6 +8,7 @@ import (
 	"strings"
 )
 
+var ErrSeats = errors.New("seat count must cover current members and fit the plan limit")
 var ErrPlan = errors.New("unsupported plan or coupon")
 
 func (s Service) Select(plan, coupon string) (Service, error) {
@@ -100,11 +101,20 @@ func (s *Service) countSeats(ctx context.Context, u *data.User) error {
 	if !s.ByMember {
 		return nil
 	}
-	n, e := s.Models.BillableMembers(ctx, u.ID, s.Organization)
+	tier := "business"
+	if s.Config.Price == s.Config.Enterprise {
+		tier = "enterprise"
+	}
+	n, limit, e := s.Models.BillableMembers(ctx, u.ID, s.Organization, tier)
 	if e != nil {
 		return e
 	}
-	s.Seats = max(s.Seats, n)
+	if s.Seats == 0 {
+		s.Seats = n
+	}
+	if s.Seats < n || s.Seats > min(limit, 1000) {
+		return ErrSeats
+	}
 	return nil
 }
 
