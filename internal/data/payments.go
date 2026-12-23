@@ -30,10 +30,10 @@ func (m Models) BillingIdentity(ctx context.Context, id, org int64) (sub, custom
 	return
 }
 
-func (m Models) ReserveRefund(ctx context.Context, id string, actor int64) error {
+func (m Models) ReserveRefund(ctx context.Context, id string, actor int64, ref, item string, amount int64) error {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	res, err := m.DB.ExecContext(ctx, "INSERT INTO refund_requests(payment,actor) SELECT id,$2 FROM payments WHERE id=$1 AND status='completed' ON CONFLICT DO NOTHING", id, actor)
+	res, err := m.DB.ExecContext(ctx, "INSERT INTO refund_requests(payment,actor,request_ref,item_id,amount_minor) SELECT id,$2,$3,nullif($4,''),nullif($5::bigint,0) FROM payments WHERE id=$1 AND status='completed' AND ($5::bigint=0 OR $5::bigint<=nullif(total,'')::numeric) ON CONFLICT DO NOTHING", id, actor, ref, item, amount)
 	if err != nil {
 		return err
 	}
@@ -43,23 +43,23 @@ func (m Models) ReserveRefund(ctx context.Context, id string, actor int64) error
 	}
 	return err
 }
-func (m Models) RefundStatus(ctx context.Context, id, adj, state string, at time.Time) error {
+func (m Models) RefundStatus(ctx context.Context, id, adj, state string, at time.Time, reason string) error {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	_, err := m.DB.ExecContext(ctx, "UPDATE refund_requests SET adjustment=$2,state=$3,updated_at=$4 WHERE payment=$1 AND (adjustment IS NULL OR adjustment=$2) AND (updated_at IS NULL OR updated_at<$4)", id, adj, state, at)
+	_, err := m.DB.ExecContext(ctx, "UPDATE refund_requests SET adjustment=$2,state=$3,updated_at=$4 WHERE payment=$1 AND ((adjustment IS NULL AND (request_ref IS NULL OR right($5,length(request_ref)+2)='['||request_ref||']')) OR adjustment=$2) AND (updated_at IS NULL OR updated_at<$4)", id, adj, state, at, reason)
 	return err
 }
 
 // ClaimRefundCheck leases one known adjustment. Never repeat the original POST.
-func (m Models) ClaimRefundCheck(ctx context.Context) (payment, adjustment string, err error) {
+func (m Models) ClaimRefundCheck(ctx context.Context) (payment, adjustment, ref string, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	err = m.DB.QueryRowContext(ctx, `WITH pending AS (
 		SELECT payment FROM refund_requests
-		WHERE state='pending_approval' AND adjustment IS NOT NULL AND check_after<=now()
+		WHERE ((state='pending_approval' AND adjustment IS NOT NULL) OR (state='submitted' AND request_ref IS NOT NULL)) AND check_after<=now()
 		ORDER BY check_after,payment LIMIT 1 FOR UPDATE SKIP LOCKED
 	)
 	UPDATE refund_requests r SET check_after=now()+interval '10 minutes'
-	FROM pending WHERE pending.payment=r.payment RETURNING r.payment,r.adjustment`).Scan(&payment, &adjustment)
+	FROM pending WHERE pending.payment=r.payment RETURNING r.payment,coalesce(r.adjustment,''),coalesce(r.request_ref,'')`).Scan(&payment, &adjustment, &ref)
 	return
 }

@@ -83,6 +83,8 @@ func (a *application) adminSection(w http.ResponseWriter, r *http.Request) {
 	}
 	var input struct {
 		Payment, Reason string
+		Item            string
+		Amount          int64
 		Owner           int64
 		Limits          data.Limits
 		ID              int64
@@ -104,7 +106,11 @@ func (a *application) adminSection(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s := billing.Service{Models: a.models, Config: a.configuration.Paddle}
-		e := s.Refund(ctx, input.Payment, input.Reason, a.contextGetUser(r).ID)
+		e := s.RefundItem(ctx, input.Payment, input.Reason, a.contextGetUser(r).ID, input.Item, input.Amount)
+		if e == billing.ErrPlan {
+			a.errorResponse(w, r, 422, "partial refund requires item and positive amount in minor units")
+			return
+		}
 		if e == billing.ErrProvider {
 			a.errorResponse(w, r, 503, "sandbox unavailable")
 			return

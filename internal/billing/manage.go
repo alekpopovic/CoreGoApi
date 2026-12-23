@@ -3,8 +3,10 @@ package billing
 import (
 	"api.codepop.co.rs/internal/data"
 	"context"
+	"crypto/rand"
 	"errors"
 	"net/url"
+	"strconv"
 	"strings"
 )
 
@@ -120,15 +122,29 @@ func (s *Service) countSeats(ctx context.Context, u *data.User) error {
 
 // Refund records the intent before calling Paddle. Ambiguous outcomes require reconciliation.
 func (s Service) Refund(ctx context.Context, id, reason string, actor int64) error {
-	if err := s.Models.ReserveRefund(ctx, id, actor); err != nil {
+	return s.RefundItem(ctx, id, reason, actor, "", 0)
+}
+
+func (s Service) RefundItem(ctx context.Context, id, reason string, actor int64, item string, amount int64) error {
+	if (item == "" && amount != 0) || (item != "" && (!strings.HasPrefix(item, "txnitm_") || amount <= 0)) {
+		return ErrPlan
+	}
+	ref := rand.Text()
+	if err := s.Models.ReserveRefund(ctx, id, actor, ref, item, amount); err != nil {
 		return err
 	}
 	var out struct{ Data providerRecord }
-	if err := s.call(ctx, "POST", "/adjustments", map[string]string{"action": "refund", "type": "full", "transaction_id": id, "reason": reason}, &out); err != nil {
+	reason += " [" + ref + "]"
+	payload := map[string]any{"action": "refund", "type": "full", "transaction_id": id, "reason": reason}
+	if item != "" {
+		payload["type"] = "partial"
+		payload["items"] = []map[string]string{{"item_id": item, "type": "partial", "amount": strconv.FormatInt(amount, 10)}}
+	}
+	if err := s.call(ctx, "POST", "/adjustments", payload, &out); err != nil {
 		return err
 	}
 	if out.Data.ID == "" || out.Data.Status == "" {
 		return ErrProvider
 	}
-	return s.Models.RefundStatus(context.WithoutCancel(ctx), id, out.Data.ID, out.Data.Status, out.Data.Updated)
+	return s.Models.RefundStatus(context.WithoutCancel(ctx), id, out.Data.ID, out.Data.Status, out.Data.Updated, reason)
 }

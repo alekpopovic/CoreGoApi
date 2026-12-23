@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 )
 
@@ -125,25 +126,31 @@ func (s Service) Reconcile(ctx context.Context, logger *slog.Logger) {
 	}
 }
 
-// Check only the adjustment recorded by the original refund response or a verified event.
+// Recover ambiguous POSTs by their unique reference without issuing another refund.
 func (s Service) syncRefund(ctx context.Context) error {
-	payment, adjustment, err := s.Models.ClaimRefundCheck(ctx)
+	payment, adjustment, ref, err := s.Models.ClaimRefundCheck(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
+	path := "/adjustments?id=" + url.QueryEscape(adjustment)
+	if adjustment == "" {
+		path = "/adjustments?per_page=50&action=refund&transaction_id=" + url.QueryEscape(payment)
+	}
 	var page struct{ Data []providerRecord }
-	if err = s.call(ctx, "GET", "/adjustments?id="+url.QueryEscape(adjustment), nil, &page); err != nil {
+	if err = s.call(ctx, "GET", path, nil, &page); err != nil {
 		return err
 	}
-	if len(page.Data) != 1 {
-		return ErrProvider
+	for _, item := range page.Data {
+		if item.Transaction != payment || item.Action != "refund" || item.ID == "" || item.Status == "" || item.Updated.IsZero() {
+			continue
+		}
+		if adjustment != "" && item.ID != adjustment || adjustment == "" && !strings.HasSuffix(item.Reason, "["+ref+"]") {
+			continue
+		}
+		return s.Models.RefundStatus(ctx, payment, item.ID, item.Status, item.Updated, item.Reason)
 	}
-	item := page.Data[0]
-	if item.ID != adjustment || item.Transaction != payment || item.Action != "refund" || item.Status == "" || item.Updated.IsZero() {
-		return ErrProvider
-	}
-	return s.Models.RefundStatus(ctx, payment, adjustment, item.Status, item.Updated)
+	return ErrProvider
 }
