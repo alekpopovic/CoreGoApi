@@ -361,7 +361,7 @@ paths:
     post:
       operationId: receivePaddleEvent
       summary: Receive signed Paddle Sandbox events
-      description: Available only with billing enabled and a configured webhook secret.
+      description: Available only with billing enabled and a configured webhook secret. Send a single signed JSON object up to 2 MiB.
       security: [{PaddleSignature: []}]
       requestBody:
         required: true

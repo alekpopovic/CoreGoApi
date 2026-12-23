@@ -141,7 +141,8 @@ func (s Service) Receive(r *http.Request) error {
 		return ErrSignature
 	}
 	var e event
-	if json.NewDecoder(r.Body).Decode(&e) != nil {
+	dec := json.NewDecoder(r.Body)
+	if dec.Decode(&e) != nil || dec.Decode(new(any)) != io.EOF {
 		return ErrPayload
 	}
 	if e.ID == "" || e.Kind == "" {

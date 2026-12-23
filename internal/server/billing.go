@@ -12,6 +12,7 @@ func (a *application) billing(w http.ResponseWriter, r *http.Request) {
 	s := billing.Service{Breaker: &a.paddleReads, Models: a.models, Config: a.configuration.Paddle}
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.Path == "/v1/webhooks/paddle" {
+		r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
 		err := s.Receive(r)
 		switch {
 		case errors.Is(err, billing.ErrSignature):
