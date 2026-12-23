@@ -36,7 +36,16 @@ func (app *application) createMovieHandler(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	err = app.models.Movies.Insert(r.Context(), movie)
+	key := r.Header.Get("Idempotency-Key")
+	if len(key) > 128 {
+		app.errorResponse(w, r, 422, "key too long")
+		return
+	}
+	err = app.models.CreateMovie(r.Context(), app.contextGetUser(r).ID, key, movie)
+	if errors.Is(err, data.ErrEditConflict) {
+		app.editConflictResponse(w, r)
+		return
+	}
 	if err != nil {
 		app.serverErrorResponse(w, r, err)
 		return
@@ -70,6 +79,7 @@ func (app *application) showMovieHandler(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	w.Header().Set("ETag", fmt.Sprintf("\"%d\"", movie.Version))
 	err = app.writeJSON(w, http.StatusOK, envelope{"movie": movie}, nil)
 	if err != nil {
 		app.serverErrorResponse(w, r, err)
@@ -94,6 +104,10 @@ func (app *application) updateMovieHandler(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	if tag := r.Header.Get("If-Match"); tag != "" && tag != "*" && tag != fmt.Sprintf("\"%d\"", movie.Version) {
+		app.errorResponse(w, r, 412, "stale movie version")
+		return
+	}
 	if !movies.MatchesVersion(movie, r.Header.Get("X-Expected-Version")) {
 		app.editConflictResponse(w, r)
 		return
@@ -124,6 +138,7 @@ func (app *application) updateMovieHandler(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	w.Header().Set("ETag", fmt.Sprintf("\"%d\"", movie.Version))
 	err = app.writeJSON(w, http.StatusOK, envelope{"movie": movie}, nil)
 	if err != nil {
 		app.serverErrorResponse(w, r, err)

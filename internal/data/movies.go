@@ -1,8 +1,10 @@
 package data
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -200,4 +202,39 @@ func (m MovieModel) GetAll(ctx context.Context, title string, genres []string, f
 	metadata := calculateMetadata(totalRecords, filters.Page, filters.PageSize)
 
 	return movies, metadata, nil
+}
+
+func (m Models) CreateMovie(ctx context.Context, id int64, key string, movie *Movie) error {
+	if key == "" {
+		return m.Movies.Insert(ctx, movie)
+	}
+	body, err := json.Marshal(movie)
+	if err != nil {
+		return err
+	}
+	return m.Transaction(ctx, func(tx Models) error {
+		res, err := tx.Movies.DB.ExecContext(ctx, "INSERT INTO movie_requests(user_id,key,body) VALUES($1,$2,$3) ON CONFLICT DO NOTHING", id, key, body)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			var previous, response []byte
+			if err = tx.Movies.DB.QueryRowContext(ctx, "SELECT body,response FROM movie_requests WHERE user_id=$1 AND key=$2", id, key).Scan(&previous, &response); err != nil {
+				return err
+			}
+			if !bytes.Equal(body, previous) {
+				return ErrEditConflict
+			}
+			return json.Unmarshal(response, movie)
+		}
+		if err = tx.Movies.Insert(ctx, movie); err != nil {
+			return err
+		}
+		result, err := json.Marshal(movie)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Movies.DB.ExecContext(ctx, "UPDATE movie_requests SET response=$3 WHERE user_id=$1 AND key=$2", id, key, string(result))
+		return err
+	})
 }

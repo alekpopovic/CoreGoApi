@@ -105,6 +105,12 @@ fuzz:
 smoke:
 	scripts/smoke.sh
 
+.PHONY: client
+client:
+	mkdir -p tmp/client
+	npx --yes openapi-typescript@7.10.1 docs/openapi.yaml -o tmp/client/schema.ts
+	cp docs/client.ts tmp/client/
+
 .PHONY: vendor audit api
 ## vendor - refresh module files and vendored dependencies
 vendor:

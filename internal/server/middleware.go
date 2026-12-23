@@ -39,9 +39,10 @@ func (app *application) enableCORS(next http.Handler) http.Handler {
 		h.Add("Vary", "Origin")
 		if origin := r.Header.Get("Origin"); origin != "" && slices.Contains(app.configuration.Origins, origin) {
 			h.Set("Access-Control-Allow-Origin", origin)
+			h.Set("Access-Control-Expose-Headers", "ETag, Location, X-Request-Id")
 			if r.Method == "OPTIONS" && r.Header.Get("Access-Control-Request-Method") != "" {
 				h.Set("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, DELETE")
-				h.Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Expected-Version")
+				h.Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Expected-Version, If-Match, Idempotency-Key")
 				w.WriteHeader(http.StatusNoContent)
 				return
 			}
