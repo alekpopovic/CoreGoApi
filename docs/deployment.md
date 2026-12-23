@@ -43,3 +43,9 @@ The release workflow runs on protected vMAJOR.MINOR.PATCH tags only. Before tagg
 ### Automated restore drill
 
 Run `scripts/backup.sh` using the source libpq environment. Schedule it with a restricted service account on the backup host. Use a separate PostgreSQL 16 recovery instance with the target libpq environment and run `scripts/restore.sh /secure/path/backup.dump corego_recovery`. Use a trusted archive. The script creates a fresh database, restores in one transaction and checks the users table. Existing databases are refused. A failure may leave the new database empty for inspection. Reapply grants and verify counts before any traffic switch. Test independently stored object files and the MFA key separately.
+
+## Optional Kubernetes rollout
+
+Use a separate Terraform state, Kubernetes context and database per environment. Create the namespace `corego-staging` or `corego-production` and provision two secrets there before installing. Put the runtime environment and restricted database credentials in `corego-runtime`. Put the migration database credential in `corego-migration`. Both use the variable name `GO_API_DB_DSN`. Configure shared Redis for rate limiting across replicas. Set the same application secrets on all pods. The chart exposes only a ClusterIP service. Terminate HTTPS at your ingress.
+
+Set Terraform variables `environment`, `image`, `kubeconfig` and `context`. Use a verified image digest. Review `terraform -chdir=infra plan` before applying. The release runs migrations first, then rolls API and worker deployments independently. An unsuccessful Helm upgrade rolls back workloads. Database migrations remain applied, so schema changes must work with both application versions during rollout. Configure replica counts with Helm values `apiReplicas` and `workerReplicas`. Ensure connection limits accommodate the extra rolling-update replicas.

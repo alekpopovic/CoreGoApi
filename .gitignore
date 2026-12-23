@@ -9,3 +9,7 @@ vendor/
 !.env.example
 *.dump
 backups/
+
+.terraform/
+*.tfstate*
+*.tfvars

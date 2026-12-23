@@ -1,0 +1,4 @@
+apiVersion: v2
+name: corego
+description: CoreGoApi with independent API and delivery workers
+version: 0.1.0

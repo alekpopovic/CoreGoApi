@@ -220,7 +220,7 @@ func (app *application) requirePermission(code string, next http.HandlerFunc) ht
 	fn := func(w http.ResponseWriter, r *http.Request) {
 		user := app.contextGetUser(r)
 
-		if code == "users:manage" && app.configuration.Environment == "production" {
+		if code == "users:manage" && (app.configuration.Environment == "production" || app.configuration.Environment == "staging") {
 			var enabled bool
 			if err := app.models.MFAEnabled(r.Context(), user.ID, &enabled); err != nil || !enabled {
 				app.notPermittedResponse(w, r)

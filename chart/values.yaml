@@ -1,0 +1,6 @@
+image: ""
+runtimeSecret: corego-runtime
+migrationSecret: corego-migration
+apiReplicas: 2
+workerReplicas: 1
+environment: production
