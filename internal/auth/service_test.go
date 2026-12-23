@@ -24,7 +24,7 @@ func TestMFA(t *testing.T) {
 	}
 	defer func() { _ = db.Close() }()
 	now := time.Unix(1800000000, 0)
-	s := Service{now: func() time.Time { return now }, Models: data.NewModels(db), Key: make([]byte, 32)}
+	s := Service{Brand: "Primer", now: func() time.Time { return now }, Models: data.NewModels(db), Key: make([]byte, 32)}
 	u := &data.User{Name: "Test", Email: "mfa@example.org", Activated: true}
 	if err := u.Password.Set("test-password"); err != nil {
 		t.Fatal(err)
@@ -40,6 +40,9 @@ func TestMFA(t *testing.T) {
 	key, err := otp.NewKeyFromURL(uri)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if key.Issuer() != "Primer" {
+		t.Fatal("issuer")
 	}
 	code, err := totp.GenerateCode(key.Secret(), now)
 	if err != nil {
@@ -105,5 +108,17 @@ func TestMFA(t *testing.T) {
 	}
 	if _, err = db.Exec("DELETE FROM users WHERE id=$1", u.ID); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestUnavailableMFAKeys(t *testing.T) {
+	ctx := t.Context()
+	if _, e := (Service{}).Enroll(ctx, &data.User{}); e == nil {
+		t.Fatal("enrollment without key")
+	}
+	for _, s := range []Service{{}, {Key: make([]byte, 32)}, {Key: make([]byte, 32), Previous: []byte("invalid")}, {Key: make([]byte, 32), Previous: make([]byte, 32)}} {
+		if _, e := s.verify(ctx, data.Models{}, 1, nil, ""); e == nil {
+			t.Fatal("unreadable MFA data accepted")
+		}
 	}
 }
