@@ -1,0 +1,39 @@
+package main
+
+import (
+	"api.codepop.co.rs/internal/config"
+	"api.codepop.co.rs/internal/data"
+	"api.codepop.co.rs/internal/database"
+	"api.codepop.co.rs/internal/jobs"
+	"api.codepop.co.rs/internal/mailer"
+	"context"
+	"log"
+	"log/slog"
+	"os"
+	"os/signal"
+	"sync"
+	"syscall"
+)
+
+func main() {
+	c, err := config.Load(os.Args[1:])
+	if err != nil {
+		log.Fatal(err)
+	}
+	db, err := database.Open(c)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stop()
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			m := c.SMTP
+			worker := jobs.Worker{Models: data.NewModels(db), Sender: mailer.New(m.Host, m.Port, m.Username, m.Password, m.Sender), Logger: slog.New(slog.NewJSONHandler(os.Stdout, nil))}
+			worker.Run(ctx)
+		})
+	}
+	wg.Wait()
+}

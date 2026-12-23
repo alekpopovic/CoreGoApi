@@ -68,18 +68,20 @@ func (w Worker) Deliver(ctx context.Context) (bool, error) {
 		err := tx.Users.DB.QueryRowContext(ctx, `SELECT j.id,u.id,u.email,j.kind,j.attempts+1,
  (u.version=j.user_version AND u.activated=(j.kind='password-reset'))
  FROM mail_jobs j JOIN users u ON u.id=j.user_id
- WHERE due<=now() ORDER BY due,j.id LIMIT 1 FOR UPDATE OF u,j SKIP LOCKED`).Scan(&id, &uid, &email, &kind, &attempt, &current)
+ WHERE failed_at IS NULL AND due<=now() ORDER BY priority DESC,due,j.id LIMIT 1 FOR UPDATE OF u,j SKIP LOCKED`).Scan(&id, &uid, &email, &kind, &attempt, &current)
 		if err != nil {
 			return err
 		}
 		if !current || attempt > 5 {
 			if attempt > 5 {
 				w.Logger.Error("mail attempts exhausted", "job_id", id)
+				_, err = tx.Users.DB.ExecContext(ctx, "UPDATE mail_jobs SET failed_at=now() WHERE id=$1", id)
+				return err
 			}
 			_, err = tx.Users.DB.ExecContext(ctx, "DELETE FROM mail_jobs WHERE id=$1", id)
 			return err
 		}
-		_, err = tx.Users.DB.ExecContext(ctx, "UPDATE mail_jobs SET attempts=$2,due=now()+interval '2 minutes' WHERE id=$1", id, attempt)
+		_, err = tx.Users.DB.ExecContext(ctx, "UPDATE mail_jobs SET attempts=$2,due=now()+interval '2 minutes' * power(2,$2::int-1) WHERE id=$1", id, attempt)
 		if err != nil {
 			return err
 		}
@@ -92,8 +94,14 @@ func (w Worker) Deliver(ctx context.Context) (bool, error) {
 			scope, key, ttl = data.ScopePasswordReset, "passwordResetToken", 45*time.Minute
 			template = "token_password_reset.tmpl"
 		}
+		if _, err = tx.Users.DB.ExecContext(ctx, "DELETE FROM tokens WHERE hash=(SELECT token_hash FROM mail_jobs WHERE id=$1)", id); err != nil {
+			return err
+		}
 		token, err := tx.Tokens.New(ctx, uid, ttl, scope)
 		if err != nil {
+			return err
+		}
+		if _, err = tx.Users.DB.ExecContext(ctx, "UPDATE mail_jobs SET token_hash=$2 WHERE id=$1", id, token.Hash); err != nil {
 			return err
 		}
 		values = map[string]any{"userID": uid, key: token.Plaintext}

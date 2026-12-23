@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"os/signal"
 	"syscall"
 	"time"
@@ -25,7 +26,12 @@ func (app *application) serve() error {
 	defer stop()
 	worker := jobs.Worker{Models: app.models, Sender: app.mailer, Logger: app.logger}
 	done := make(chan struct{})
-	go func() { defer close(done); worker.Run(ctx) }()
+	go func() {
+		defer close(done)
+		if os.Getenv("EXTERNAL_WORKER") != "true" {
+			worker.Run(ctx)
+		}
+	}()
 	errs := make(chan error, 1)
 	go func() { errs <- srv.ListenAndServe() }()
 	app.logger.Info("server starting", "address", srv.Addr, "environment", app.configuration.Environment)

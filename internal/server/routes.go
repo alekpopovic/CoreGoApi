@@ -13,6 +13,7 @@ import (
 
 func (app *application) routes() http.Handler {
 	router := httprouter.New()
+	router.HandlerFunc("POST", "/v1/admin/jobs/:id/retry", app.requirePermission("users:manage", app.retryJob))
 	router.HandlerFunc("POST", "/v1/tokens/oidc", app.federated)
 	router.HandlerFunc("GET", "/v1/me/export", app.requireActivatedUser(app.profile))
 	router.HandlerFunc("PUT", "/v1/me/settings", app.requireActivatedUser(app.profile))

@@ -258,3 +258,18 @@ func (app *application) createRole(w http.ResponseWriter, r *http.Request) {
 	}
 	app.respond(w, r, 201, envelope{"role": input.Name}, err)
 }
+
+func (app *application) retryJob(w http.ResponseWriter, r *http.Request) {
+	id, err := app.readIDParam(r)
+	if err != nil {
+		app.notFoundResponse(w, r)
+		return
+	}
+	result, err := app.models.DB.ExecContext(r.Context(), "UPDATE mail_jobs SET failed_at=NULL,attempts=0,due=now() WHERE id=$1 AND failed_at IS NOT NULL", id)
+	if err == nil {
+		if n, _ := result.RowsAffected(); n == 0 {
+			err = data.ErrRecordNotFound
+		}
+	}
+	app.respond(w, r, 200, envelope{"message": "queued"}, err)
+}
