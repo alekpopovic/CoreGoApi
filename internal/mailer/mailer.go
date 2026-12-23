@@ -2,6 +2,7 @@ package mailer
 
 import (
 	"bytes"
+	"context"
 	"embed"
 	"errors"
 	"html/template"
@@ -35,6 +36,11 @@ func New(host string, port int, username, password, sender string) Mailer {
 }
 
 func (m Mailer) Send(recipient, templateFile string, data any) error {
+	return m.SendContext(context.Background(), recipient, templateFile, data)
+}
+
+// SendContext finishes an in-flight SMTP exchange but stops retries on shutdown.
+func (m Mailer) SendContext(ctx context.Context, recipient, templateFile string, data any) error {
 	tmpl, ok := m.templates[templateFile]
 	if !ok {
 		return errors.New("unknown mail template")
@@ -65,13 +71,20 @@ func (m Mailer) Send(recipient, templateFile string, data any) error {
 	msg.AddAlternative("text/html", htmlBody.String())
 
 	for i := 1; i <= 3; i++ {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		err = m.dialer.DialAndSend(msg)
 		if nil == err {
 			return nil
 		}
 
 		if i < 3 {
-			time.Sleep(500 * time.Millisecond)
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(500 * time.Millisecond):
+			}
 		}
 	}
 

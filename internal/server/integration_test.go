@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -262,6 +263,10 @@ func TestPasswordChange(t *testing.T) {
 	f.request("POST", "/v1/tokens/authentication", `{"email":"change@example.org","password":"changed-password"}`, 201)
 }
 
+type stopOnSend struct{ cancel context.CancelFunc }
+
+func (s stopOnSend) Send(string, string, any) error { s.cancel(); return nil }
+
 type unavailableMail struct{}
 
 func (unavailableMail) Send(string, string, any) error { return io.ErrClosedPipe }
@@ -289,6 +294,15 @@ func TestDeliveryLease(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.delivered(t, "activationToken")
+	if err := jobs.Enqueue(ctx, f.models.DB, "queue@example.org", data.ScopeActivation); err != nil {
+		t.Fatal(err)
+	}
+	delivery, cancel := context.WithCancel(ctx)
+	defer cancel()
+	worker.Sender = stopOnSend{cancel}
+	if found, e := worker.Deliver(delivery); !found || e != nil || delivery.Err() == nil {
+		t.Fatal("lost acknowledgement on shutdown", e)
+	}
 	if ok, err := worker.Deliver(ctx); ok || err != nil {
 		t.Fatal("duplicate delivery")
 	}

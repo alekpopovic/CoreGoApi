@@ -69,7 +69,7 @@ failed_at=CASE WHEN $3<>'' AND attempts>=5 THEN now() END WHERE id=$1 AND attemp
 	switch channel {
 	case "email":
 		if enabled {
-			err = w.Sender.Send(email, "notice.tmpl", map[string]string{"Message": message})
+			err = w.send(ctx, email, "notice.tmpl", map[string]string{"Message": message})
 		}
 	case "push":
 		var dest webpush.Subscription

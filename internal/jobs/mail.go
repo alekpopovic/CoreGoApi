@@ -16,6 +16,18 @@ type Sender interface {
 	Send(string, string, any) error
 }
 
+func (w Worker) send(ctx context.Context, recipient, template string, values any) error {
+	if sender, ok := w.Sender.(interface {
+		SendContext(context.Context, string, string, any) error
+	}); ok {
+		return sender.SendContext(ctx, recipient, template, values)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return w.Sender.Send(recipient, template, values)
+}
+
 func Enqueue(ctx context.Context, db data.DBTX, email, kind string) error {
 	_, err := db.ExecContext(ctx, `INSERT INTO mail_jobs(user_id,user_version,kind)
  SELECT id,version,$2 FROM users WHERE email=$1 AND activated=($2='password-reset')
@@ -135,10 +147,13 @@ func (w Worker) Deliver(ctx context.Context) (bool, error) {
 	if err != nil || values == nil {
 		return true, err
 	}
-	if err = w.Sender.Send(email, template, values); err != nil {
+	if err = w.send(ctx, email, template, values); err != nil {
 		return true, err
 	}
-	_, err = w.Models.DB.ExecContext(ctx, "DELETE FROM mail_jobs WHERE id=$1 AND attempts=$2", id, attempt)
+	// Record successful delivery even if shutdown started while SMTP was in flight.
+	ack, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+	defer cancel()
+	_, err = w.Models.DB.ExecContext(ack, "DELETE FROM mail_jobs WHERE id=$1 AND attempts=$2", id, attempt)
 	return true, err
 }
 
