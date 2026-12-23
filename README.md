@@ -128,3 +128,7 @@ mise exec -- go test -run '^$' -bench=BenchmarkHealth -benchmem -count=5 ./inter
 This benchmark measures the health handler and response recorder. It excludes network, middleware and database time. Protected routes fetch permissions with the token lookup on every request so revocations do not depend on a cache expiry.
 MFA confirmation returns eight one-time recovery codes. Store them offline. A code can replace a login code. Sessions expire after 30 days without rotation and at most 90 days from login. Reusing an old refresh token invalidates its successor.
 In production, administrator operations require enrollment in MFA. POST /v1/admin/roles accepts name and permissions. PUT /v1/admin/users/:id/role accepts a roles array or a single role. Assignments replace role membership and the three built-in direct grants.
+
+## Federated login
+
+Configure a trusted HTTPS OpenID Connect broker with Google, GitHub, Microsoft, Apple or WebAuthn passkeys enabled there. Set OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET and OIDC_REDIRECT_URL (HTTPS frontend callback). POST an empty JSON object to /v1/tokens/oidc to begin login. To link an identity, authenticate both calls with the same account and include password in the first request. Store state in the browser session, open url, verify the returned state before posting state and code to the same endpoint, with mfa for enrolled users. The API verifies PKCE, issuer, audience and nonce. Identity linking never uses email matching.
