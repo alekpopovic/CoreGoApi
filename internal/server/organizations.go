@@ -70,7 +70,16 @@ func (a *application) organization(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	out, err := organizations.Execute(ctx, a.models, u, id, action, member, input, a.configuration.Features["quotas"])
+	enforce := a.configuration.Features["quotas"]
+	if enforce {
+		var e error
+		enforce, e = a.models.Enabled(r.Context(), "quotas")
+		if e != nil {
+			a.serverErrorResponse(w, r, e)
+			return
+		}
+	}
+	out, err := organizations.Execute(ctx, a.models, u, id, action, member, input, enforce)
 	if errors.Is(err, organizations.ErrQuota) {
 		a.errorResponse(w, r, 409, err.Error())
 		return

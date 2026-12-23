@@ -1,0 +1,67 @@
+package data
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+)
+
+func (m Models) Enabled(ctx context.Context, name string) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	var enabled bool
+	err := m.DB.QueryRowContext(ctx, "SELECT coalesce((SELECT enabled FROM feature_controls WHERE name=$1),true)", name).Scan(&enabled)
+	return enabled, err
+}
+func (m Models) Control(ctx context.Context, action, name string, id int64, enabled bool) error {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	q := "UPDATE organizations SET name=$1 WHERE id=$2"
+	if action == "feature" {
+		_, err := m.DB.ExecContext(ctx, "INSERT INTO feature_controls VALUES($1,$2) ON CONFLICT(name) DO UPDATE SET enabled=$2", name, enabled)
+		return err
+	}
+	if action == "activate" {
+		q = "UPDATE users SET activated=true,version=version+1 WHERE id=$2 AND NOT activated AND deleted_at IS NULL AND $1::text=''"
+	}
+	res, e := m.DB.ExecContext(ctx, q, name, id)
+	if e != nil {
+		return e
+	}
+	n, e := res.RowsAffected()
+	if e == nil && n == 0 {
+		return ErrRecordNotFound
+	}
+	return e
+}
+func (m Models) AdminRows(ctx context.Context, section, search, state string, after int64) (json.RawMessage, error) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	var q string
+	args := []any{after}
+	switch section {
+	case "users":
+		q = `SELECT * FROM (SELECT id,name,email,CASE WHEN deleted_at IS NOT NULL THEN 'deleted' WHEN suspended_until>now() THEN 'locked' WHEN activated THEN 'active' ELSE 'pending' END AS state,ARRAY(SELECT role FROM user_roles WHERE user_id=users.id) AS roles FROM users WHERE id>$1 AND (name ILIKE '%'||$2||'%' OR email::text ILIKE '%'||$2||'%')) accounts WHERE ($3='' OR state=$3) ORDER BY id LIMIT 50`
+		args = append(args, search, state)
+	case "organizations":
+		q = "SELECT id,name,owner_id FROM organizations WHERE id>$1 ORDER BY id LIMIT 50"
+	case "audit":
+		q = "SELECT id,actor,method,path,status,created_at FROM audit_events WHERE ($1::bigint=0 OR id<$1) ORDER BY id DESC LIMIT 50"
+	case "subscriptions":
+		q = "SELECT id,user_id,organization,status,valid_until FROM subscriptions WHERE user_id>$1 ORDER BY user_id,id LIMIT 50"
+	case "revenue":
+		q = "SELECT currency,sum(total::numeric)::text AS gross_minor FROM payments WHERE status='completed' AND total ~ '^[0-9]+$' GROUP BY currency ORDER BY currency"
+		args = nil
+	case "roles":
+		q = "SELECT name,ARRAY(SELECT code FROM role_permissions JOIN permissions ON permission_id=id WHERE role=name ORDER BY code) AS permissions FROM roles ORDER BY name"
+		args = nil
+	case "plans":
+		q = "SELECT * FROM plan_limits ORDER BY name"
+		args = nil
+	default:
+		return nil, ErrRecordNotFound
+	}
+	var out json.RawMessage
+	err := m.DB.QueryRowContext(ctx, "SELECT coalesce(jsonb_agg(t),'[]') FROM ("+q+") t", args...).Scan(&out)
+	return out, err
+}

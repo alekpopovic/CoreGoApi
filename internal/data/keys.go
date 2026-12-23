@@ -65,7 +65,7 @@ func (m Models) MovieReader(ctx context.Context, secret, scope string) (*User, e
 	digest := sha256.Sum256([]byte(secret))
 	u := &User{Activated: true, Permissions: Permissions{"movies:read"}}
 	err := m.DB.QueryRowContext(ctx, `SELECT u.id FROM users u JOIN api_keys k ON k.user_id=u.id
- WHERE k.scope IN ('read',$2) AND k.digest=$1 AND k.version=u.version AND k.expires>now() AND u.activated AND u.deleted_at IS NULL AND (u.suspended_until IS NULL OR u.suspended_until<=now())
+ WHERE coalesce((SELECT enabled FROM feature_controls WHERE name='api-keys'),true) AND k.scope IN ('read',$2) AND k.digest=$1 AND k.version=u.version AND k.expires>now() AND u.activated AND u.deleted_at IS NULL AND (u.suspended_until IS NULL OR u.suspended_until<=now())
  AND EXISTS(SELECT 1 FROM permissions p WHERE p.code='movies:read' AND p.id IN (
  SELECT permission_id FROM users_permissions WHERE user_id=u.id UNION SELECT permission_id FROM role_permissions JOIN user_roles USING(role) WHERE user_id=u.id))`, digest[:], scope).Scan(&u.ID)
 	if errors.Is(err, sql.ErrNoRows) {

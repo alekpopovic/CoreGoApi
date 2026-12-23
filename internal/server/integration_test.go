@@ -231,6 +231,9 @@ func TestRoleAndSessionBoundaries(t *testing.T) {
 	f.bearer = ""
 	f.login("admin@example.org")
 	f.request("GET", "/v1/admin/overview", "", 200)
+	for _, section := range []string{"users", "organizations", "audit", "roles", "plans", "subscriptions", "revenue", "features", "performance"} {
+		f.request("GET", "/v1/admin/console/"+section, "", 200)
+	}
 	f.request("DELETE", fmt.Sprintf("/v1/me/sessions/%.0f", other["session_id"]), "", 404)
 	f.request("GET", "/v1/admin/users?after=-1", "", 422)
 	f.request("PUT", fmt.Sprintf("/v1/admin/users/%d/role", adminID), `{"role":"reader"}`, 403)

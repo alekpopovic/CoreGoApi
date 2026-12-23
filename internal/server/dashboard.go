@@ -3,8 +3,10 @@ package server
 import (
 	"crypto/rand"
 	_ "embed"
+	"github.com/julienschmidt/httprouter"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 )
 
@@ -22,4 +24,79 @@ func (a *application) dashboard(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	summary, err := a.models.Dashboard(r.Context())
 	a.respond(w, r, 200, envelope{"summary": summary}, err)
+}
+
+func (a *application) adminSection(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	section := httprouter.ParamsFromContext(r.Context()).ByName("section")
+	ctx := r.Context()
+	if r.Method == "GET" {
+		if section == "features" {
+			flags := map[string]bool{}
+			for _, name := range []string{"api-keys", "billing", "quotas"} {
+				if a.configuration.Features[name] {
+					enabled, e := a.models.Enabled(ctx, name)
+					if e != nil {
+						a.serverErrorResponse(w, r, e)
+						return
+					}
+					flags[name] = enabled
+				}
+			}
+			a.respond(w, r, 200, envelope{"features": flags}, nil)
+			return
+		}
+		if section == "performance" {
+			buckets := make([]uint64, len(limits))
+			for i := range buckets {
+				buckets[i] = a.metrics.buckets[i].Load()
+			}
+			a.respond(w, r, 200, envelope{"bounds": limits, "counts": buckets, "requests": a.metrics.total.Load(), "errors": a.metrics.errors.Load()}, nil)
+			return
+		}
+		qs := r.URL.Query()
+		var after int64
+		if raw := qs.Get("after"); raw != "" {
+			n, e := strconv.ParseInt(raw, 10, 64)
+			if e != nil || n < 0 {
+				a.errorResponse(w, r, 422, "invalid cursor")
+				return
+			}
+			after = n
+		}
+		rows, e := a.models.AdminRows(ctx, section, qs.Get("q"), qs.Get("state"), after)
+		a.respond(w, r, 200, envelope{"rows": rows}, e)
+		return
+	}
+	var input struct {
+		ID      int64
+		Name    string
+		Enabled *bool
+	}
+	if e := a.readJSON(w, r, &input); e != nil {
+		a.badRequestResponse(w, r, e)
+		return
+	}
+	switch section {
+	case "feature":
+		if input.Enabled == nil || !a.configuration.Features[input.Name] || input.Name == "dashboard" {
+			a.errorResponse(w, r, 422, "invalid feature")
+			return
+		}
+	case "organization":
+		if strings.TrimSpace(input.Name) == "" || len(input.Name) > 150 || input.ID < 1 {
+			a.errorResponse(w, r, 422, "invalid organization")
+			return
+		}
+	case "activate":
+		if input.ID < 1 || input.ID == a.contextGetUser(r).ID || input.Name != "" {
+			a.notPermittedResponse(w, r)
+			return
+		}
+	default:
+		a.notFoundResponse(w, r)
+		return
+	}
+	err := a.models.Control(ctx, section, input.Name, input.ID, input.Enabled != nil && *input.Enabled)
+	a.respond(w, r, 200, envelope{"message": "updated"}, err)
 }

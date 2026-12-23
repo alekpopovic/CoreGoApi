@@ -23,6 +23,15 @@ func (a *application) billing(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	enabled, checkErr := a.models.Enabled(r.Context(), "billing")
+	if checkErr != nil {
+		a.serverErrorResponse(w, r, checkErr)
+		return
+	}
+	if !enabled && r.URL.Path == "/v1/me/checkout" {
+		a.notFoundResponse(w, r)
+		return
+	}
 	u := a.contextGetUser(r)
 	if raw := r.URL.Query().Get("organization"); raw != "" {
 		id, e := strconv.ParseInt(raw, 10, 64)

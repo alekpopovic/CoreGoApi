@@ -12,6 +12,15 @@ func (a *application) keys(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	switch r.Method {
 	case "POST":
+		enabled, e := a.models.Enabled(r.Context(), "api-keys")
+		if e != nil {
+			a.serverErrorResponse(w, r, e)
+			return
+		}
+		if !enabled {
+			a.notFoundResponse(w, r)
+			return
+		}
 		scope := r.URL.Query().Get("scope")
 		if scope == "" {
 			scope = "read"

@@ -29,6 +29,9 @@ func (app *application) routes() http.Handler {
 	router.HandlerFunc("DELETE", "/v1/me/devices/:id", app.requireActivatedUser(app.devices))
 	if app.configuration.Features["dashboard"] {
 		router.HandlerFunc("GET", "/admin", dashboardPage)
+		for _, method := range []string{"GET", "PUT"} {
+			router.HandlerFunc(method, "/v1/admin/console/:section", app.requirePermission("users:manage", app.adminSection))
+		}
 		router.HandlerFunc("GET", "/v1/admin/overview", app.requirePermission("users:manage", app.dashboard))
 	}
 	if app.configuration.Features["billing"] {

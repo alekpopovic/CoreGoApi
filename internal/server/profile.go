@@ -93,11 +93,20 @@ func (a *application) status(w http.ResponseWriter, r *http.Request) {
 
 func (a *application) usage(w http.ResponseWriter, r *http.Request) {
 	id := a.contextGetUser(r).ID
+	enforce := a.configuration.Features["quotas"]
+	if enforce {
+		var e error
+		enforce, e = a.models.Enabled(r.Context(), "quotas")
+		if e != nil {
+			a.serverErrorResponse(w, r, e)
+			return
+		}
+	}
 	limits, e := a.models.Limits(r.Context(), id, 0)
 	if e != nil {
 		a.serverErrorResponse(w, r, e)
 		return
 	}
 	usage, e := a.models.AccountUsage(r.Context(), id)
-	a.respond(w, r, 200, envelope{"limits": limits, "usage": usage, "enforced": a.configuration.Features["quotas"]}, e)
+	a.respond(w, r, 200, envelope{"limits": limits, "usage": usage, "enforced": enforce}, e)
 }

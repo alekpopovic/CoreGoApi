@@ -6,6 +6,26 @@ info:
     sending an access token. The v1 contract accepts additive fields. Breaking changes
     use a new URL version. Accept-Language sr selects Serbian Latin for supported messages with English fallback. Error codes remain stable.
 paths:
+  /v1/admin/console/{section}:
+    put:
+      operationId: consoleUpdate
+      summary: Activate a user or update a feature or organization name
+      security: [{Bearer: []}]
+      parameters:
+      - {name: section, in: path, required: true, schema: {type: string}}
+      requestBody: {content: {application/json: {schema: {type: object}}}}
+      responses:
+        '200': {description: Success}
+        default: {$ref: '#/components/responses/Error'}
+    get:
+      operationId: consoleView
+      summary: Inspect users, organizations, audit, roles, subscriptions, revenue, plans, performance or features
+      security: [{Bearer: []}]
+      parameters:
+      - {name: section, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: Success}
+        default: {$ref: '#/components/responses/Error'}
   /v1/me/exports/{id}:
     get:
       operationId: getExport

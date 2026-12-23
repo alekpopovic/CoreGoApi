@@ -41,6 +41,15 @@ func (a *application) upload(w http.ResponseWriter, r *http.Request) {
 		expiry = time.Now().Add(24 * time.Hour)
 	}
 	size := int64(len(b))
+	enforce := a.configuration.Features["quotas"]
+	if enforce {
+		var e error
+		enforce, e = a.models.Enabled(r.Context(), "quotas")
+		if e != nil {
+			a.serverErrorResponse(w, r, e)
+			return
+		}
+	}
 	remote := storage.Configured()
 	if remote {
 		if err = storage.Put(r.Context(), id, mime, b); err != nil {
@@ -49,7 +58,7 @@ func (a *application) upload(w http.ResponseWriter, r *http.Request) {
 		}
 		b = nil
 	}
-	err = a.models.StoreUpload(r.Context(), a.contextGetUser(r), size, a.configuration.Features["quotas"], id, mime, q.Get("public") == "true", remote, b, expiry)
+	err = a.models.StoreUpload(r.Context(), a.contextGetUser(r), size, enforce, id, mime, q.Get("public") == "true", remote, b, expiry)
 	if err != nil && remote {
 		_ = storage.Delete(r.Context(), id)
 	}
