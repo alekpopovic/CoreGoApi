@@ -126,6 +126,17 @@ func TestAccountAndMovies(t *testing.T) {
 	f.request("PATCH", path, `{"year":2001}`, 200)
 	f.request("GET", "/v1/movies?sort=-title&genres=drama", "", 200)
 	f.request("GET", "/v1/movies?sort=unknown", "", 422)
+	f.request("GET", "/v1/movies?cursor=true&sort=year", "", 422)
+	f.request("POST", "/v1/movies", body, 201)
+	page := f.request("GET", "/v1/movies?cursor=true&page_size=1", "", 200)
+	meta := page["metadata"].(map[string]any)
+	if meta["next_after"] == nil || meta["total_records"] != nil {
+		t.Fatal("invalid cursor metadata")
+	}
+	second := f.request("GET", fmt.Sprintf("/v1/movies?cursor=true&after=%.0f", meta["next_after"]), "", 200)
+	if len(second["movies"].([]any)) == 0 {
+		t.Fatal("empty next page")
+	}
 	f.request("DELETE", path, "", 200)
 	f.request("GET", path, "", 404)
 	f.request("POST", "/v1/tokens/password-reset", `{"email":"movies@example.org"}`, 202)

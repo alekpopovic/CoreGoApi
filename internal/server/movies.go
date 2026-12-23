@@ -183,6 +183,13 @@ func (app *application) listMoviesHandler(w http.ResponseWriter, r *http.Request
 	input.Title = app.readString(qs, "title", "")
 	input.Genres = app.readCSV(qs, "genres", []string{})
 
+	switch qs.Get("cursor") {
+	case "true":
+		input.Cursor = true
+	case "", "false":
+	default:
+		v.AddError("cursor", "must be true or false")
+	}
 	input.After = app.readInt(qs, "after", 0, v)
 	input.Page = app.readInt(qs, "page", 1, v)
 	input.PageSize = app.readInt(qs, "page_size", 20, v)

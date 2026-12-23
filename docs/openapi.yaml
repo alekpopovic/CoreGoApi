@@ -1202,6 +1202,7 @@ paths:
                       last_page:
                         type: integer
                         format: int64
+                      next_after: {type: integer, format: int64}
                       total_records:
                         type: integer
                         format: int64
@@ -1210,6 +1211,7 @@ paths:
       security:
       - Bearer: []
       parameters:
+      - {name: cursor, in: query, schema: {type: boolean, default: false}, description: 'Use sort=id and page=1. Omit totals and pass next_after as after until next_after is absent.'}
       - {name: after, in: query, schema: {type: integer, minimum: 0}, description: 'Positive cursors require sort=id and page=1.'}
       - name: page
         in: query

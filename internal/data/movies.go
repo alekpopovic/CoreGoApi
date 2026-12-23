@@ -152,19 +152,24 @@ func (m MovieModel) Delete(ctx context.Context, id int64) error {
 }
 
 func (m MovieModel) GetAll(ctx context.Context, title string, genres []string, filters Filters) ([]*Movie, Metadata, error) {
+	total, limit := "count(*) OVER()", filters.limit()
+	if filters.Cursor {
+		total = "0"
+		limit++
+	}
 	query := fmt.Sprintf(`
-        SELECT count(*) OVER(), id, created_at, title, year, genres, version
+        SELECT %s, id, created_at, title, year, genres, version
         FROM movies
         WHERE (to_tsvector('simple', title) @@ plainto_tsquery('simple', $1) OR $1 = '') 
         AND (genres @> $2 OR $2 = '{}')     
         AND id > $5
         ORDER BY %s %s, id ASC
-        LIMIT $3 OFFSET $4`, filters.sortColumn(), filters.sortDirection())
+        LIMIT $3 OFFSET $4`, total, filters.sortColumn(), filters.sortDirection())
 
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 
-	args := []interface{}{title, pq.Array(genres), filters.limit(), filters.offset(), filters.After}
+	args := []interface{}{title, pq.Array(genres), limit, filters.offset(), filters.After}
 
 	rows, err := m.DB.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -199,6 +204,14 @@ func (m MovieModel) GetAll(ctx context.Context, title string, genres []string, f
 		return nil, Metadata{}, err
 	}
 
+	if filters.Cursor {
+		meta := Metadata{PageSize: filters.PageSize}
+		if len(movies) > filters.PageSize {
+			movies = movies[:filters.PageSize]
+			meta.NextAfter = movies[len(movies)-1].ID
+		}
+		return movies, meta, nil
+	}
 	metadata := calculateMetadata(totalRecords, filters.Page, filters.PageSize)
 
 	return movies, metadata, nil
