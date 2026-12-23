@@ -130,6 +130,8 @@ paths:
   /v1/me/payments:
     get:
       operationId: payments
+      parameters:
+        - {in: query, name: before, description: Last ID from the preceding page, schema: {type: string}}
       summary: List the last 100 payments in minor currency units
       security: [{Bearer: []}]
       responses:
@@ -520,6 +522,8 @@ paths:
     get:
       summary: List notifications
       operationId: listNotifications
+      parameters:
+        - {in: query, name: before, description: Last ID from the preceding page, schema: {type: integer}}
       security:
       - Bearer: []
       responses:

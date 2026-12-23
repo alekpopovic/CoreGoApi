@@ -5,13 +5,23 @@ import (
 	"encoding/json"
 	webpush "github.com/SherClockHolmes/webpush-go"
 	"net/http"
+	"strconv"
 )
 
 func (a *application) notices(w http.ResponseWriter, r *http.Request) {
 	id := a.contextGetUser(r).ID
 	if r.Method == "GET" {
+		var before int64
+		if raw := r.URL.Query().Get("before"); raw != "" {
+			n, e := strconv.ParseInt(raw, 10, 64)
+			if e != nil || n < 1 {
+				a.errorResponse(w, r, 422, "invalid cursor")
+				return
+			}
+			before = n
+		}
 		var records json.RawMessage
-		err := a.models.Notices(r.Context(), id, &records)
+		err := a.models.Notices(r.Context(), id, before, &records)
 		a.respond(w, r, 200, envelope{"notifications": records}, err)
 		return
 	}

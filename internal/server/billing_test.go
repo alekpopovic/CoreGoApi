@@ -59,6 +59,10 @@ func TestPaddleSubscription(t *testing.T) {
 	send(1, "active")
 	f.request("POST", "/v1/me/checkout", "", 409)
 	f.request("GET", "/v1/me/payments", "", 200)
+	if len(f.request("GET", "/v1/me/payments?before=txn_fixture", "", 200)["payments"].([]any)) != 0 {
+		t.Fatal("cursor repeated payment")
+	}
+	f.request("GET", "/v1/me/notifications?before=-1", "", 422)
 	f.request("GET", "/v1/me/payments/txn_missing", "", 404)
 	f.request("PUT", "/v1/me/subscription", `{"plan":"invalid"}`, 422)
 	if f.request("GET", "/v1/me/subscription", "", 200)["subscription"].(map[string]any)["pro"] != true {

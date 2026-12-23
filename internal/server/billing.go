@@ -82,6 +82,9 @@ func (a *application) billing(w http.ResponseWriter, r *http.Request) {
 		case r.Method == "POST":
 			action = "portal"
 		}
+		if action == "payments" {
+			invoice = r.URL.Query().Get("before")
+		}
 		result, e := s.Manage(r.Context(), u, action, invoice)
 		if errors.Is(e, billing.ErrProvider) {
 			a.errorResponse(w, r, 503, "sandbox unavailable")

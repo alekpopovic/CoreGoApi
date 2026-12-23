@@ -31,7 +31,7 @@ func (s Service) Select(plan, coupon string) (Service, error) {
 }
 func (s Service) Manage(ctx context.Context, u *data.User, action, id string) (any, error) {
 	if action == "payments" {
-		return s.Models.Payments(ctx, u.ID, "")
+		return s.Models.Payments(ctx, u.ID, "", id)
 	}
 	var response struct {
 		Data struct {
@@ -43,7 +43,7 @@ func (s Service) Manage(ctx context.Context, u *data.User, action, id string) (a
 		if !strings.HasPrefix(id, "txn_") {
 			return nil, data.ErrRecordNotFound
 		}
-		if _, err := s.Models.Payments(ctx, u.ID, id); err != nil {
+		if _, err := s.Models.Payments(ctx, u.ID, id, ""); err != nil {
 			return nil, err
 		}
 		if e := s.call(ctx, "GET", "/transactions/"+url.PathEscape(id)+"/invoice", nil, &response); e != nil {
