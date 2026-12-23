@@ -70,7 +70,11 @@ func (app *application) createAuthenticationTokenHandler(w http.ResponseWriter, 
 func (app *application) loginAccount(w http.ResponseWriter, r *http.Request, user *data.User, code string) {
 	pair, err := app.authService().Login(r.Context(), user, code)
 	if err == nil {
-		if e := app.models.LogDevice(r.Context(), user, r.UserAgent(), os.Getenv("NOTIFICATION_WEBHOOK") != ""); e != nil {
+		var marker string
+		if c, e := r.Cookie(trustedCookie); e == nil {
+			marker = c.Value
+		}
+		if e := app.models.LogDevice(r.Context(), user, r.UserAgent(), marker, os.Getenv("NOTIFICATION_WEBHOOK") != ""); e != nil {
 			app.logger.Error("device notification failed")
 		}
 	}

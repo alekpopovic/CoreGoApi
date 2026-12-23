@@ -12,6 +12,7 @@ import (
 
 type Paddle struct{ Key, Secret, Price string }
 type Config struct {
+	AuditDays      int
 	RPID, RPOrigin string
 	Clamd          string
 	Paddle         Paddle
@@ -82,6 +83,7 @@ func Load(args []string) (Config, error) {
 		c.MFAKey = decoded
 	}
 	fs := flag.NewFlagSet("api", flag.ContinueOnError)
+	fs.IntVar(&c.AuditDays, "audit-days", 0, "audit retention in days, zero retains indefinitely")
 	fs.IntVar(&c.Workers, "workers", 4, "external worker concurrency (1-32)")
 	fs.IntVar(&c.Port, "port", 4000, "HTTP port")
 	fs.StringVar(&c.Environment, "env", "development", "environment")
@@ -131,6 +133,9 @@ func Load(args []string) (Config, error) {
 	}
 	if c.DB.DSN == "" {
 		return c, fmt.Errorf("missing GO_API_DB_DSN")
+	}
+	if c.AuditDays < 0 || c.AuditDays > 36500 {
+		return c, fmt.Errorf("invalid audit retention")
 	}
 	if c.Workers < 1 || c.Workers > 32 {
 		return c, fmt.Errorf("invalid worker count")

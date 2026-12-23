@@ -24,7 +24,7 @@ func (app *application) serve() error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	worker := jobs.Worker{Models: app.models, Sender: app.mailer, Logger: app.logger}
+	worker := jobs.Worker{AuditDays: app.configuration.AuditDays, Models: app.models, Sender: app.mailer, Logger: app.logger}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)

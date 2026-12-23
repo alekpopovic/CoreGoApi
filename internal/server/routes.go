@@ -20,6 +20,10 @@ func (app *application) routes() http.Handler {
 	}
 	app.organizationRoutes(router)
 	app.passkeyRoutes(router)
+	for _, method := range []string{"GET", "POST"} {
+		router.HandlerFunc(method, "/v1/me/devices", app.requireActivatedUser(app.devices))
+	}
+	router.HandlerFunc("DELETE", "/v1/me/devices/:id", app.requireActivatedUser(app.devices))
 	if app.configuration.Features["dashboard"] {
 		router.HandlerFunc("GET", "/admin", dashboardPage)
 		router.HandlerFunc("GET", "/v1/admin/overview", app.requirePermission("users:manage", app.dashboard))

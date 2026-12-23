@@ -6,6 +6,32 @@ info:
     sending an access token. The v1 contract accepts additive fields. Breaking changes
     use a new URL version. Accept-Language sr selects Serbian Latin for supported messages with English fallback. Error codes remain stable.
 paths:
+  /v1/me/devices/{id}:
+    delete:
+      operationId: forgetDevice
+      summary: Remove a trusted browser
+      security: [{Bearer: []}]
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: integer}}
+      responses:
+        '200': {description: Success}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/me/devices:
+    post:
+      operationId: trustDevice
+      summary: Register a browser with label and password for 30 days
+      security: [{Bearer: []}]
+      requestBody: {content: {application/json: {schema: {type: object}}}}
+      responses:
+        '200': {description: Success}
+        default: {$ref: '#/components/responses/Error'}
+    get:
+      operationId: trustedDevices
+      summary: List active trusted browsers
+      security: [{Bearer: []}]
+      responses:
+        '200': {description: Success}
+        default: {$ref: '#/components/responses/Error'}
   /v1/tokens/passkey:
     put:
       operationId: publicFinishLogin

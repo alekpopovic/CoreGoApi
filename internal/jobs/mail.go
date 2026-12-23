@@ -23,6 +23,7 @@ func Enqueue(ctx context.Context, db data.DBTX, email, kind string) error {
 }
 
 type Worker struct {
+	AuditDays   int
 	SkipCleanup bool
 	Models      data.Models
 	Sender      Sender
@@ -43,7 +44,12 @@ func (w Worker) Run(ctx context.Context) {
 				continue
 			}
 			w.cleanupFiles(ctx)
-			_, _ = w.Models.DB.ExecContext(ctx, "DELETE FROM ceremonies WHERE expires<=now(); DELETE FROM api_keys WHERE expires<=now(); DELETE FROM movie_requests WHERE created_at<now()-interval '1 day'; DELETE FROM oauth_states WHERE expiry<=now(); DELETE FROM refresh_history WHERE deadline<=now(); DELETE FROM login_attempts WHERE started<now()-interval '1 day'")
+			if w.AuditDays > 0 {
+				if _, err := w.Models.DB.ExecContext(ctx, "DELETE FROM audit_events WHERE id IN (SELECT id FROM audit_events WHERE created_at<now()-$1::int*interval '1 day' ORDER BY created_at LIMIT 10000)", w.AuditDays); err != nil {
+					w.Logger.Error("audit cleanup failed")
+				}
+			}
+			_, _ = w.Models.DB.ExecContext(ctx, "DELETE FROM trusted_devices WHERE expires<=now(); DELETE FROM ceremonies WHERE expires<=now(); DELETE FROM api_keys WHERE expires<=now(); DELETE FROM movie_requests WHERE created_at<now()-interval '1 day'; DELETE FROM oauth_states WHERE expiry<=now(); DELETE FROM refresh_history WHERE deadline<=now(); DELETE FROM login_attempts WHERE started<now()-interval '1 day'")
 			if _, err := w.Models.DB.ExecContext(ctx, "DELETE FROM tokens WHERE expiry<=now()"); err != nil {
 				w.Logger.Error("token cleanup failed")
 			}

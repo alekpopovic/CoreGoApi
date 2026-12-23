@@ -466,6 +466,9 @@ func TestDeliveryRetry(t *testing.T) {
 	f := setup(t)
 	id := f.register("delivery@example.org")
 	f.login("delivery@example.org")
+	device := f.request("POST", "/v1/me/devices", `{"label":"Browser","password":"test-password"}`, 200)["devices"].(map[string]any)
+	f.request("GET", "/v1/me/devices", "", 200)
+	f.request("DELETE", fmt.Sprintf("/v1/me/devices/%.0f", device["id"]), "", 200)
 	ctx := t.Context()
 	var job int64
 	err := f.models.DB.QueryRowContext(ctx, `UPDATE deliveries SET attempts=4,due='epoch' WHERE channel='email' AND notice_id IN (SELECT id FROM notices WHERE user_id=$1) RETURNING id`, id).Scan(&job)
