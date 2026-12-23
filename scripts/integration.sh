@@ -12,6 +12,7 @@ apply_sql() {
 }
 for file in migrations/*.up.sql; do apply_sql "$file"; done
 apply_sql scripts/plans.sql
+apply_sql scripts/rls.sql
 export TEST_DB_DSN="postgres://postgres:local_test@$(docker port "$db" 5432/tcp)/postgres?sslmode=disable"
 go test -count=1 -race "$@" ./...
 files=(migrations/*.down.sql)
