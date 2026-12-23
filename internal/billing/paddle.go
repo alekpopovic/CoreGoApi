@@ -121,7 +121,34 @@ func (s Service) Receive(r *http.Request) error {
 	if json.NewDecoder(r.Body).Decode(&e) != nil {
 		return ErrPayload
 	}
-	return s.apply(r.Context(), e)
+	if e.ID == "" || e.Kind == "" {
+		return ErrPayload
+	}
+	payload, err := json.Marshal(e)
+	if err != nil {
+		return err
+	}
+	id, err := s.Models.SaveEvent(r.Context(), e.ID, e.Kind, payload)
+	if err != nil {
+		return err
+	}
+	return s.Replay(r.Context(), id)
+}
+
+// Replay uses the original verified record. Application is idempotent by provider timestamp.
+func (s Service) Replay(ctx context.Context, id int64) error {
+	payload, err := s.Models.PendingEvent(ctx, id)
+	if err != nil || payload == nil {
+		return err
+	}
+	var e event
+	if json.Unmarshal(payload, &e) != nil {
+		return ErrPayload
+	}
+	if err = s.apply(ctx, e); err != nil {
+		return err
+	}
+	return s.Models.CompleteEvent(ctx, id)
 }
 func (s Service) apply(ctx context.Context, e event) error {
 	switch e.Kind {

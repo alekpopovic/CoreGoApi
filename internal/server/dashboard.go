@@ -1,6 +1,7 @@
 package server
 
 import (
+	"api.codepop.co.rs/internal/billing"
 	"api.codepop.co.rs/internal/data"
 	"context"
 	"crypto/rand"
@@ -83,6 +84,14 @@ func (a *application) adminSection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch section {
+	case "webhooks":
+		if !a.configuration.Features["billing"] || input.ID < 1 {
+			a.notFoundResponse(w, r)
+			return
+		}
+		s := billing.Service{Models: a.models, Config: a.configuration.Paddle}
+		a.respond(w, r, 200, envelope{"message": "received"}, s.Replay(ctx, input.ID))
+		return
 	case "keys", "sessions":
 		if input.Owner < 1 || input.ID < 1 {
 			a.badRequestResponse(w, r, data.ErrRecordNotFound)

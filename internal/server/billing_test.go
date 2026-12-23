@@ -72,6 +72,10 @@ func TestPaddleSubscription(t *testing.T) {
 	if f.request("GET", "/v1/me/subscription", "", 200)["subscription"].(map[string]any)["pro"] != true {
 		t.Fatal("activation failed")
 	}
+	var count int
+	if e := f.models.DB.QueryRowContext(t.Context(), "SELECT count(*) FROM paddle_inbox WHERE event_id='evt_1' AND payload IS NULL AND processed_at IS NOT NULL").Scan(&count); e != nil || count != 1 {
+		t.Fatal("webhook deduplication", e)
+	}
 	send(2, "canceled")
 	send(1, "active")
 	sub, err := f.models.Subscription(t.Context(), id)

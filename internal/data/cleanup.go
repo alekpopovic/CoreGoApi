@@ -29,7 +29,8 @@ func (m Models) Cleanup(ctx context.Context, days int) (bool, error) {
 				}
 			}
 		}
-		_, err = db.ExecContext(ctx, `DELETE FROM exports WHERE expires<=now();
+		_, err = db.ExecContext(ctx, `DELETE FROM paddle_inbox WHERE processed_at<now()-interval '90 days';
+ DELETE FROM exports WHERE expires<=now();
 DELETE FROM invitations WHERE expiry<=now();
 DELETE FROM email_changes WHERE expires<=now();
 DELETE FROM trusted_devices WHERE expires<=now();
