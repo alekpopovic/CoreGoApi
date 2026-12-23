@@ -45,6 +45,12 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+  minio:
+    profiles: [storage]
+    image: cgr.dev/chainguard/minio@sha256:c993248207127cc1e7d551822093bfc1c23b11b23fa27dea9b97544de95571b7
+    command: server /data --console-address :9001
+    ports: ["127.0.0.1:9000:9000", "127.0.0.1:9001:9001"]
+    volumes: ["objects:/data"]
   redis:
     profiles: [cache]
     image: redis:7.4-alpine
@@ -56,3 +62,4 @@ services:
 volumes:
   postgres:
   air-build:
+  objects:

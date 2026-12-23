@@ -13,6 +13,9 @@ import (
 
 func (app *application) routes() http.Handler {
 	router := httprouter.New()
+	router.HandlerFunc("POST", "/v1/files", app.requireActivatedUser(app.upload))
+	router.HandlerFunc("GET", "/v1/files/:key", app.download)
+	router.HandlerFunc("DELETE", "/v1/files/:key", app.requireActivatedUser(app.deleteFile))
 	router.HandlerFunc("POST", "/v1/admin/jobs/:id/retry", app.requirePermission("users:manage", app.retryJob))
 	router.HandlerFunc("POST", "/v1/tokens/oidc", app.federated)
 	router.HandlerFunc("GET", "/v1/me/export", app.requireActivatedUser(app.profile))

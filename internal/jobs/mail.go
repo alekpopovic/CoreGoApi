@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"api.codepop.co.rs/internal/data"
+	"api.codepop.co.rs/internal/storage"
 )
 
 type Sender interface {
@@ -37,6 +38,7 @@ func (w Worker) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-cleanup.C:
+			w.cleanupFiles(ctx)
 			_, _ = w.Models.DB.ExecContext(ctx, "DELETE FROM movie_requests WHERE created_at<now()-interval '1 day'; DELETE FROM oauth_states WHERE expiry<=now(); DELETE FROM refresh_history WHERE deadline<=now(); DELETE FROM login_attempts WHERE started<now()-interval '1 day'")
 			if _, err := w.Models.DB.ExecContext(ctx, "DELETE FROM tokens WHERE expiry<=now()"); err != nil {
 				w.Logger.Error("token cleanup failed")
@@ -118,4 +120,21 @@ func (w Worker) Deliver(ctx context.Context) (bool, error) {
 	}
 	_, err = w.Models.DB.ExecContext(ctx, "DELETE FROM mail_jobs WHERE id=$1 AND attempts=$2", id, attempt)
 	return true, err
+}
+
+func (w Worker) cleanupFiles(ctx context.Context) {
+	for range 1000 {
+		var id string
+		var remote bool
+		if err := w.Models.DB.QueryRowContext(ctx, "SELECT id,remote FROM files WHERE owner IS NULL OR expires<=now() LIMIT 1").Scan(&id, &remote); err != nil {
+			return
+		}
+		if remote && storage.Delete(ctx, id) != nil {
+			w.Logger.Error("object removal failed")
+			return
+		}
+		if _, err := w.Models.DB.ExecContext(ctx, "DELETE FROM files WHERE id=$1", id); err != nil {
+			return
+		}
+	}
 }
