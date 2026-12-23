@@ -45,12 +45,31 @@ func TestMFA(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = s.SetMFA(ctx, u, code, true); err != nil {
+	if err = s.SetMFA(ctx, u, "invalid", true); !errors.Is(err, ErrInvalid) {
+		t.Fatal("malformed code accepted")
+	}
+	var codes []string
+	if err = s.SetMFA(ctx, u, code, true, &codes); err != nil {
 		t.Fatal(err)
 	}
 	u, err = s.Models.Users.GetByEmail(ctx, u.Email)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if len(codes) != 8 {
+		t.Fatal("missing recovery codes")
+	}
+	if _, err = s.Login(ctx, u, codes[0]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Login(ctx, u, codes[0]); !errors.Is(err, ErrInvalid) {
+		t.Fatal("used recovery code accepted")
+	}
+	if err = s.SetMFA(ctx, u, code, true); !errors.Is(err, ErrInvalid) {
+		t.Fatal("duplicate activation accepted")
+	}
+	if err = s.SetMFA(ctx, u, code, false); !errors.Is(err, ErrInvalid) {
+		t.Fatal("activation code reused for disabling MFA")
 	}
 	if _, err = s.Login(ctx, u, code); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("code replay: %v", err)

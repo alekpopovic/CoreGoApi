@@ -42,3 +42,38 @@ func TestCatalog(t *testing.T) {
 		t.Fatal("provider outage")
 	}
 }
+
+func TestRejectedProviderResponses(t *testing.T) {
+	for _, tc := range []struct {
+		status int
+		body   string
+	}{
+		{503, "{}"}, {302, "{}"}, {200, "invalid"}, {200, `{"data":{"checkout":{"url":"http://example.org"}}}`},
+	} {
+		s := Service{Transport: transport(func(r *http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: tc.status, Body: io.NopCloser(strings.NewReader(tc.body))}, nil
+		})}
+		if _, e := s.create(t.Context(), "fixture", "attempt"); e != ErrProvider {
+			t.Fatal("accepted invalid checkout response")
+		}
+		if tc.status != 200 || tc.body == "invalid" {
+			var out any
+			if e := s.call(t.Context(), "GET", "/subscriptions", nil, &out); e != ErrProvider {
+				t.Fatal("accepted invalid subscription response")
+			}
+		}
+	}
+	s := Service{}
+	if _, e := s.Select("annual", ""); e != ErrPlan {
+		t.Fatal("missing annual price")
+	}
+	if e := s.apply(t.Context(), event{Kind: "unrelated"}); e != nil {
+		t.Fatal(e)
+	}
+	if e := s.apply(t.Context(), event{Kind: "transaction.updated"}); e != nil {
+		t.Fatal(e)
+	}
+	if e := s.apply(t.Context(), event{Kind: "subscription.updated"}); e != nil {
+		t.Fatal(e)
+	}
+}

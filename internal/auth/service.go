@@ -50,8 +50,11 @@ func (s Service) Login(ctx context.Context, u *data.User, code string) (*data.Cr
 				hash := sha256.Sum256([]byte(code))
 				var used int
 				err = tx.Users.DB.QueryRowContext(ctx, "DELETE FROM recovery_codes WHERE user_id=$1 AND hash=$2 RETURNING 1", u.ID, hash[:]).Scan(&used)
-				if err != nil {
+				if errors.Is(err, sql.ErrNoRows) {
 					return ErrInvalid
+				}
+				if err != nil {
+					return err
 				}
 			} else {
 				step, err := s.verify(u.ID, secret, code)
