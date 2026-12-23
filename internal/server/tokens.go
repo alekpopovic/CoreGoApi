@@ -3,6 +3,7 @@ package server
 import (
 	"errors"
 	"net/http"
+	"os"
 
 	"api.codepop.co.rs/internal/data"
 	"api.codepop.co.rs/internal/jobs"
@@ -66,11 +67,9 @@ func (app *application) createAuthenticationTokenHandler(w http.ResponseWriter, 
 
 	pair, err := app.authService().Login(r.Context(), user, input.Code)
 	if err == nil {
-		if e := jobs.NewDevice(r.Context(), app.models.DB, user.ID, r.UserAgent()); e != nil {
+		if e := app.models.LogDevice(r.Context(), user, r.UserAgent(), os.Getenv("NOTIFICATION_WEBHOOK") != ""); e != nil {
 			app.logger.Error("device notification failed")
 		}
-		_, _ = app.models.RecordLogin(r.Context(), user.ID, r.UserAgent())
-		_, _ = app.models.ClearAttempts(r.Context(), input.Email)
 	}
 	app.credentials(w, r, pair, err)
 

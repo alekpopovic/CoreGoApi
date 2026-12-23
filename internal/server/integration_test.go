@@ -445,3 +445,30 @@ func TestAPIKeys(t *testing.T) {
 	f.request("DELETE", fmt.Sprintf("/v1/me/keys/%.0f", k["id"]), "", 200)
 	check("GET", "/v1/movies", 401)
 }
+
+func TestDeliveryRetry(t *testing.T) {
+	f := setup(t)
+	id := f.register("delivery@example.org")
+	f.login("delivery@example.org")
+	ctx := t.Context()
+	var job int64
+	err := f.models.DB.QueryRowContext(ctx, `UPDATE deliveries SET attempts=4,due='epoch' WHERE channel='email' AND notice_id IN (SELECT id FROM notices WHERE user_id=$1) RETURNING id`, id).Scan(&job)
+	if err != nil {
+		t.Fatal(err)
+	}
+	worker := jobs.Worker{Models: f.models, Sender: unavailableMail{}, Logger: f.logger}
+	if !worker.DeliverNotice(ctx) {
+		t.Fatal("missing delivery")
+	}
+	path := fmt.Sprintf("/v1/admin/deliveries/%d/retry", job)
+	f.request("POST", path, "", 403)
+	if err = f.models.Permissions.AddForUser(ctx, id, "users:manage"); err != nil {
+		t.Fatal(err)
+	}
+	f.request("POST", path, "", 200)
+	f.request("POST", path, "", 404)
+	var reset bool
+	if err = f.models.DB.QueryRowContext(ctx, "SELECT attempts=0 AND last_error IS NULL AND failed_at IS NULL FROM deliveries WHERE id=$1", job).Scan(&reset); err != nil || !reset {
+		t.Fatal("delivery was not reset")
+	}
+}
