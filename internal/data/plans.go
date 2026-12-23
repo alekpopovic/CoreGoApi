@@ -50,7 +50,7 @@ func (m Models) StoreUpload(ctx context.Context, u *User, size int64, enforce bo
 		return err
 	})
 }
-func (m Models) MemberCapacity(ctx context.Context, id int64) error {
+func (m Models) MemberCapacity(ctx context.Context, id int64, enforce bool) error {
 	var owner int64
 	if e := m.Users.DB.QueryRowContext(ctx, "SELECT owner_id FROM organizations WHERE id=$1 FOR NO KEY UPDATE", id).Scan(&owner); e != nil {
 		return e
@@ -58,6 +58,9 @@ func (m Models) MemberCapacity(ctx context.Context, id int64) error {
 	l, e := m.Limits(ctx, owner, id)
 	if e != nil {
 		return e
+	}
+	if !enforce && l.Name != "business" && l.Name != "enterprise" {
+		return nil
 	}
 	var n int
 	if e = m.Users.DB.QueryRowContext(ctx, "SELECT count(*) FROM members WHERE org_id=$1", id).Scan(&n); e != nil {
@@ -98,4 +101,30 @@ func (m Models) BillableMembers(ctx context.Context, owner, org int64, tier stri
 		return 0, 0, ErrRecordNotFound
 	}
 	return n, limit, err
+}
+
+func (m Models) OrganizationUsage(ctx context.Context, owner, org int64) (l Limits, out json.RawMessage, err error) {
+	err = m.Transaction(ctx, func(tx Models) error {
+		if e := tx.BillingOwner(ctx, org, owner); e != nil {
+			return e
+		}
+		if e := tx.ScopeOrganization(ctx, org); e != nil {
+			return e
+		}
+		var e error
+		if l, e = tx.Limits(ctx, owner, org); e != nil {
+			return e
+		}
+		seats := 0
+		if l.Name == "business" || l.Name == "enterprise" {
+			sub, e := tx.ScopedSubscription(ctx, owner, org)
+			if e != nil {
+				return e
+			}
+			seats = sub.Seats
+			l.Members = min(l.Members, seats)
+		}
+		return tx.Users.DB.QueryRowContext(ctx, `SELECT jsonb_build_object('members',(SELECT count(*) FROM members WHERE org_id=$1),'resources',(SELECT count(*) FROM resources WHERE org_id=$1),'seats',$2::int)`, org, seats).Scan(&out)
+	})
+	return
 }

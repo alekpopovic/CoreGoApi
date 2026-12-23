@@ -240,6 +240,7 @@ func TestTeamTrial(t *testing.T) {
 		f.login("trial-member@example.org")
 		f.request("POST", path+"/accept", "", 200)
 		f.request("POST", "/v1/me/checkout"+query, `{"plan":"business"}`, 404)
+		f.request("GET", "/v1/me/usage"+query, "", 404)
 		f.bearer = ownerToken
 		for _, seats := range []int{0, 1, 251, 1001} {
 			f.request("POST", "/v1/me/checkout"+query, fmt.Sprintf(`{"plan":"business","seats":%d}`, seats), 422)
@@ -290,6 +291,16 @@ func TestTeamTrial(t *testing.T) {
 				t.Fatal("organization subscription applied to personal account", e)
 			}
 			if status == "trialing" {
+				stats := f.request("GET", "/v1/me/usage"+query, "", 200)
+				if stats["seat_limit_enforced"] != true || stats["usage"].(map[string]any)["seats"] != float64(tc.seats) {
+					t.Fatal("seat usage")
+				}
+				if tc.seats == 2 {
+					err = f.models.Transaction(ctx, func(tx data.Models) error { return tx.MemberCapacity(ctx, org, false) })
+					if err != data.ErrEditConflict {
+						t.Fatal("optional quotas disabled paid limits", err)
+					}
+				}
 				f.request("PUT", "/v1/me/subscription"+query, `{"plan":"enterprise","seats":1}`, 422)
 			}
 		}

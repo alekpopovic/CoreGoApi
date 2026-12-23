@@ -104,6 +104,16 @@ func (a *application) usage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if raw := r.URL.Query().Get("organization"); raw != "" {
+		org, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || org < 1 {
+			a.errorResponse(w, r, 422, "invalid organization")
+			return
+		}
+		l, usage, err := a.models.OrganizationUsage(r.Context(), id, org)
+		a.respond(w, r, 200, envelope{"limits": l, "usage": usage, "enforced": enforce, "seat_limit_enforced": l.Name == "business" || l.Name == "enterprise"}, err)
+		return
+	}
 	limits, e := a.models.Limits(r.Context(), id, 0)
 	if e != nil {
 		a.serverErrorResponse(w, r, e)

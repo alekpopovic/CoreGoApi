@@ -62,10 +62,8 @@ func Execute(ctx context.Context, m data.Models, u *data.User, id int64, action,
 			if e := tx.ConsumeInvite(ctx, id, u.Email, &role); e != nil {
 				return e
 			}
-			if quotas {
-				if e := tx.MemberCapacity(ctx, id); e != nil {
-					return e
-				}
+			if e := tx.MemberCapacity(ctx, id, quotas); e != nil {
+				return e
 			}
 			e := tx.AddMember(ctx, id, u.ID, role)
 			return e
