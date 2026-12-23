@@ -46,14 +46,18 @@ func (s Service) call(ctx context.Context, method, path string, input, out any) 
 func (s Service) syncPage(ctx context.Context, collection string) error {
 	ctx, cancel := context.WithTimeout(ctx, 50*time.Second)
 	defer cancel()
-	cursor, err := s.Models.ClaimSync(ctx, collection)
+	cursor, since, err := s.Models.ClaimSync(ctx, collection)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	path := "/" + collection + "?per_page=30&order_by=id%5BDESC%5D"
+	path := "/" + collection + "?per_page=100&order_by=id%5BDESC%5D"
+	// Subscriptions require full pagination. Transactions support an updated-at filter.
+	if collection == "transactions" && since != nil {
+		path += "&updated_at%5BGTE%5D=" + url.QueryEscape(since.UTC().Format(time.RFC3339))
+	}
 	if cursor != "" {
 		path += "&after=" + url.QueryEscape(cursor)
 	}
@@ -83,10 +87,13 @@ func (s Service) syncPage(ctx context.Context, collection string) error {
 			next = d.ID
 		}
 	}
+	if page.Meta.Pagination.More && (next == "" || next == cursor) {
+		return ErrProvider
+	}
 	return s.Models.FinishSync(ctx, collection, next)
 }
 func (s Service) Run(ctx context.Context, logger *slog.Logger) {
-	ticks := time.NewTicker(30 * time.Second)
+	ticks := time.NewTicker(5 * time.Second)
 	defer ticks.Stop()
 	for {
 		s.Reconcile(ctx, logger)

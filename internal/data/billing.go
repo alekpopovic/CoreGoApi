@@ -141,13 +141,14 @@ ON CONFLICT(id) DO UPDATE SET status=$3,total=$4,currency=$5,updated_at=$6 WHERE
 		return err
 	})
 }
-func (m Models) ClaimSync(ctx context.Context, name string) (string, error) {
+func (m Models) ClaimSync(ctx context.Context, name string) (string, *time.Time, error) {
+	var since *time.Time
 	var cursor string
-	err := m.DB.QueryRowContext(ctx, "UPDATE sync_jobs SET due=now()+interval '2 minutes' WHERE name=$1 AND due<=now() RETURNING cursor_id", name).Scan(&cursor)
-	return cursor, err
+	err := m.DB.QueryRowContext(ctx, "UPDATE sync_jobs SET started=coalesce(started,now()),due=now()+interval '2 minutes' WHERE name=$1 AND due<=now() RETURNING cursor_id,since", name).Scan(&cursor, &since)
+	return cursor, since, err
 }
 func (m Models) FinishSync(ctx context.Context, name, cursor string) error {
-	_, err := m.DB.ExecContext(ctx, "UPDATE sync_jobs SET cursor_id=$2,due=now()+CASE WHEN $2='' THEN interval '10 minutes' ELSE interval '30 seconds' END WHERE name=$1", name, cursor)
+	_, err := m.DB.ExecContext(ctx, "UPDATE sync_jobs SET cursor_id=$2,since=CASE WHEN $2='' THEN started-interval '5 minutes' ELSE since END,started=CASE WHEN $2<>'' THEN started END,due=now()+CASE WHEN $2='' THEN interval '10 minutes' ELSE interval '2 seconds' END WHERE name=$1", name, cursor)
 	return err
 }
 

@@ -118,6 +118,9 @@ func TestReconcileSandbox(t *testing.T) {
 			ref, attempt = input.Custom["corego_ref"], input.Custom["attempt"]
 			body = `{"data":{"checkout":{"url":"https://example.org/checkout"}}}`
 		case "GET /transactions":
+			if calls > 3 && r.URL.Query().Get("updated_at[GTE]") == "" {
+				t.Fatal("missing transaction watermark")
+			}
 			body = fmt.Sprintf(`{"data":[{"id":"txn_sync","updated_at":"2026-01-01T00:00:00Z","status":"completed","custom_data":{"corego_ref":%q,"attempt":%q},"currency_code":"USD","details":{"totals":{"total":"1000"}}}]}`, ref, attempt)
 		case "GET /subscriptions":
 			body = fmt.Sprintf(`{"data":[{"id":"sub_sync","updated_at":"2026-01-01T00:00:00Z","status":"active","customer_id":"ctm_sync","custom_data":{"corego_ref":%q,"attempt":%q},"items":[{"price":{"id":"pri_a"}}],"current_billing_period":{"ends_at":"2099-01-01T00:00:00Z"}}]}`, ref, attempt)
@@ -150,6 +153,13 @@ func TestReconcileSandbox(t *testing.T) {
 	}
 	if calls != 3 {
 		t.Fatal("unexpected number of provider calls", calls)
+	}
+	if _, e := f.models.DB.ExecContext(ctx, "UPDATE sync_jobs SET due=now() WHERE name='transactions'"); e != nil {
+		t.Fatal(e)
+	}
+	s.Reconcile(ctx, f.logger)
+	if calls != 4 {
+		t.Fatal("missing incremental sync")
 	}
 	if sub, e := f.models.Subscription(ctx, u.ID); e != nil || !sub.Pro {
 		t.Fatal("missing synchronized plan")
