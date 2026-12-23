@@ -184,3 +184,7 @@ Billing only calls the Paddle Sandbox API. Set the `billing` feature, `PADDLE_SA
 POST `/v1/me/checkout` as an activated user and open the returned checkout URL. Use Paddle's test payment methods. The API reuses links for 30 minutes and associates events via a random account reference. Check GET `/v1/me/subscription` after payment. Only verified, matching active or trialing subscriptions within the billing period enable Pro. Repeated or older events for the same subscription do not override newer state. Manage cancellations in Paddle Sandbox.
 
 The optional `quotas` switch limits each account to three owned organizations and each organization to 100 resources. A Pro owner's limits are 30 and 1,000 respectively. A downgrade preserves existing data and blocks additional creation above the limit with HTTP 409.
+
+## Operations panel
+
+Enable `dashboard` and open `/admin` over HTTPS. The public page contains only the sign-in interface. Use a short-lived access token with `users:manage` and enable MFA in production. The panel lists accounts, queue totals and recent failures. Retry buttons requeue individual failures. Locking the panel clears local state without revoking the server session.

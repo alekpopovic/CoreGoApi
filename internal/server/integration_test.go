@@ -217,15 +217,20 @@ func TestOperations(t *testing.T) {
 
 func TestRoleAndSessionBoundaries(t *testing.T) {
 	f := setup(t)
+	f.configuration.Features = map[string]bool{"dashboard": true}
+	f.handler = f.routes()
+	f.request("GET", "/v1/admin/overview", "", 401)
 	adminID := f.register("admin@example.org")
 	userID := f.register("user@example.org")
 	if err := f.models.Permissions.AddForUser(t.Context(), adminID, "users:manage"); err != nil {
 		t.Fatal(err)
 	}
 	other := f.login("user@example.org")
+	f.request("GET", "/v1/admin/overview", "", 403)
 	otherToken := f.bearer
 	f.bearer = ""
 	f.login("admin@example.org")
+	f.request("GET", "/v1/admin/overview", "", 200)
 	f.request("DELETE", fmt.Sprintf("/v1/me/sessions/%.0f", other["session_id"]), "", 404)
 	f.request("GET", "/v1/admin/users?after=-1", "", 422)
 	f.request("PUT", fmt.Sprintf("/v1/admin/users/%d/role", adminID), `{"role":"reader"}`, 403)

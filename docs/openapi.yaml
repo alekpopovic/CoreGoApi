@@ -6,6 +6,22 @@ info:
     sending an access token. The v1 contract accepts additive fields. Breaking changes
     use a new URL version. Accept-Language sr selects Serbian Latin for supported messages with English fallback. Error codes remain stable.
 paths:
+  /admin:
+    get:
+      operationId: dashboardPage
+      summary: Public sign-in shell when dashboard is enabled
+      security: []
+      responses:
+        '200': {description: Dashboard shell, content: {text/html: {schema: {type: string}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/admin/overview:
+    get:
+      operationId: dashboardSummary
+      summary: Read account counts and latest failed jobs (users:manage)
+      security: [{Bearer: []}]
+      responses:
+        '200': {description: Counts and up to 50 failures}
+        default: {$ref: '#/components/responses/Error'}
   /v1/me/checkout:
     post:
       operationId: sandboxCheckout

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Operations · CoreGoApi</title>
+<style nonce="NONCE">
+*{box-sizing:border-box}body{margin:0;background:#f3f6f8;color:#14293c;font:16px/1.55 system-ui,sans-serif}
+header{background:#112b40;color:white}main,nav{max-width:1040px;margin:auto;padding:24px}
+nav,.row{display:flex;align-items:center;gap:16px;flex-wrap:wrap}nav strong{margin-right:auto;font-size:20px}
+strong:before{content:"";display:inline-block;width:13px;height:13px;border:4px solid #50dbc5;border-radius:6px;margin-right:10px;vertical-align:-2px}
+section,article{background:white;border:1px solid #dae2e6;border-radius:15px;padding:24px;margin:18px 0}
+form{max-width:450px;margin:9vh auto}h1,h2,p{margin:0 0 12px}h1{font-size:32px;letter-spacing:-1px}h2{font-size:20px}
+p,small{color:#51677a}label{font-weight:600;display:block;margin-top:22px}
+input,button{font:inherit;border-radius:8px;padding:10px 16px}
+input{width:100%;border:1px solid #99afbc;margin:8px 0 16px}
+button{border:none;background:#086a62;color:white;cursor:pointer;font-weight:600}button:hover{background:#105048}
+button:disabled{opacity:.6}form button{width:100%}nav button{background:#27455d}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+article{margin:0;color:#526779}b{display:block;font-size:34px;color:#12324a}
+.row{padding:14px 0;border-top:1px solid #dce4e8;overflow-wrap:anywhere}.row button{margin-left:auto;padding:6px 14px}
+#notice{color:#9b3b1d}small{display:block}
+</style>
+<header><nav><strong>CoreGoApi</strong><button id="refresh" hidden>Refresh</button><button id="lock" hidden>Lock panel</button></nav></header>
+<main>
+<p id="notice" role="alert"></p>
+<form id="login"><section><h1>Operations</h1><p>Review account activity and retry failed deliveries.</p>
+<label for="access">Administrator access token</label>
+<input id="access" type="password" autocomplete="off" required>
+<button>Open dashboard</button></section>
+<small>The token stays in memory until you lock or reload this page.</small></form>
+<div id="panel" hidden><h1>Overview</h1><p id="stamp"></p>
+<div class="stats"><article>Accounts<b id="accounts"></b></article><article>Organizations<b id="organizations"></b></article><article>Pending jobs<b id="pending"></b></article></div>
+<section><h2>Failed deliveries</h2><p>Up to 50 recent failures across both queues</p><div id="failures"></div></section>
+<section><h2>Accounts</h2><div id="users"></div><button id="more">Next 50</button></section></div>
+</main>
+<script nonce="NONCE">
+const el=id=>document.getElementById(id);
+let token='',after=0;
+function lock(){
+ token='';after=0;el('access').value='';el('login').hidden=false;
+ for(const id of ['panel','lock','refresh'])el(id).hidden=true;
+ for(const id of ['users','failures','accounts','organizations','pending','notice'])el(id).replaceChildren();
+}
+async function api(path,method='GET'){
+ const response=await fetch('/v1/admin/'+path,{method,headers:{Authorization:'Bearer '+token},cache:'no-store',redirect:'error'});
+ if(!response.ok)throw Error(response.status===403?'Administrator permission required.':response.status===401?'Access token expired or invalid.':'Request failed. Check the service and try again.');
+ return response.json();
+}
+function row(target,text){
+ const item=document.createElement('div');item.className='row';item.textContent=text;el(target).append(item);return item;
+}
+async function run(fn){
+ const session=token;
+ try{el('notice').textContent='';await fn(session)}
+ catch(error){if(session===token){lock();el('notice').textContent=error.message}}
+}
+async function users(session){
+ const page=(await api('users?after='+after)).users;
+ if(session!==token)return;
+ if(!after)el('users').replaceChildren();
+ for(const u of page){row('users','#'+u.id+' · '+u.name+' · '+u.email+' · '+(u.activated?'Activated':'Pending'));after=u.id}
+ el('more').hidden=page.length<50;
+}
+async function refresh(session){
+ const s=(await api('overview')).summary;
+ if(session!==token)return;
+ for(const k of ['accounts','organizations','pending'])el(k).textContent=s[k];
+ el('failures').replaceChildren();
+ if(!s.failures.length)row('failures','No failed deliveries');
+ for(const f of s.failures){
+ const b=document.createElement('button');b.textContent='Retry';
+ b.onclick=()=>run(async key=>{b.disabled=true;await api(f.queue+'/'+f.id+'/retry','POST');await refresh(key)});
+ row('failures','#'+f.id+' · '+f.kind+' · '+f.reason+' · '+new Date(f.failed_at).toLocaleString()).append(b);
+ }
+ after=0;await users(session);if(session!==token)return;
+ el('stamp').textContent='Updated '+new Date().toLocaleTimeString();
+ el('login').hidden=true;for(const id of ['panel','lock','refresh'])el(id).hidden=false;
+}
+el('login').onsubmit=e=>{e.preventDefault();token=el('access').value.trim();el('access').value='';run(refresh)};
+el('lock').onclick=lock;el('refresh').onclick=()=>run(refresh);el('more').onclick=()=>run(users);
+window.addEventListener('pagehide',lock);
+</script>
+</html>

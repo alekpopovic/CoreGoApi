@@ -19,6 +19,10 @@ func (app *application) routes() http.Handler {
 		mount(app, router)
 	}
 	app.organizationRoutes(router)
+	if app.configuration.Features["dashboard"] {
+		router.HandlerFunc("GET", "/admin", dashboardPage)
+		router.HandlerFunc("GET", "/v1/admin/overview", app.requirePermission("users:manage", app.dashboard))
+	}
 	if app.configuration.Features["billing"] {
 		router.HandlerFunc("POST", "/v1/me/checkout", app.requireActivatedUser(app.billing))
 		router.HandlerFunc("GET", "/v1/me/subscription", app.requireActivatedUser(app.billing))
