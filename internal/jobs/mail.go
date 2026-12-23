@@ -43,7 +43,7 @@ func (w Worker) Run(ctx context.Context) {
 				continue
 			}
 			w.cleanupFiles(ctx)
-			_, _ = w.Models.DB.ExecContext(ctx, "DELETE FROM api_keys WHERE expires<=now(); DELETE FROM movie_requests WHERE created_at<now()-interval '1 day'; DELETE FROM oauth_states WHERE expiry<=now(); DELETE FROM refresh_history WHERE deadline<=now(); DELETE FROM login_attempts WHERE started<now()-interval '1 day'")
+			_, _ = w.Models.DB.ExecContext(ctx, "DELETE FROM ceremonies WHERE expires<=now(); DELETE FROM api_keys WHERE expires<=now(); DELETE FROM movie_requests WHERE created_at<now()-interval '1 day'; DELETE FROM oauth_states WHERE expiry<=now(); DELETE FROM refresh_history WHERE deadline<=now(); DELETE FROM login_attempts WHERE started<now()-interval '1 day'")
 			if _, err := w.Models.DB.ExecContext(ctx, "DELETE FROM tokens WHERE expiry<=now()"); err != nil {
 				w.Logger.Error("token cleanup failed")
 			}

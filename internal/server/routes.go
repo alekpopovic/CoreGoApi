@@ -19,6 +19,7 @@ func (app *application) routes() http.Handler {
 		mount(app, router)
 	}
 	app.organizationRoutes(router)
+	app.passkeyRoutes(router)
 	if app.configuration.Features["dashboard"] {
 		router.HandlerFunc("GET", "/admin", dashboardPage)
 		router.HandlerFunc("GET", "/v1/admin/overview", app.requirePermission("users:manage", app.dashboard))

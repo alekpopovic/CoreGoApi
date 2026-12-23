@@ -12,20 +12,21 @@ import (
 
 type Paddle struct{ Key, Secret, Price string }
 type Config struct {
-	Clamd        string
-	Paddle       Paddle
-	Features     map[string]bool
-	Workers      int
-	Tracing      bool
-	MetricsToken string
-	MFAKey       []byte
-	Home         string
-	AutoMigrate  bool
-	Port         int
-	Environment  string
-	Origins      []string
-	TrustedProxy string
-	DB           struct {
+	RPID, RPOrigin string
+	Clamd          string
+	Paddle         Paddle
+	Features       map[string]bool
+	Workers        int
+	Tracing        bool
+	MetricsToken   string
+	MFAKey         []byte
+	Home           string
+	AutoMigrate    bool
+	Port           int
+	Environment    string
+	Origins        []string
+	TrustedProxy   string
+	DB             struct {
 		DSN          string
 		MaxOpenConns int
 		MaxIdleConns int
@@ -47,6 +48,11 @@ type Config struct {
 
 func Load(args []string) (Config, error) {
 	var c Config
+	c.RPID = os.Getenv("WEBAUTHN_RP_ID")
+	c.RPOrigin = os.Getenv("WEBAUTHN_ORIGIN")
+	if c.RPID != "" && c.RPOrigin == "" {
+		return c, fmt.Errorf("missing WebAuthn origin")
+	}
 	c.Clamd = os.Getenv("CLAMD_ADDR")
 	c.Features = make(map[string]bool)
 	for _, raw := range strings.Split(os.Getenv("GO_API_FEATURES"), ",") {

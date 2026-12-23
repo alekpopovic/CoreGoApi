@@ -6,6 +6,57 @@ info:
     sending an access token. The v1 contract accepts additive fields. Breaking changes
     use a new URL version. Accept-Language sr selects Serbian Latin for supported messages with English fallback. Error codes remain stable.
 paths:
+  /v1/tokens/passkey:
+    put:
+      operationId: publicFinishLogin
+      summary: Complete with ceremony and credential and optional MFA code
+      security: []
+      requestBody: {content: {application/json: {schema: {type: object}}}}
+      responses:
+        '201': {description: Success}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: publicBeginLogin
+      summary: Begin discoverable login
+      security: []
+      requestBody: {content: {application/json: {schema: {type: object}}}}
+      responses:
+        '200': {description: Success}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/me/passkeys/{id}:
+    delete:
+      operationId: revokePasskey
+      summary: Revoke owned passkey
+      security: [{Bearer: []}]
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: integer}}
+      responses:
+        '200': {description: Success}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/me/passkeys:
+    get:
+      operationId: listPasskeys
+      summary: List enrolled credentials
+      security: [{Bearer: []}]
+      responses:
+        '200': {description: Success}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      operationId: completeEnrollment
+      summary: Complete with ceremony and credential
+      security: [{Bearer: []}]
+      requestBody: {content: {application/json: {schema: {type: object}}}}
+      responses:
+        '200': {description: Success}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: beginEnrollment
+      summary: Begin registration with password
+      security: [{Bearer: []}]
+      requestBody: {content: {application/json: {schema: {type: object}}}}
+      responses:
+        '200': {description: Success}
+        default: {$ref: '#/components/responses/Error'}
   /admin:
     get:
       operationId: dashboardPage
