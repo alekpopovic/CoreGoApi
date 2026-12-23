@@ -86,15 +86,15 @@ func (w Worker) Deliver(ctx context.Context) (bool, error) {
 	ctx, span := otel.Tracer("coregoapi/jobs").Start(ctx, "jobs.Deliver")
 	defer span.End()
 	var id, uid int64
-	var email, kind, template string
+	var email, kind, template, locale string
 	var values map[string]any
 	var attempt int
 	err := w.Models.Transaction(ctx, func(tx data.Models) error {
 		var current bool
-		err := tx.Users.DB.QueryRowContext(ctx, `SELECT j.id,u.id,coalesce(j.destination,u.email),j.kind,j.attempts+1,
+		err := tx.Users.DB.QueryRowContext(ctx, `SELECT j.id,u.id,coalesce(j.destination,u.email),j.kind,j.attempts+1,coalesce(u.settings->>'locale',''),
  (u.version=j.user_version AND u.activated=(j.kind IN ('password-reset','email-change')))
  FROM mail_jobs j JOIN users u ON u.id=j.user_id
- WHERE failed_at IS NULL AND due<=now() ORDER BY priority DESC,due,j.id LIMIT 1 FOR UPDATE OF u,j SKIP LOCKED`).Scan(&id, &uid, &email, &kind, &attempt, &current)
+ WHERE failed_at IS NULL AND due<=now() ORDER BY priority DESC,due,j.id LIMIT 1 FOR UPDATE OF u,j SKIP LOCKED`).Scan(&id, &uid, &email, &kind, &attempt, &locale, &current)
 		if err != nil {
 			return err
 		}
@@ -107,7 +107,7 @@ func (w Worker) Deliver(ctx context.Context) (bool, error) {
 			_, err = tx.Users.DB.ExecContext(ctx, "DELETE FROM mail_jobs WHERE id=$1", id)
 			return err
 		}
-		_, err = tx.Users.DB.ExecContext(ctx, "UPDATE mail_jobs SET attempts=$2,due=now()+interval '2 minutes' * power(2,$2::int-1) WHERE id=$1", id, attempt)
+		_, err = tx.Users.DB.ExecContext(ctx, "UPDATE mail_jobs SET attempts=$2,due=now()+interval '2 minutes' * power(2,$2::int-1)*(1+random()*0.2) WHERE id=$1", id, attempt)
 		if err != nil {
 			return err
 		}
@@ -146,6 +146,9 @@ func (w Worker) Deliver(ctx context.Context) (bool, error) {
 	}
 	if err != nil || values == nil {
 		return true, err
+	}
+	if locale == "sr" {
+		template = "sr_" + template
 	}
 	if err = w.send(ctx, email, template, values); err != nil {
 		return true, err

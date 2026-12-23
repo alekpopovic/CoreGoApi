@@ -31,16 +31,16 @@ func (w Worker) DeliverNotice(ctx context.Context) (claimed bool) {
 	ctx, span := otel.Tracer("coregoapi/jobs").Start(ctx, "jobs.DeliverNotice")
 	defer span.End()
 	var id, user int64
-	var channel, message, email string
+	var channel, message, email, locale string
 	var sub []byte
 	var enabled bool
 	var attempt int
 	claim, cancel := context.WithTimeout(ctx, 3*time.Second)
 	err := w.Models.DB.QueryRowContext(claim, `WITH job AS (
- UPDATE deliveries SET due=now()+interval '2 minutes'*power(2,attempts),attempts=attempts+1
+ UPDATE deliveries SET due=now()+interval '2 minutes'*power(2,attempts)*(1+random()*0.2),attempts=attempts+1
  WHERE id=(SELECT id FROM deliveries WHERE sent IS NULL AND failed_at IS NULL AND due<=now() ORDER BY due,id LIMIT 1 FOR UPDATE SKIP LOCKED)
  RETURNING *)
- SELECT j.attempts,j.id,n.user_id,j.channel,n.message,u.email,p.push,coalesce(p.email,true) FROM job j JOIN notices n ON n.id=j.notice_id JOIN users u ON u.id=n.user_id LEFT JOIN notification_prefs p ON p.user_id=u.id`).Scan(&attempt, &id, &user, &channel, &message, &email, &sub, &enabled)
+ SELECT j.attempts,j.id,n.user_id,j.channel,n.message,u.email,p.push,coalesce(p.email,true),coalesce(u.settings->>'locale','') FROM job j JOIN notices n ON n.id=j.notice_id JOIN users u ON u.id=n.user_id LEFT JOIN notification_prefs p ON p.user_id=u.id`).Scan(&attempt, &id, &user, &channel, &message, &email, &sub, &enabled, &locale)
 	cancel()
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) && ctx.Err() == nil {
@@ -69,7 +69,11 @@ failed_at=CASE WHEN $3<>'' AND attempts>=5 THEN now() END WHERE id=$1 AND attemp
 	switch channel {
 	case "email":
 		if enabled {
-			err = w.send(ctx, email, "notice.tmpl", map[string]string{"Message": message})
+			template := "notice.tmpl"
+			if locale == "sr" {
+				template = "sr_" + template
+			}
+			err = w.send(ctx, email, template, map[string]string{"Message": message})
 		}
 	case "push":
 		var dest webpush.Subscription

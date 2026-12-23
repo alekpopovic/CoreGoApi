@@ -2,6 +2,7 @@ package mailer
 
 import (
 	"context"
+	"strings"
 	"testing"
 )
 
@@ -18,5 +19,17 @@ func TestCanceledDelivery(t *testing.T) {
 	m := New("127.0.0.1", 0, "", "", "test@example.org")
 	if err := m.SendContext(ctx, "qa@example.org", "notice.tmpl", map[string]string{"Message": "test"}); err != context.Canceled {
 		t.Fatal(err)
+	}
+}
+
+func TestSerbianTemplates(t *testing.T) {
+	m := New("127.0.0.1", 0, "", "", "test@example.org")
+	for _, name := range []string{"change", "user_welcome", "token_password_reset", "token_activation", "notice"} {
+		for _, part := range []string{"subject", "htmlBody", "plainBody"} {
+			var b strings.Builder
+			if err := m.templates["sr_"+name+".tmpl"].ExecuteTemplate(&b, part, map[string]any{"Message": "Poruka", "Token": "test", "userID": 42, "activationToken": "test", "passwordResetToken": "test"}); err != nil || b.Len() == 0 {
+				t.Fatal(part, err)
+			}
+		}
 	}
 }

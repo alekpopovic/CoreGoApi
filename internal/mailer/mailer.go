@@ -26,7 +26,10 @@ func New(host string, port int, username, password, sender string) Mailer {
 
 	templates := make(map[string]*template.Template)
 	for _, name := range []string{"notice.tmpl", "change.tmpl", "user_welcome.tmpl", "token_activation.tmpl", "token_password_reset.tmpl"} {
-		templates[name] = template.Must(template.New("email").ParseFS(templateFS, "templates/"+name))
+		for _, prefix := range []string{"", "sr_"} {
+			file := prefix + name
+			templates[file] = template.Must(template.New("email").ParseFS(templateFS, "templates/"+file))
+		}
 	}
 	return Mailer{
 		templates: templates,
