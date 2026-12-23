@@ -1,0 +1,1067 @@
+openapi: 3.0.3
+info:
+  title: CoreGoApi
+  version: 1.0.0
+  description: Use the token value returned by login. Rotate the refresh token without
+    sending an access token. The v1 contract accepts additive fields. Breaking changes
+    use a new URL version.
+paths:
+  /v1/healthcheck:
+    get:
+      summary: Read the API version and environment
+      tags:
+      - healthcheck
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  system_info:
+                    type: object
+                    properties:
+                      environment:
+                        type: string
+                      version:
+                        type: string
+        default:
+          $ref: '#/components/responses/Error'
+      operationId: getV1Healthcheck
+  /v1/users:
+    post:
+      summary: Register and queue a welcome message
+      tags:
+      - users
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+        default:
+          $ref: '#/components/responses/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  example: Alex
+                email:
+                  type: string
+                  format: email
+                  example: reader@example.org
+                password:
+                  type: string
+                  format: password
+                  description: 8 to 72 bytes
+                  writeOnly: true
+              additionalProperties: false
+              required:
+              - name
+              - email
+              - password
+      operationId: postV1Users
+  /v1/users/activated:
+    put:
+      summary: Activate an account
+      tags:
+      - users
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+        default:
+          $ref: '#/components/responses/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                token:
+                  type: string
+                  minLength: 26
+                  maxLength: 26
+              additionalProperties: false
+              required:
+              - token
+      operationId: putV1UsersActivated
+  /v1/users/password:
+    put:
+      summary: Reset password and revoke sessions
+      tags:
+      - users
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                token:
+                  type: string
+                  minLength: 26
+                  maxLength: 26
+                password:
+                  type: string
+                  format: password
+                  description: 8 to 72 bytes
+                  writeOnly: true
+              additionalProperties: false
+              required:
+              - token
+              - password
+      operationId: putV1UsersPassword
+  /v1/tokens/activation:
+    post:
+      summary: Request an email if eligible
+      tags:
+      - tokens
+      responses:
+        '202':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                  format: email
+                  example: reader@example.org
+              additionalProperties: false
+              required:
+              - email
+      operationId: postV1TokensActivation
+  /v1/tokens/password-reset:
+    post:
+      summary: Request an email if eligible
+      tags:
+      - tokens
+      responses:
+        '202':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                  format: email
+                  example: reader@example.org
+              additionalProperties: false
+              required:
+              - email
+      operationId: postV1TokensPasswordReset
+  /v1/tokens/authentication:
+    post:
+      summary: Log in with an optional authenticator code
+      tags:
+      - tokens
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  authentication_token:
+                    $ref: '#/components/schemas/Token'
+                  refresh_token:
+                    $ref: '#/components/schemas/Token'
+                  session_id:
+                    type: integer
+                    format: int64
+        default:
+          $ref: '#/components/responses/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                  format: email
+                  example: reader@example.org
+                password:
+                  type: string
+                  format: password
+                  description: 8 to 72 bytes
+                  writeOnly: true
+                code:
+                  type: string
+                  pattern: ^[0-9]{6}$
+              additionalProperties: false
+              required:
+              - email
+              - password
+      operationId: postV1TokensAuthentication
+    delete:
+      summary: Log out this session
+      tags:
+      - tokens
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - Bearer: []
+      operationId: deleteV1TokensAuthentication
+  /v1/tokens/refresh:
+    post:
+      summary: Rotate the session using a single-use refresh token
+      tags:
+      - tokens
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  authentication_token:
+                    $ref: '#/components/schemas/Token'
+                  refresh_token:
+                    $ref: '#/components/schemas/Token'
+                  session_id:
+                    type: integer
+                    format: int64
+        default:
+          $ref: '#/components/responses/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                refresh_token:
+                  type: string
+                  minLength: 26
+                  maxLength: 26
+              additionalProperties: false
+              required:
+              - refresh_token
+      operationId: postV1TokensRefresh
+  /v1/me:
+    get:
+      summary: Get the active user
+      tags:
+      - me
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - Bearer: []
+      operationId: getV1Me
+    patch:
+      summary: Rename the user
+      tags:
+      - me
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - Bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  example: Alex
+              additionalProperties: false
+              required:
+              - name
+      operationId: patchV1Me
+    delete:
+      summary: Permanently delete the current account
+      tags:
+      - me
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - Bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                current_password:
+                  type: string
+                  format: password
+                  description: 8 to 72 bytes
+                  writeOnly: true
+              additionalProperties: false
+              required:
+              - current_password
+      operationId: deleteV1Me
+  /v1/me/password:
+    put:
+      summary: Change password and revoke sessions
+      tags:
+      - me
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - Bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                current_password:
+                  type: string
+                  format: password
+                  description: 8 to 72 bytes
+                  writeOnly: true
+                new_password:
+                  type: string
+                  format: password
+                  description: 8 to 72 bytes
+                  writeOnly: true
+              additionalProperties: false
+              required:
+              - current_password
+              - new_password
+      operationId: putV1MePassword
+  /v1/me/sessions:
+    get:
+      summary: List active sessions
+      tags:
+      - me
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sessions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Session'
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - Bearer: []
+      operationId: getV1MeSessions
+    delete:
+      summary: Revoke all sessions
+      tags:
+      - me
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - Bearer: []
+      operationId: deleteV1MeSessions
+  /v1/me/sessions/{id}:
+    delete:
+      summary: Revoke a session by ID
+      tags:
+      - me
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - Bearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      operationId: deleteV1MeSessionsId
+  /v1/me/mfa:
+    post:
+      summary: Set up TOTP with an authenticator URI
+      tags:
+      - me
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  uri:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - Bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                current_password:
+                  type: string
+                  format: password
+                  description: 8 to 72 bytes
+                  writeOnly: true
+              additionalProperties: false
+              required:
+              - current_password
+      operationId: postV1MeMfa
+    put:
+      summary: Confirm TOTP and revoke sessions
+      tags:
+      - me
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - Bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                current_password:
+                  type: string
+                  format: password
+                  description: 8 to 72 bytes
+                  writeOnly: true
+                code:
+                  type: string
+                  pattern: ^[0-9]{6}$
+              additionalProperties: false
+              required:
+              - current_password
+              - code
+      operationId: putV1MeMfa
+    delete:
+      summary: Disable TOTP and revoke sessions
+      tags:
+      - me
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - Bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                current_password:
+                  type: string
+                  format: password
+                  description: 8 to 72 bytes
+                  writeOnly: true
+                code:
+                  type: string
+                  pattern: ^[0-9]{6}$
+              additionalProperties: false
+              required:
+              - current_password
+              - code
+      operationId: deleteV1MeMfa
+  /v1/admin/users:
+    get:
+      summary: List up to 50 users after an ID (users:manage)
+      tags:
+      - admin
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  users:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/User'
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - Bearer: []
+      parameters:
+      - name: after
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+      operationId: getV1AdminUsers
+  /v1/admin/users/{id}/role:
+    put:
+      summary: Change another user’s role (users:manage)
+      tags:
+      - admin
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - Bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                role:
+                  type: string
+                  enum:
+                  - reader
+                  - editor
+                  - admin
+              additionalProperties: false
+              required:
+              - role
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      operationId: putV1AdminUsersIdRole
+  /v1/movies:
+    get:
+      summary: Search movies (movies:read)
+      tags:
+      - movies
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  movies:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Movie'
+                  metadata:
+                    type: object
+                    properties:
+                      current_page:
+                        type: integer
+                        format: int64
+                      page_size:
+                        type: integer
+                        format: int64
+                      first_page:
+                        type: integer
+                        format: int64
+                      last_page:
+                        type: integer
+                        format: int64
+                      total_records:
+                        type: integer
+                        format: int64
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - Bearer: []
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          default: 1
+          minimum: 1
+          maximum: 10000000
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          default: 20
+          minimum: 1
+          maximum: 100
+      - name: sort
+        in: query
+        required: false
+        schema:
+          type: string
+          default: id
+          enum:
+          - id
+          - title
+          - year
+          - -id
+          - -title
+          - -year
+      - name: title
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: genres
+        in: query
+        required: false
+        schema:
+          type: string
+          example: drama,action
+      operationId: getV1Movies
+    post:
+      summary: Create a movie (movies:write)
+      tags:
+      - movies
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  movie:
+                    $ref: '#/components/schemas/Movie'
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - Bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                  example: Sunrise
+                year:
+                  type: integer
+                  minimum: 1888
+                  example: 2020
+                genres:
+                  type: array
+                  items:
+                    type: string
+                  uniqueItems: true
+                  minItems: 1
+                  maxItems: 5
+                  example:
+                  - drama
+              additionalProperties: false
+              required:
+              - title
+              - year
+              - genres
+      operationId: postV1Movies
+  /v1/movies/{id}:
+    get:
+      summary: Get movie details (movies:read)
+      tags:
+      - movies
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  movie:
+                    $ref: '#/components/schemas/Movie'
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - Bearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      operationId: getV1MoviesId
+    patch:
+      summary: Edit a movie (movies:write). A stale decimal version returns 409.
+      tags:
+      - movies
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  movie:
+                    $ref: '#/components/schemas/Movie'
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - Bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                  example: Sunrise
+                year:
+                  type: integer
+                  minimum: 1888
+                  example: 2020
+                genres:
+                  type: array
+                  items:
+                    type: string
+                  uniqueItems: true
+                  minItems: 1
+                  maxItems: 5
+                  example:
+                  - drama
+              additionalProperties: false
+      parameters:
+      - name: X-Expected-Version
+        in: header
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      operationId: patchV1MoviesId
+    delete:
+      summary: Remove a movie (movies:write)
+      tags:
+      - movies
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
+      security:
+      - Bearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      operationId: deleteV1MoviesId
+  /livez:
+    get:
+      summary: livez
+      tags:
+      - Operations
+      responses:
+        '200':
+          description: OK
+      operationId: getLivez
+  /readyz:
+    get:
+      summary: readyz
+      tags:
+      - Operations
+      responses:
+        '200':
+          description: OK
+        '503':
+          description: Database unavailable
+      operationId: getReadyz
+  /metrics:
+    get:
+      summary: metrics
+      tags:
+      - Operations
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                type: string
+        '401':
+          description: Invalid metrics token
+      security:
+      - Metrics: []
+      operationId: getMetrics
+components:
+  securitySchemes:
+    Bearer:
+      type: http
+      scheme: bearer
+    Metrics:
+      type: http
+      scheme: bearer
+  schemas:
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+          example: Alex
+        email:
+          type: string
+          format: email
+          example: reader@example.org
+        created_at:
+          type: string
+          format: date-time
+        activated:
+          type: boolean
+    Movie:
+      type: object
+      properties:
+        title:
+          type: string
+          example: Sunrise
+        year:
+          type: integer
+          minimum: 1888
+          example: 2020
+        genres:
+          type: array
+          items:
+            type: string
+          uniqueItems: true
+          minItems: 1
+          maxItems: 5
+          example:
+          - drama
+        id:
+          type: integer
+          format: int64
+        version:
+          type: integer
+          format: int64
+    Token:
+      type: object
+      properties:
+        token:
+          type: string
+          minLength: 26
+          maxLength: 26
+        expiry:
+          type: string
+          format: date-time
+    Session:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        expiry:
+          type: string
+          format: date-time
+    Error:
+      type: object
+      properties:
+        code:
+          type: string
+          enum:
+          - bad_request
+          - unauthorized
+          - forbidden
+          - not_found
+          - method_not_allowed
+          - conflict
+          - validation_failed
+          - rate_limited
+          - internal_error
+          - unavailable
+        error:
+          oneOf:
+          - type: string
+          - type: object
+            additionalProperties:
+              type: string
+  responses:
+    Error:
+      description: Request failed. A validation error contains a field-to-message
+        map.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+servers:
+- url: /
+security: []

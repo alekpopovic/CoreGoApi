@@ -83,3 +83,23 @@ func TestProxyAndCORS(t *testing.T) {
 		t.Fatal(w.Result().Status)
 	}
 }
+
+func TestDocsAndErrors(t *testing.T) {
+	app := &application{}
+	app.configuration.Environment = "development"
+	handler := app.routes()
+	for _, path := range []string{"/docs", "/openapi.yaml"} {
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if w.Code != 200 || w.Body.Len() == 0 {
+			t.Fatal(path, w.Code)
+		}
+	}
+	app.configuration.Environment = "production"
+	w := httptest.NewRecorder()
+	app.routes().ServeHTTP(w, httptest.NewRequest("GET", "/docs", nil))
+	var result struct{ Code string }
+	if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil || result.Code != "not_found" || w.Code != 404 {
+		t.Fatal(w.Body.String())
+	}
+}

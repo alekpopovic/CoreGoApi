@@ -8,7 +8,7 @@ fi
 unset GOROOT
 go version
 go mod verify
-unformatted=$(gofmt -l cmd internal)
+unformatted=$(gofmt -l cmd internal docs)
 if [ -n "$unformatted" ]; then
     printf 'Run gofmt on:\n%s\n' "$unformatted" >&2
     exit 1

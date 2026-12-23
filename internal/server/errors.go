@@ -10,7 +10,7 @@ func (app *application) logError(r *http.Request, err error) {
 }
 
 func (app *application) errorResponse(w http.ResponseWriter, r *http.Request, status int, message any) {
-	env := envelope{"error": message}
+	env := envelope{"code": errorCodes[status], "error": message}
 
 	err := app.writeJSON(w, status, env, nil)
 	if err != nil {
@@ -79,4 +79,9 @@ func (app *application) inactiveAccountResponse(w http.ResponseWriter, r *http.R
 func (app *application) notPermittedResponse(w http.ResponseWriter, r *http.Request) {
 	message := "your user account doesn't have the necessary permissions to access this resource"
 	app.errorResponse(w, r, http.StatusForbidden, message)
+}
+
+var errorCodes = map[int]string{
+	400: "bad_request", 401: "unauthorized", 403: "forbidden", 404: "not_found", 405: "method_not_allowed",
+	409: "conflict", 422: "validation_failed", 429: "rate_limited", 500: "internal_error", 503: "unavailable",
 }

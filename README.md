@@ -102,3 +102,13 @@ Provide a stable, randomly generated 32-byte key encoded as standard base64 in `
 - The API emits JSON request and audit logs to stdout with request IDs. Queries over 500 ms are logged without SQL text or arguments.
 - PostgreSQL stores mail jobs with a two-minute lease. A worker sends up to five attempts per job, each with up to three SMTP attempts. Delivery is at least once and duplicates are possible. Tokens are generated at delivery time. Superseded jobs are discarded. Monitor logs for exhausted attempts. Expired tokens are removed hourly.
 - Shutdown waits up to 20 seconds for HTTP requests and the mail worker. Configure the runtime with a longer grace period.
+
+## API reference
+
+In development open [Swagger UI](http://localhost:4000/docs) or download [the OpenAPI contract](docs/openapi.yaml) from `/openapi.yaml`. The UI loads integrity-pinned Swagger assets from jsDelivr. Both routes are disabled outside development. The specification covers session, MFA, administrator, movie and operational endpoints. Additive fields can appear in v1. Breaking changes require a new URL version.
+
+For example, `GET /v1/movies?title=sunrise&genres=drama&page=1&page_size=20&sort=-year` returns `movies` and pagination `metadata`. Supply the decimal movie version in `X-Expected-Version` on PATCH to detect stale edits. On failure, read the stable `code` field and use `error` for a human-readable message or a field map.
+
+```json
+{"code":"validation_failed","error":{"page":"must be greater than zero"}}
+```

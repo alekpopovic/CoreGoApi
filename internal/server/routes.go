@@ -1,6 +1,7 @@
 package server
 
 import (
+	"api.codepop.co.rs/docs"
 	"context"
 	"crypto/subtle"
 	"net/http"
@@ -47,6 +48,9 @@ func (app *application) routes() http.Handler {
 	router.HandlerFunc("PUT", "/v1/admin/users/:id/role", app.requirePermission("users:manage", app.setRole))
 
 	mux := http.NewServeMux()
+	if app.configuration.Environment == "development" {
+		docs.Mount(mux)
+	}
 	mux.HandleFunc("GET /livez", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) })
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), time.Second)
