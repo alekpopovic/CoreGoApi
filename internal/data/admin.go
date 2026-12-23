@@ -2,6 +2,7 @@ package data
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"time"
 )
@@ -40,6 +41,16 @@ func (m Models) AdminRows(ctx context.Context, section, search, state string, af
 	var q string
 	args := []any{after}
 	switch section {
+	case "sessions":
+		q = "SELECT session_id AS id,user_id,max(expiry) AS expires FROM tokens WHERE session_id>$1 AND scope IN ('authentication','refresh') AND expiry>now() GROUP BY session_id,user_id ORDER BY session_id LIMIT 50"
+	case "keys":
+		q = "SELECT k.id,k.user_id,k.scope,k.expires FROM api_keys k JOIN users u ON k.user_id=u.id WHERE k.id>$1 AND k.version=u.version AND k.expires>now() ORDER BY k.id LIMIT 50"
+	case "permissions":
+		q = "SELECT id,actor,account,previous,assigned,created_at FROM role_history WHERE ($1::bigint=0 OR id<$1) ORDER BY id DESC LIMIT 50"
+	case "errors":
+		q = "SELECT id,method,path,status,created_at FROM audit_events WHERE status>=500 AND ($1::bigint=0 OR id<$1) ORDER BY id DESC LIMIT 50"
+	case "queue":
+		q = "SELECT id,kind,attempts,due,failed_at FROM mail_jobs WHERE id>$1 ORDER BY id LIMIT 50"
 	case "users":
 		q = `SELECT * FROM (SELECT id,name,email,CASE WHEN deleted_at IS NOT NULL THEN 'deleted' WHEN suspended_until>now() THEN 'locked' WHEN activated THEN 'active' ELSE 'pending' END AS state,ARRAY(SELECT role FROM user_roles WHERE user_id=users.id) AS roles FROM users WHERE id>$1 AND (name ILIKE '%'||$2||'%' OR email::text ILIKE '%'||$2||'%')) accounts WHERE ($3='' OR state=$3) ORDER BY id LIMIT 50`
 		args = append(args, search, state)
@@ -65,4 +76,15 @@ func (m Models) AdminRows(ctx context.Context, section, search, state string, af
 	var out json.RawMessage
 	err := m.DB.QueryRowContext(ctx, "SELECT coalesce(jsonb_agg(t),'[]') FROM ("+q+") t", args...).Scan(&out)
 	return out, err
+}
+
+func (m Models) UpdateLimits(ctx context.Context, l Limits) error {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	var name string
+	e := m.DB.QueryRowContext(ctx, `UPDATE plan_limits SET organizations=$2,resources=$3,members=$4,storage_bytes=$5 WHERE name=$1 RETURNING name`, l.Name, l.Organizations, l.Resources, l.Members, l.Bytes).Scan(&name)
+	if e == sql.ErrNoRows {
+		return ErrRecordNotFound
+	}
+	return e
 }

@@ -1,6 +1,8 @@
 package server
 
 import (
+	"api.codepop.co.rs/internal/data"
+	"context"
 	"crypto/rand"
 	_ "embed"
 	"github.com/julienschmidt/httprouter"
@@ -8,6 +10,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 )
 
 //go:embed dashboard.html
@@ -69,6 +72,8 @@ func (a *application) adminSection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input struct {
+		Owner   int64
+		Limits  data.Limits
 		ID      int64
 		Name    string
 		Enabled *bool
@@ -78,6 +83,29 @@ func (a *application) adminSection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch section {
+	case "keys", "sessions":
+		if input.Owner < 1 || input.ID < 1 {
+			a.badRequestResponse(w, r, data.ErrRecordNotFound)
+			return
+		}
+		ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		var e error
+		if section == "keys" {
+			e = a.models.RevokeKey(ctx, input.Owner, input.ID)
+		} else {
+			e = a.models.Tokens.Revoke(ctx, input.Owner, input.ID)
+		}
+		a.respond(w, r, 200, envelope{"message": "revoked"}, e)
+		return
+	case "plans":
+		l := input.Limits
+		if l.Name == "" || l.Bytes < 1 || l.Members < 1 || l.Resources < 1 || l.Organizations < 1 || l.Members > 2147483647 || l.Resources > 2147483647 || l.Organizations > 2147483647 {
+			a.errorResponse(w, r, 422, "invalid limits")
+			return
+		}
+		a.respond(w, r, 200, envelope{"message": "updated"}, a.models.UpdateLimits(ctx, l))
+		return
 	case "feature":
 		if input.Enabled == nil || !a.configuration.Features[input.Name] || input.Name == "dashboard" {
 			a.errorResponse(w, r, 422, "invalid feature")

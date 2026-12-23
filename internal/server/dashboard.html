@@ -25,6 +25,9 @@ select{font:inherit;background:#fff;border:1px solid #99afbc;padding:10px;border
 meter{width:45%;margin-left:auto}details{margin-left:auto}summary{cursor:pointer;color:#086a62}
 details button{margin:4px;font-size:14px}#details{font-size:14px}#details .row{gap:10px}
 @media(max-width:540px){main,nav{padding:14px}section,article{padding:16px}.stats{grid-template-columns:1fr 1fr}article:last-child{grid-column:1/-1}}
+@media(prefers-color-scheme:dark){
+body,select,input{color:#e2f0f5;background:#101b25}article,section{background:#172938;border-color:#354657;color:#e2f0f5}
+b,p,small,summary,#notice{color:#b8e9e2}.row{border-color:#354657}}
 </style>
 <header><nav><strong>CoreGoApi</strong><button id="refresh" hidden>Refresh</button><button id="lock" hidden>Lock panel</button></nav></header>
 <main>
@@ -38,7 +41,7 @@ details button{margin:4px;font-size:14px}#details{font-size:14px}#details .row{g
 <div class="stats"><article>Accounts<b id="accounts"></b></article><article>Organizations<b id="organizations"></b></article><article>Pending jobs<b id="pending"></b></article></div>
 <section><h2>Failed deliveries</h2><p>Up to 50 recent failures across both queues</p><div id="failures"></div></section>
 <section><h2>Insights and settings</h2>
-<div class="filters"><select aria-label="Section" id="section"><option value="performance">Response time</option><option value="audit">Audit history</option><option value="organizations">Organizations</option><option value="subscriptions">Subscriptions</option><option value="revenue">Gross payments in minor units</option><option value="plans">Plan limits</option><option value="roles">Roles and permissions</option><option value="features">Feature controls</option></select>
+<div class="filters"><select aria-label="Section" id="section"><option value="performance">Response time</option><option value="sessions">Active sessions</option><option value="keys">API keys</option><option value="queue">Mail queue</option><option value="permissions">Role changes</option><option value="errors">Write errors</option><option value="audit">Audit history</option><option value="organizations">Organizations</option><option value="subscriptions">Subscriptions</option><option value="revenue">Gross payments in minor units</option><option value="plans">Plan limits</option><option value="roles">Roles and permissions</option><option value="features">Feature controls</option></select>
 <button hidden id="create-role">Create role</button></div><div id="details"></div><button hidden id="next">Next 50</button></section>
 <section><h2>Accounts</h2><div class="filters"><input id="query" aria-label="Search accounts" placeholder="Name or email"><select id="state" aria-label="Account status"><option value="">All states</option><option>active</option><option>pending</option><option>locked</option><option>deleted</option></select><button id="search">Search</button></div><div id="users"></div><button id="more">Next 50</button></section></div>
 </main>
@@ -123,6 +126,16 @@ async function inspect(session,append=false){
  }
  for(const entry of data.rows){
  const item=row('details',Object.entries(entry).map(([k,v])=>k.replaceAll('_',' ')+' '+(v??'—')).join(' · '));
+ if(['sessions','keys'].includes(view))item.append(button('Revoke',key=>change(key,'console/'+view,'PUT',{owner:entry.user_id,id:entry.id},'Revoke '+view+' #'+entry.id)));
+ if(view==='plans')item.append(button('Edit limits',key=>{
+ const limits={...entry};
+ for(const field of ['organizations','resources','members','storage_bytes']){
+ const raw=prompt(field.replaceAll('_',' '),entry[field]);if(raw===null)return;
+ if(!Number.isSafeInteger(Number(raw))||Number(raw)<1){alert('Enter a positive integer');return}
+ limits[field]=Number(raw);
+ }
+ return change(key,'console/plans','PUT',{limits},'Update '+entry.name+' limits for all accounts');
+ }));
  if(view==='organizations')item.append(button('Rename',key=>{
  const name=prompt('Organization name',entry.name);
  if(name)return change(key,'console/organization','PUT',{id:entry.id,name},'Rename organization #'+entry.id);
@@ -157,6 +170,7 @@ async function refresh(session){
 }
 el('login').onsubmit=e=>{e.preventDefault();token=el('access').value.trim();el('access').value='';run(refresh)};
 el('lock').onclick=lock;el('refresh').onclick=()=>run(refresh);el('more').onclick=()=>run(users);
+setInterval(()=>{if(token&&!document.hidden&&!el('panel').hidden&&el('section').value==='performance')run(inspect)},15000);
 window.addEventListener('pagehide',lock);
 </script>
 </html>
