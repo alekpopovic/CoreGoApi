@@ -1,0 +1,76 @@
+package server
+
+import (
+	"api.codepop.co.rs/internal/data"
+	"database/sql"
+	"fmt"
+	"net/http/httptest"
+	"os"
+	"sort"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func TestMovieLoad(t *testing.T) {
+	if os.Getenv("COREGO_LOAD") != "1" {
+		t.Skip("make load-local")
+	}
+	f := setup(t)
+	f.register("load@example.org")
+	f.login("load@example.org")
+	_, err := f.models.DB.ExecContext(t.Context(), `INSERT INTO movies(title,year,genres) SELECT 'Sample '||i,2020,ARRAY['drama'] FROM generate_series(1,100000) i`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, cursor := range []bool{false, true} {
+		var wg sync.WaitGroup
+		durations := make([]time.Duration, 200)
+		var failed atomic.Int32
+		for worker := range 8 {
+			wg.Go(func() {
+				for i := worker; i < len(durations); i += 8 {
+					r := httptest.NewRequest("GET", fmt.Sprintf("/v1/movies?after=100&cursor=%t", cursor), nil)
+					r.Header.Set("Authorization", "Bearer "+f.bearer)
+					w := httptest.NewRecorder()
+					start := time.Now()
+					f.handler.ServeHTTP(w, r)
+					durations[i] = time.Since(start)
+					if w.Code != 200 {
+						failed.Add(1)
+					}
+				}
+			})
+		}
+		wg.Wait()
+		sort.Slice(durations, func(i, j int) bool { return durations[i] < durations[j] })
+		t.Logf("cursor=%t n=200 p95=%v p99=%v failures=%d", cursor, durations[189], durations[197], failed.Load())
+		if failed.Load() > 0 {
+			t.Fatal("load errors")
+		}
+	}
+}
+
+func BenchmarkMoviePage(b *testing.B) {
+	dsn := os.Getenv("TEST_DB_DSN")
+	if dsn == "" {
+		b.Skip("make load-local")
+	}
+	db, err := sql.Open("postgres", dsn)
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	m := data.NewModels(db)
+	for _, cursor := range []bool{false, true} {
+		b.Run(fmt.Sprintf("cursor=%t", cursor), func(b *testing.B) {
+			f := data.Filters{Page: 1, PageSize: 20, After: 100, Sort: "id", SortSafelist: []string{"id"}, Cursor: cursor}
+			for b.Loop() {
+				if _, _, err := m.Movies.GetAll(b.Context(), "", []string{}, f); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}

@@ -154,3 +154,9 @@ Permanent account deletion returns 409 while the account owns organizations. An 
 Run `make module name=products` from the repository root. Choose an unused lowercase plural name. The generator creates a model, validation test, service, repository, registered HTTP handler, paired migrations and OpenAPI paths. POST a JSON object with a name to `/v1/products`. GET `/v1/products?after=0` lists up to 50 owned records in ID order. GET, PUT and DELETE for a single record use `/v1/products/{id}`. Every operation requires an activated account and uses its ID for ownership.
 
 Run `make test-module` to test the generator in a disposable copy with PostgreSQL 16. Review the generated files before applying migrations. Add domain constraints and integration tests for unauthorized access. Run `make check`, `make coverage` and `make client`. See [Contributing](CONTRIBUTING.md), [data ownership](docs/adr/0001-data-ownership.md), [security reporting](SECURITY.md) and [changes](CHANGELOG.md).
+
+## Cursor performance
+
+Use `GET /v1/movies?cursor=true&page_size=20` and pass `metadata.next_after` as `after` until absent. This mode keeps ID order and skips the count. Omit cursor mode for page numbers and totals.
+
+Run `make load-local` for an isolated PostgreSQL 16 comparison with 100,000 movies, eight concurrent clients and 200 requests per mode. The in-process HTTP test includes authentication and race instrumentation. Use the separate k6 profile for network measurements. Its initial targets are p95 under 500 ms and p99 under one second.

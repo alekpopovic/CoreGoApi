@@ -140,3 +140,8 @@ module:
 .PHONY: test-module
 test-module:
 	scripts/test-module.sh
+
+## load-local - compare movie queries on 100k disposable rows
+.PHONY: load-local
+load-local:
+	COREGO_LOAD=1 scripts/integration.sh -run '^TestMovieLoad$$' -bench '^BenchmarkMoviePage$$' -benchtime=10x -v
