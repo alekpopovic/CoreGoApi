@@ -90,3 +90,14 @@ func (a *application) status(w http.ResponseWriter, r *http.Request) {
 	err = a.models.SetStatus(r.Context(), id, input.Until, deleted)
 	a.respond(w, r, 200, envelope{"message": "updated"}, err)
 }
+
+func (a *application) usage(w http.ResponseWriter, r *http.Request) {
+	id := a.contextGetUser(r).ID
+	limits, e := a.models.Limits(r.Context(), id, 0)
+	if e != nil {
+		a.serverErrorResponse(w, r, e)
+		return
+	}
+	usage, e := a.models.AccountUsage(r.Context(), id)
+	a.respond(w, r, 200, envelope{"limits": limits, "usage": usage, "enforced": a.configuration.Features["quotas"]}, e)
+}

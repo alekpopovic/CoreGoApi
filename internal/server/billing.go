@@ -5,6 +5,7 @@ import (
 	"errors"
 	"github.com/julienschmidt/httprouter"
 	"net/http"
+	"strconv"
 )
 
 func (a *application) billing(w http.ResponseWriter, r *http.Request) {
@@ -23,8 +24,20 @@ func (a *application) billing(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := a.contextGetUser(r)
+	if raw := r.URL.Query().Get("organization"); raw != "" {
+		id, e := strconv.ParseInt(raw, 10, 64)
+		if e != nil || id < 1 {
+			a.errorResponse(w, r, 422, "invalid organization")
+			return
+		}
+		if e = a.models.BillingOwner(r.Context(), id, u.ID); e != nil {
+			a.respond(w, r, 0, nil, e)
+			return
+		}
+		s.Organization = id
+	}
 	if r.Method == "GET" && r.URL.Path == "/v1/me/subscription" {
-		sub, err := a.models.Subscription(r.Context(), u.ID)
+		sub, err := a.models.ScopedSubscription(r.Context(), u.ID, s.Organization)
 		a.respond(w, r, 200, envelope{"subscription": sub}, err)
 		return
 	}

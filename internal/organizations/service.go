@@ -49,6 +49,11 @@ func Execute(ctx context.Context, m data.Models, u *data.User, id int64, action,
 			if e := tx.ConsumeInvite(ctx, id, u.Email, &role); e != nil {
 				return e
 			}
+			if quotas {
+				if e := tx.MemberCapacity(ctx, id); e != nil {
+					return e
+				}
+			}
 			e := tx.AddMember(ctx, id, u.ID, role)
 			return e
 		}
@@ -121,17 +126,15 @@ func checkQuota(ctx context.Context, tx data.Models, user, org int64) error {
 	if err != nil {
 		return err
 	}
-	plan, err := tx.Subscription(ctx, owner)
+	plan, err := tx.Limits(ctx, owner, org)
 	if err != nil {
 		return err
 	}
-	limit := 3
+	limit := plan.Organizations
 	if org != 0 {
-		limit = 100
+		limit = plan.Resources
 	}
-	if plan.Pro {
-		limit *= 10
-	}
+
 	if used >= limit {
 		return ErrQuota
 	}

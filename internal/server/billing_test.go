@@ -25,11 +25,11 @@ func TestPaddleSubscription(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ref, _, attempt, err := f.models.ReserveCheckout(t.Context(), u, "pri_test:")
+	ref, _, attempt, err := f.models.ReserveCheckout(t.Context(), u, "pri_test::0", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, e := f.models.ReserveCheckout(t.Context(), u, "pri_test:"); e != data.ErrEditConflict {
+	if _, _, _, e := f.models.ReserveCheckout(t.Context(), u, "pri_test::0", 0); e != data.ErrEditConflict {
 		t.Fatal("duplicate checkout")
 	}
 	if e := f.models.SaveCheckout(t.Context(), ref, "stale", "https://example.org/wrong"); e != data.ErrEditConflict {

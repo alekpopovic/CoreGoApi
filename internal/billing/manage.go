@@ -51,7 +51,7 @@ func (s Service) Manage(ctx context.Context, u *data.User, action, id string) (a
 		}
 		return response.Data.URL, nil
 	}
-	sub, customer, err := s.Models.BillingIdentity(ctx, u.ID)
+	sub, customer, err := s.Models.BillingIdentity(ctx, u.ID, s.Organization)
 	if err != nil {
 		return nil, err
 	}

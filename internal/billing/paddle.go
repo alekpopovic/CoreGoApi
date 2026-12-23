@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"time"
 )
 
@@ -19,14 +20,15 @@ var ErrSignature = errors.New("invalid notification signature")
 var ErrPayload = errors.New("invalid subscription event")
 
 type Service struct {
-	Models    data.Models
-	Config    config.Paddle
-	Transport http.RoundTripper
-	Discount  string
+	Models       data.Models
+	Config       config.Paddle
+	Transport    http.RoundTripper
+	Discount     string
+	Organization int64
 }
 
 func (s Service) Checkout(ctx context.Context, user *data.User) (string, error) {
-	ref, link, attempt, err := s.Models.ReserveCheckout(ctx, user, s.Config.Price+":"+s.Discount)
+	ref, link, attempt, err := s.Models.ReserveCheckout(ctx, user, s.Config.Price+":"+s.Discount+":"+strconv.FormatInt(s.Organization, 10), s.Organization)
 	if err != nil || link != "" {
 		return link, err
 	}
@@ -134,5 +136,5 @@ func (s Service) apply(ctx context.Context, e event) error {
 	if !matched {
 		d.Status = "unrecognized_plan"
 	}
-	return s.Models.ApplySubscription(ctx, d.Custom.Reference, d.ID, e.ID, d.Status, d.Customer, d.Period.Until, e.At)
+	return s.Models.ApplySubscription(ctx, d.Custom.Reference, d.ID, e.ID, d.Status, d.Customer, d.Custom.Attempt, d.Period.Until, e.At)
 }

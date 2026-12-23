@@ -16,10 +16,13 @@ type Subscription struct {
 }
 
 func (m Models) Subscription(ctx context.Context, id int64) (Subscription, error) {
+	return m.ScopedSubscription(ctx, id, 0)
+}
+func (m Models) ScopedSubscription(ctx context.Context, id, org int64) (Subscription, error) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	var s Subscription
-	err := m.Users.DB.QueryRowContext(ctx, `SELECT status,valid_until,status IN ('active','trialing') AND coalesce(valid_until>now(),false) AS pro FROM subscriptions WHERE user_id=$1 ORDER BY pro DESC,occurred_at DESC LIMIT 1`, id).Scan(&s.Status, &s.Until, &s.Pro)
+	err := m.Users.DB.QueryRowContext(ctx, `SELECT status,valid_until,status IN ('active','trialing') AND coalesce(valid_until>now(),false) AS pro FROM subscriptions WHERE user_id=$1 AND organization=$2 ORDER BY pro DESC,occurred_at DESC LIMIT 1`, id, org).Scan(&s.Status, &s.Until, &s.Pro)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Subscription{Status: "free"}, nil
 	}
@@ -27,12 +30,17 @@ func (m Models) Subscription(ctx context.Context, id int64) (Subscription, error
 }
 
 // Reserve one checkout per account. Provider calls run outside the transaction.
-func (m Models) ReserveCheckout(ctx context.Context, u *User, selection string) (ref, link, attempt string, err error) {
+func (m Models) ReserveCheckout(ctx context.Context, u *User, selection string, org int64) (ref, link, attempt string, err error) {
 	err = m.Transaction(ctx, func(tx Models) error {
 		if e := tx.Users.Lock(ctx, u); e != nil {
 			return e
 		}
-		s, e := tx.Subscription(ctx, u.ID)
+		if org > 0 {
+			if e := tx.BillingOwner(ctx, org, u.ID); e != nil {
+				return e
+			}
+		}
+		s, e := tx.ScopedSubscription(ctx, u.ID, org)
 		if e != nil {
 			return e
 		}
@@ -57,6 +65,9 @@ func (m Models) ReserveCheckout(ctx context.Context, u *User, selection string) 
 		attempt = rand.Text()
 		link = ""
 		_, e = db.ExecContext(ctx, "UPDATE billing_accounts SET attempt=$2,selection=$3,checkout_url=NULL,reserved_until=now()+interval '30 minutes' WHERE user_id=$1", u.ID, attempt, selection)
+		if e == nil {
+			_, e = db.ExecContext(ctx, "INSERT INTO checkout_scopes(attempt,reference,organization) VALUES($1,$2,$3)", attempt, ref, org)
+		}
 		return e
 	})
 	return
@@ -74,7 +85,7 @@ func (m Models) SaveCheckout(ctx context.Context, ref, attempt, link string) err
 	}
 	return err
 }
-func (m Models) ApplySubscription(ctx context.Context, ref, sub, event, status, customer string, until *time.Time, at time.Time) error {
+func (m Models) ApplySubscription(ctx context.Context, ref, sub, event, status, customer, attempt string, until *time.Time, at time.Time) error {
 	return m.Transaction(ctx, func(tx Models) error {
 		db := tx.Users.DB
 		var id int64
@@ -85,8 +96,8 @@ func (m Models) ApplySubscription(ctx context.Context, ref, sub, event, status, 
 		if err != nil {
 			return err
 		}
-		res, err := db.ExecContext(ctx, `INSERT INTO subscriptions(id,user_id,event_id,status,valid_until,occurred_at,customer) VALUES($1,$2,$3,$4,$5,$6,$7)
-ON CONFLICT(id) DO UPDATE SET customer=$7,event_id=$3,status=$4,valid_until=$5,occurred_at=$6 WHERE subscriptions.user_id=$2 AND subscriptions.occurred_at<$6 AND subscriptions.event_id<>$3`, sub, id, event, status, until, at, customer)
+		res, err := db.ExecContext(ctx, `INSERT INTO subscriptions(id,user_id,event_id,status,valid_until,occurred_at,customer,organization) VALUES($1,$2,$3,$4,$5,$6,$7,coalesce((SELECT organization FROM checkout_scopes WHERE reference=$8 AND attempt=$9),0))
+ON CONFLICT(id) DO UPDATE SET customer=$7,event_id=$3,status=$4,valid_until=$5,occurred_at=$6 WHERE subscriptions.user_id=$2 AND subscriptions.occurred_at<$6 AND subscriptions.event_id<>$3`, sub, id, event, status, until, at, customer, ref, attempt)
 		if err != nil {
 			return err
 		}
@@ -94,7 +105,7 @@ ON CONFLICT(id) DO UPDATE SET customer=$7,event_id=$3,status=$4,valid_until=$5,o
 		if err != nil || n == 0 {
 			return err
 		}
-		_, err = db.ExecContext(ctx, "UPDATE billing_accounts SET checkout_url=NULL,attempt=NULL,reserved_until=NULL WHERE user_id=$1", id)
+		_, err = db.ExecContext(ctx, "UPDATE billing_accounts SET checkout_url=NULL,attempt=NULL,reserved_until=NULL WHERE user_id=$1 AND attempt=$2", id, attempt)
 		return err
 	})
 }

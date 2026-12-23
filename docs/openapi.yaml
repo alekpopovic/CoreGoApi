@@ -6,9 +6,18 @@ info:
     sending an access token. The v1 contract accepts additive fields. Breaking changes
     use a new URL version. Accept-Language sr selects Serbian Latin for supported messages with English fallback. Error codes remain stable.
 paths:
+  /v1/me/usage:
+    get:
+      operationId: accountUsage
+      summary: View measured account usage and configured limits
+      security: [{Bearer: []}]
+      responses:
+        '200': {description: Success}
+        default: {$ref: '#/components/responses/Error'}
   /v1/me/portal:
     post:
       operationId: portal
+      parameters: [{name: organization, in: query, description: Bill an owned organization, schema: {type: integer, minimum: 1}}]
       summary: Create a Paddle customer portal session
       security: [{Bearer: []}]
       requestBody: {content: {application/json: {schema: {type: object}}}}
@@ -129,6 +138,7 @@ paths:
   /v1/me/checkout:
     post:
       operationId: sandboxCheckout
+      parameters: [{name: organization, in: query, description: Bill an owned organization, schema: {type: integer, minimum: 1}}]
       requestBody: {content: {application/json: {schema: {type: object, properties: {plan: {type: string, enum: [monthly, annual]}, coupon: {type: string}}}}}}
       summary: Start or reuse a Paddle Sandbox checkout (billing feature)
       security: [{Bearer: []}]
@@ -144,6 +154,7 @@ paths:
   /v1/me/subscription:
     delete:
       operationId: cancelSubscription
+      parameters: [{name: organization, in: query, description: Bill an owned organization, schema: {type: integer, minimum: 1}}]
       summary: Cancel at the end of this billing period
       security: [{Bearer: []}]
       responses:
@@ -151,6 +162,7 @@ paths:
         default: {$ref: '#/components/responses/Error'}
     put:
       operationId: changeSubscription
+      parameters: [{name: organization, in: query, description: Bill an owned organization, schema: {type: integer, minimum: 1}}]
       summary: Select monthly or annual plan with next-period proration
       security: [{Bearer: []}]
       requestBody: {content: {application/json: {schema: {type: object}}}}
@@ -159,6 +171,7 @@ paths:
         default: {$ref: '#/components/responses/Error'}
     get:
       operationId: getSubscription
+      parameters: [{name: organization, in: query, description: Bill an owned organization, schema: {type: integer, minimum: 1}}]
       summary: Read current account subscription (billing feature)
       security: [{Bearer: []}]
       responses:

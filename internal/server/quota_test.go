@@ -11,6 +11,7 @@ func TestConcurrentQuotas(t *testing.T) {
 	f.configuration.Features = map[string]bool{"quotas": true}
 	f.register("limits@example.org")
 	f.login("limits@example.org")
+	f.request("GET", "/v1/me/usage", "", 200)
 	u, err := f.models.Users.GetByEmail(t.Context(), "limits@example.org")
 	if err != nil {
 		t.Fatal(err)

@@ -7,11 +7,6 @@ import (
 	"time"
 )
 
-func (m Models) SaveFile(ctx context.Context, key string, owner int64, public bool, mime string, content []byte, remote bool, expiry any) (sql.Result, error) {
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	return m.Users.DB.ExecContext(ctx, "INSERT INTO files VALUES($1,$2,$3,$4,$5,$6,$7)", key, owner, public, mime, content, remote, expiry)
-}
 func (m Models) ReadFile(ctx context.Context, key string, owner int64, content *[]byte, mime *string, remote *bool) error {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()

@@ -40,6 +40,7 @@ func (a *application) upload(w http.ResponseWriter, r *http.Request) {
 	if q.Get("temporary") == "true" {
 		expiry = time.Now().Add(24 * time.Hour)
 	}
+	size := int64(len(b))
 	remote := storage.Configured()
 	if remote {
 		if err = storage.Put(r.Context(), id, mime, b); err != nil {
@@ -48,7 +49,7 @@ func (a *application) upload(w http.ResponseWriter, r *http.Request) {
 		}
 		b = nil
 	}
-	_, err = a.models.SaveFile(r.Context(), id, a.contextGetUser(r).ID, q.Get("public") == "true", mime, b, remote, expiry)
+	err = a.models.StoreUpload(r.Context(), a.contextGetUser(r), size, a.configuration.Features["quotas"], id, mime, q.Get("public") == "true", remote, b, expiry)
 	if err != nil && remote {
 		_ = storage.Delete(r.Context(), id)
 	}

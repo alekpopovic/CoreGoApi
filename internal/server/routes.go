@@ -20,6 +20,7 @@ func (app *application) routes() http.Handler {
 	}
 	app.organizationRoutes(router)
 	app.passkeyRoutes(router)
+	router.HandlerFunc("GET", "/v1/me/usage", app.requireActivatedUser(app.usage))
 	for _, method := range []string{"GET", "POST"} {
 		router.HandlerFunc(method, "/v1/me/devices", app.requireActivatedUser(app.devices))
 	}
