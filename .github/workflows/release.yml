@@ -1,0 +1,74 @@
+name: Tagged release
+on:
+  push:
+    tags: ['v*.*.*']
+permissions:
+  contents: read
+concurrency: release
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
+    outputs:
+      image: ${{ steps.publish.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-go@v5
+        with: {go-version-file: go.mod}
+      - run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          make check tools lint vuln coverage docker-build smoke
+      - uses: aquasecurity/trivy-action@0.33.1
+        with:
+          image-ref: coregoapi:local
+          severity: CRITICAL,HIGH
+          exit-code: '1'
+      - uses: anchore/sbom-action@v0
+        with:
+          image: coregoapi:local
+          output-file: sbom.spdx.json
+      - id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          name=ghcr.io/${GITHUB_REPOSITORY,,}
+          docker tag coregoapi:local "$name:$GITHUB_REF_NAME"
+          docker push "$name:$GITHUB_REF_NAME"
+          ref=$(docker inspect "$name:$GITHUB_REF_NAME" -f '{{index .RepoDigests 0}}')
+          echo "image=$ref" >> "$GITHUB_OUTPUT"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "digest=${ref#*@}" >> "$GITHUB_OUTPUT"
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: ${{ steps.publish.outputs.name }}
+          subject-digest: ${{ steps.publish.outputs.digest }}
+          push-to-registry: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" sbom.spdx.json --generate-notes --verify-tag
+  staging:
+    needs: publish
+    environment: staging
+    runs-on: [self-hosted, corego-staging]
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: scripts/rollout.sh
+        env:
+          API_IMAGE: ${{ needs.publish.outputs.image }}
+  production:
+    needs: [publish, staging]
+    environment: production
+    runs-on: [self-hosted, corego-production]
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: scripts/rollout.sh
+        env:
+          API_IMAGE: ${{ needs.publish.outputs.image }}
