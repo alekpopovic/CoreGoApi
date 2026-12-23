@@ -36,6 +36,7 @@ func (app *application) routes() http.Handler {
 		for _, method := range []string{"GET", "POST"} {
 			router.HandlerFunc(method, "/v1/me/keys", app.requirePermission("movies:read", app.keys))
 		}
+		router.HandlerFunc("PUT", "/v1/me/keys/:id", app.requirePermission("movies:read", app.keys))
 		router.HandlerFunc("DELETE", "/v1/me/keys/:id", app.requireActivatedUser(app.keys))
 	}
 	for _, method := range []string{"GET", "PUT"} {
