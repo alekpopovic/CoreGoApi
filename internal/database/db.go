@@ -13,6 +13,11 @@ import (
 )
 
 func Open(conf config.Config) (*sql.DB, error) {
+	duration, err := time.ParseDuration(conf.DB.MaxIdleTime)
+	if err != nil {
+		return nil, err
+	}
+
 	driver, err := querypulse.Register(
 		"postgres",
 		querypulse.Options{
@@ -34,11 +39,6 @@ func Open(conf config.Config) (*sql.DB, error) {
 
 	db.SetMaxOpenConns(conf.DB.MaxOpenConns)
 	db.SetMaxIdleConns(conf.DB.MaxIdleConns)
-
-	duration, err := time.ParseDuration(conf.DB.MaxIdleTime)
-	if err != nil {
-		return nil, err
-	}
 
 	db.SetConnMaxIdleTime(duration)
 

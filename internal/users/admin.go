@@ -9,6 +9,16 @@ import (
 )
 
 func SetRoles(ctx context.Context, m data.Models, id int64, roles []string) error {
+	if len(roles) == 0 {
+		return ErrRole
+	}
+	seen := make(map[string]bool)
+	for _, role := range roles {
+		if role == "" || seen[role] {
+			return ErrRole
+		}
+		seen[role] = true
+	}
 	return m.Transaction(ctx, func(tx data.Models) error {
 		res, err := tx.Users.DB.ExecContext(ctx, "UPDATE users SET version=version+1 WHERE id=$1", id)
 		if err != nil {

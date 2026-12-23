@@ -21,6 +21,7 @@ func TestAnonymousRoutes(t *testing.T) {
 		want   int
 	}{
 		{http.MethodGet, "/v1/healthcheck", http.StatusOK},
+		{http.MethodPost, "/v1/admin/deliveries/1/retry", http.StatusUnauthorized},
 		{http.MethodGet, "/v1/movies", http.StatusUnauthorized},
 		{http.MethodGet, "/v1/movies/1", http.StatusUnauthorized},
 		{http.MethodPost, "/v1/movies", http.StatusUnauthorized},
