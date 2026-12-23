@@ -40,14 +40,29 @@ func (w Worker) notice(ctx context.Context) {
 	var channel, message, email string
 	var sub []byte
 	var enabled bool
+	var attempt int
 	err := w.Models.DB.QueryRowContext(ctx, `WITH job AS (
  UPDATE deliveries SET due=now()+interval '2 minutes'*power(2,attempts),attempts=attempts+1
- WHERE id=(SELECT id FROM deliveries WHERE sent IS NULL AND attempts<5 AND due<=now() ORDER BY due LIMIT 1 FOR UPDATE SKIP LOCKED)
+ WHERE id=(SELECT id FROM deliveries WHERE sent IS NULL AND failed_at IS NULL AND due<=now() ORDER BY due,id LIMIT 1 FOR UPDATE SKIP LOCKED)
  RETURNING *)
- SELECT j.id,n.user_id,j.channel,n.message,u.email,p.push,coalesce(p.email,true) FROM job j JOIN notices n ON n.id=j.notice_id JOIN users u ON u.id=n.user_id LEFT JOIN notification_prefs p ON p.user_id=u.id`).Scan(&id, &user, &channel, &message, &email, &sub, &enabled)
+ SELECT j.attempts,j.id,n.user_id,j.channel,n.message,u.email,p.push,coalesce(p.email,true) FROM job j JOIN notices n ON n.id=j.notice_id JOIN users u ON u.id=n.user_id LEFT JOIN notification_prefs p ON p.user_id=u.id`).Scan(&attempt, &id, &user, &channel, &message, &email, &sub, &enabled)
 	if err != nil {
 		return
 	}
+	reason := "attempts exhausted"
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+		defer cancel()
+		_, e := w.Models.DB.ExecContext(ctx, `UPDATE deliveries SET last_error=NULLIF($3,''),sent=CASE WHEN $3='' THEN now() END,
+failed_at=CASE WHEN $3<>'' AND attempts>=5 THEN now() END WHERE id=$1 AND attempts=$2 AND sent IS NULL`, id, attempt, reason)
+		if e != nil {
+			w.Logger.Error("delivery status update failed", "id", id)
+		}
+	}()
+	if attempt > 5 {
+		return
+	}
+	reason = "invalid destination"
 	client := &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	var res *http.Response
 	body, _ := json.Marshal(map[string]any{"event": "new_device", "message": message, "user_id": user, "delivery_id": id})
@@ -71,13 +86,15 @@ func (w Worker) notice(ctx context.Context) {
 		req.Header.Set("Authorization", "Bearer "+os.Getenv("NOTIFICATION_SECRET"))
 		res, err = client.Do(req)
 	}
+	reason = "transport failed"
 	if res != nil {
 		_ = res.Body.Close()
 		if res.StatusCode/100 != 2 {
+			reason = "provider rejected request"
 			return
 		}
 	}
 	if err == nil {
-		_, _ = w.Models.DB.ExecContext(ctx, "UPDATE deliveries SET sent=now() WHERE id=$1", id)
+		reason = ""
 	}
 }

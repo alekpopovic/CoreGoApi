@@ -95,6 +95,12 @@ func (app *application) scrape(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(503)
 		return
 	}
+	dead, pending, err := app.models.DeliveryCounts(r.Context())
+	if err != nil {
+		w.WriteHeader(503)
+		return
+	}
+	_, _ = fmt.Fprintf(w, "corego_failed_deliveries %d\ncorego_pending_deliveries %d\n", dead, pending)
 	var mem runtime.MemStats
 	runtime.ReadMemStats(&mem)
 	_, _ = fmt.Fprintf(w, "corego_failed_jobs %d\ncorego_pending_jobs %d\ncorego_goroutines %d\ncorego_heap_bytes %d\n", failed, queued, runtime.NumGoroutine(), mem.HeapAlloc)

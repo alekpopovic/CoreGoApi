@@ -6,6 +6,16 @@ info:
     sending an access token. The v1 contract accepts additive fields. Breaking changes
     use a new URL version.
 paths:
+  /v1/admin/deliveries/{id}/retry:
+    post:
+      summary: Requeue a failed notification (users:manage)
+      operationId: retryDelivery
+      security: [{Bearer: []}]
+      parameters: [{name: id, in: path, required: true, schema: {type: integer, minimum: 1}}]
+      responses:
+        '200': {description: Queued}
+        '404': {description: No failed delivery with this ID}
+        default: {$ref: '#/components/responses/Error'}
   /v1/tokens/oidc:
     post:
       summary: Federated login

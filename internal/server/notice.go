@@ -35,3 +35,12 @@ func (a *application) notices(w http.ResponseWriter, r *http.Request) {
 	_, err := a.models.DB.ExecContext(r.Context(), "INSERT INTO notification_prefs VALUES($1,$2,$3) ON CONFLICT(user_id) DO UPDATE SET email=$2,push=$3", id, input.Email, sub)
 	a.respond(w, r, 200, envelope{"message": "saved"}, err)
 }
+
+func (a *application) retryDelivery(w http.ResponseWriter, r *http.Request) {
+	id, err := a.readIDParam(r)
+	if err != nil {
+		a.notFoundResponse(w, r)
+		return
+	}
+	a.respond(w, r, 200, envelope{"message": "queued"}, a.models.RetryDelivery(r.Context(), id))
+}
