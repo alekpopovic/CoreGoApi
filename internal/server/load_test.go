@@ -46,6 +46,9 @@ func TestMovieLoad(t *testing.T) {
 		wg.Wait()
 		sort.Slice(durations, func(i, j int) bool { return durations[i] < durations[j] })
 		t.Logf("cursor=%t n=200 p95=%v p99=%v failures=%d", cursor, durations[189], durations[197], failed.Load())
+		if durations[189] > 500*time.Millisecond || durations[197] > time.Second {
+			t.Error("movie read latency exceeded p95 or p99 budget")
+		}
 		if failed.Load() > 0 {
 			t.Fatal("load errors")
 		}

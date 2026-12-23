@@ -119,7 +119,7 @@ Build locally with `make docker-build smoke`. See [deployment and recovery](docs
 
 ## Performance and regression checks
 
-`make coverage` reports both total internal statement coverage and domain coverage for auth, data, movies, users and validator. The domain target is 80%. Integration tests include concurrent refresh attempts, session ownership, role changes, account deletion, mail retry leases and stale mail suppression. To compare handler overhead locally run the following command with the same Go version and machine before and after a change.
+`make coverage` reports both total internal statement coverage and domain coverage for auth, data, movies, users and validator. CI uses `make coverage-ci` with floors of 65% overall, 73% for these domain packages and 74% for the combined auth and billing services. Run `make coverage-target` to measure the longer-term goals of 85%, 90% and 95% respectively. CI also checks Redis and fails local movie load tests above 500 ms p95 or 1 s p99. Integration tests include concurrent refresh attempts, session ownership, role changes, account deletion, mail retry leases and stale mail suppression. To compare handler overhead locally run the following command with the same Go version and machine before and after a change.
 
 ```sh
 mise exec -- go test -run '^$' -bench=BenchmarkHealth -benchmem -count=5 ./internal/server

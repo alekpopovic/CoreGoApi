@@ -6,6 +6,12 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    services:
+      redis:
+        image: redis:7.4-alpine
+        ports: ['6379:6379']
+    env:
+      TEST_REDIS_URL: redis://127.0.0.1:6379
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -16,7 +22,8 @@ jobs:
       - run: make check
       - run: npx --yes @redocly/cli@2.98.0 lint --extends=minimal docs/openapi.yaml
       - run: make tools lint vuln
-      - run: make coverage
+      - run: make coverage-ci
+      - run: make load-local
       - uses: actions/upload-artifact@v4
         with:
           name: coverage

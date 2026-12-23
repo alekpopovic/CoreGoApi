@@ -145,3 +145,11 @@ test-module:
 .PHONY: load-local
 load-local:
 	COREGO_LOAD=1 scripts/integration.sh -run '^TestMovieLoad$$' -bench '^BenchmarkMoviePage$$' -benchtime=10x -v
+
+.PHONY: coverage-ci coverage-target
+## coverage-ci - enforce current coverage floors with integration tests
+coverage-ci: coverage
+	scripts/coverage.sh 65 73 74
+## coverage-target - check release goals for total, domain and auth/billing coverage
+coverage-target: coverage
+	scripts/coverage.sh 85 90 95
