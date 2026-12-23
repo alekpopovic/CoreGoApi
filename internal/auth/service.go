@@ -21,6 +21,7 @@ var ErrInvalid = errors.New("invalid credentials")
 
 type Service struct {
 	Models        data.Models
+	Brand         string
 	Key, Previous []byte
 	now           func() time.Time
 }
@@ -42,14 +43,11 @@ func (s Service) locked(ctx context.Context, u *data.User, fn func(data.Models) 
 func (s Service) Login(ctx context.Context, u *data.User, code string) (*data.Credentials, error) {
 	var pair *data.Credentials
 	err := s.locked(ctx, u, func(tx data.Models) error {
-		var secret []byte
-		var last int64
-		err := tx.Users.DB.QueryRowContext(ctx, "SELECT secret,last_step FROM authenticators WHERE user_id=$1 AND enabled", u.ID).Scan(&secret, &last)
+		secret, last, err := tx.Users.Authenticator(ctx, u.ID, true)
 		if err == nil {
 			if len(code) > 10 {
 				hash := sha256.Sum256([]byte(code))
-				var used int
-				err = tx.Users.DB.QueryRowContext(ctx, "DELETE FROM recovery_codes WHERE user_id=$1 AND hash=$2 RETURNING 1", u.ID, hash[:]).Scan(&used)
+				err = tx.Users.ConsumeRecovery(ctx, u.ID, hash[:])
 				if errors.Is(err, sql.ErrNoRows) {
 					return ErrInvalid
 				}
@@ -64,7 +62,7 @@ func (s Service) Login(ctx context.Context, u *data.User, code string) (*data.Cr
 				if step <= last {
 					return ErrInvalid
 				}
-				if _, err = tx.Users.DB.ExecContext(ctx, "UPDATE authenticators SET last_step=$2 WHERE user_id=$1", u.ID, step); err != nil {
+				if err = tx.Users.AcceptStep(ctx, u.ID, step); err != nil {
 					return err
 				}
 			}
@@ -92,8 +90,7 @@ func (s Service) Rotate(ctx context.Context, plain string) (*data.Credentials, e
 		if err != nil {
 			return err
 		}
-		var deadline time.Time
-		err = tx.Users.DB.QueryRowContext(ctx, "SELECT deadline FROM tokens WHERE hash=$1 AND deadline>now()", hash[:]).Scan(&deadline)
+		deadline, err := tx.Tokens.RefreshDeadline(ctx, hash[:])
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrInvalid
 		}
@@ -113,14 +110,7 @@ func (s Service) Rotate(ctx context.Context, plain string) (*data.Credentials, e
 		if pair.Refresh.Expiry.After(deadline) {
 			pair.Refresh.Expiry = deadline
 		}
-		if _, err = tx.Users.DB.ExecContext(ctx, "UPDATE tokens SET deadline=$1,expiry=least(expiry,$1) WHERE session_id=$2", deadline, pair.SessionID); err != nil {
-			return err
-		}
-		if _, err = tx.Users.DB.ExecContext(ctx, "UPDATE refresh_history SET session_id=$1 WHERE session_id=$2", pair.SessionID, id); err != nil {
-			return err
-		}
-		_, err = tx.Users.DB.ExecContext(ctx, "INSERT INTO refresh_history VALUES($1,$2,$3,$4)", hash[:], u.ID, pair.SessionID, deadline)
-		return err
+		return tx.Tokens.RecordRotation(ctx, hash[:], u.ID, id, pair.SessionID, deadline)
 	})
 	if errors.Is(err, data.ErrRecordNotFound) {
 		s.replay(ctx, hash[:])
@@ -128,7 +118,7 @@ func (s Service) Rotate(ctx context.Context, plain string) (*data.Credentials, e
 	return pair, err
 }
 func (s Service) replay(ctx context.Context, hash []byte) {
-	_, _ = s.Models.DB.ExecContext(ctx, `DELETE FROM tokens WHERE session_id IN (SELECT session_id FROM refresh_history WHERE hash=$1 AND deadline>now())`, hash)
+	_ = s.Models.Tokens.RevokeReplay(context.WithoutCancel(ctx), hash)
 }
 func (s Service) vault() (cipher.AEAD, error) {
 	block, err := aes.NewCipher(s.Key)
@@ -143,22 +133,17 @@ func (s Service) Enroll(ctx context.Context, u *data.User) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	key, err := totp.Generate(totp.GenerateOpts{Issuer: "CoreGoApi", AccountName: u.Email})
+	issuer := s.Brand
+	if issuer == "" {
+		issuer = "CoreGoApi"
+	}
+	key, err := totp.Generate(totp.GenerateOpts{Issuer: issuer, AccountName: u.Email})
 	if err != nil {
 		return "", err
 	}
 	encrypted := vault.Seal(nil, nil, []byte(key.Secret()), []byte(strconv.FormatInt(u.ID, 10)))
 	err = s.locked(ctx, u, func(tx data.Models) error {
-		result, err := tx.Users.DB.ExecContext(ctx, `INSERT INTO authenticators(user_id,secret) VALUES ($1,$2)
- ON CONFLICT(user_id) DO UPDATE SET secret=EXCLUDED.secret WHERE NOT authenticators.enabled`, u.ID, encrypted)
-		if err != nil {
-			return err
-		}
-		n, err := result.RowsAffected()
-		if n == 0 {
-			return data.ErrEditConflict
-		}
-		return err
+		return tx.Users.EnrollAuthenticator(ctx, u.ID, encrypted)
 	})
 	return key.URL(), err
 }
@@ -200,9 +185,7 @@ func (s Service) verify(ctx context.Context, tx data.Models, id int64, secret []
 
 func (s Service) SetMFA(ctx context.Context, u *data.User, code string, enable bool, output ...*[]string) error {
 	return s.locked(ctx, u, func(tx data.Models) error {
-		var secret []byte
-		var last int64
-		err := tx.Users.DB.QueryRowContext(ctx, "SELECT secret,last_step FROM authenticators WHERE user_id=$1 AND enabled<>$2", u.ID, enable).Scan(&secret, &last)
+		secret, last, err := tx.Users.Authenticator(ctx, u.ID, !enable)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrInvalid
 		}
@@ -216,25 +199,17 @@ func (s Service) SetMFA(ctx context.Context, u *data.User, code string, enable b
 		if step <= last {
 			return ErrInvalid
 		}
-		if enable {
-			if len(output) > 0 {
-				for range 8 {
-					c := rand.Text()
-					hash := sha256.Sum256([]byte(c))
-					if _, err = tx.Users.DB.ExecContext(ctx, "INSERT INTO recovery_codes VALUES ($1,$2)", u.ID, hash[:]); err != nil {
-						return err
-					}
-					*output[0] = append(*output[0], c)
+		if enable && len(output) > 0 {
+			for range 8 {
+				c := rand.Text()
+				hash := sha256.Sum256([]byte(c))
+				if err = tx.Users.AddRecovery(ctx, u.ID, hash[:]); err != nil {
+					return err
 				}
+				*output[0] = append(*output[0], c)
 			}
-			_, err = tx.Users.DB.ExecContext(ctx, "UPDATE authenticators SET enabled=true,last_step=$2 WHERE user_id=$1", u.ID, step)
-		} else {
-			_, err = tx.Users.DB.ExecContext(ctx, "DELETE FROM authenticators WHERE user_id=$1", u.ID)
 		}
-		if err != nil {
-			return err
-		}
-		if _, err = tx.Users.DB.ExecContext(ctx, "UPDATE users SET version=version+1 WHERE id=$1", u.ID); err != nil {
+		if err = tx.Users.SetAuthenticator(ctx, u.ID, step, enable); err != nil {
 			return err
 		}
 		return tx.Tokens.RevokeAll(ctx, u.ID)

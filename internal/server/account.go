@@ -13,7 +13,7 @@ import (
 )
 
 func (app *application) authService() auth.Service {
-	return auth.Service{Models: app.models, Key: app.configuration.MFAKey, Previous: app.configuration.PreviousMFAKey}
+	return auth.Service{Models: app.models, Brand: app.configuration.Brand, Key: app.configuration.MFAKey, Previous: app.configuration.PreviousMFAKey}
 }
 
 func (app *application) respond(w http.ResponseWriter, r *http.Request, status int, body envelope, err error) {
