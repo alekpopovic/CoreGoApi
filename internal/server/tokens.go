@@ -68,6 +68,7 @@ func (app *application) createAuthenticationTokenHandler(w http.ResponseWriter, 
 
 	pair, err := app.authService().Login(r.Context(), user, input.Code)
 	if err == nil {
+		_, _ = app.models.DB.ExecContext(r.Context(), "INSERT INTO login_history(user_id,device) VALUES($1,$2)", user.ID, r.UserAgent())
 		_, _ = app.models.DB.ExecContext(r.Context(), "DELETE FROM login_attempts WHERE account=lower($1)", input.Email)
 	}
 	app.credentials(w, r, pair, err)

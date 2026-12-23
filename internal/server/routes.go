@@ -13,6 +13,12 @@ import (
 
 func (app *application) routes() http.Handler {
 	router := httprouter.New()
+	router.HandlerFunc("GET", "/v1/me/export", app.requireActivatedUser(app.profile))
+	router.HandlerFunc("PUT", "/v1/me/settings", app.requireActivatedUser(app.profile))
+	for _, method := range []string{"POST", "PUT"} {
+		router.HandlerFunc(method, "/v1/me/email", app.requireActivatedUser(app.profile))
+	}
+	router.HandlerFunc("PUT", "/v1/admin/users/:id/status", app.requirePermission("users:manage", app.status))
 	router.HandlerFunc("POST", "/v1/admin/roles", app.requirePermission("users:manage", app.createRole))
 
 	router.NotFound = http.HandlerFunc(app.notFoundResponse)

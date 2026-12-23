@@ -119,7 +119,7 @@ func (m UserModel) GetByEmail(ctx context.Context, email string) (*User, error) 
 	query := `
         SELECT id, created_at, name, email, password_hash, activated, version
         FROM users
-        WHERE email = $1`
+        WHERE email = $1 AND deleted_at IS NULL AND (suspended_until IS NULL OR suspended_until<=now())`
 
 	var user User
 
@@ -195,7 +195,7 @@ func (m UserModel) GetForToken(ctx context.Context, tokenScope, tokenPlaintext s
         ON users.id = tokens.user_id
         WHERE tokens.hash = $1
         AND tokens.scope = $2 
-        AND tokens.expiry > $3`
+        AND tokens.expiry > $3 AND users.deleted_at IS NULL AND (users.suspended_until IS NULL OR users.suspended_until<=now())`
 
 	args := []any{tokenHash[:], tokenScope, time.Now()}
 
