@@ -3,6 +3,8 @@ package server
 import (
 	"api.codepop.co.rs/internal/storage"
 	"crypto/rand"
+	"database/sql"
+	"errors"
 	"github.com/julienschmidt/httprouter"
 	"io"
 	"net/http"
@@ -48,8 +50,11 @@ func (a *application) download(w http.ResponseWriter, r *http.Request) {
 	var mime string
 	var remote bool
 	err := a.models.DB.QueryRowContext(r.Context(), "SELECT content,mime,remote FROM files WHERE id=$1 AND owner IS NOT NULL AND (public OR owner=$2) AND (expires IS NULL OR expires>now())", id, a.contextGetUser(r).ID).Scan(&b, &mime, &remote)
-	if err != nil {
+	if errors.Is(err, sql.ErrNoRows) {
 		a.notFoundResponse(w, r)
+		return
+	} else if err != nil {
+		a.serverErrorResponse(w, r, err)
 		return
 	}
 	if remote {
@@ -74,6 +79,9 @@ func (a *application) deleteFile(w http.ResponseWriter, r *http.Request) {
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		a.notFoundResponse(w, r)
+		return
+	} else if err != nil {
+		a.serverErrorResponse(w, r, err)
 		return
 	}
 	w.WriteHeader(204)

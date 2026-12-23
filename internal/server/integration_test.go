@@ -351,6 +351,7 @@ func TestIdempotentCreate(t *testing.T) {
 func TestReadinessOnClosedPool(t *testing.T) {
 	f := setup(t)
 	_ = f.models.DB.Close()
+	f.request("GET", "/v1/files/missing", "", 500)
 	w := httptest.NewRecorder()
 	f.handler.ServeHTTP(w, httptest.NewRequest("GET", "/readyz", nil))
 	if w.Code != 503 {

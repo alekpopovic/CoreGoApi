@@ -5,7 +5,9 @@ import (
 	"api.codepop.co.rs/internal/validator"
 	"crypto/rand"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"time"
 )
@@ -59,6 +61,9 @@ func (a *application) profile(w http.ResponseWriter, r *http.Request) {
 		err = a.models.Transaction(ctx, func(m data.Models) error {
 			var email string
 			if e := m.Users.DB.QueryRowContext(ctx, "DELETE FROM email_changes WHERE user_id=$1 AND hash=$2 AND expires>now() RETURNING address", u.ID, hash[:]).Scan(&email); e != nil {
+				if !errors.Is(e, sql.ErrNoRows) {
+					return e
+				}
 				return data.ErrRecordNotFound
 			}
 			u.Email = email
