@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -51,5 +52,14 @@ func TestAnonymousRoutes(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestLongPassword(t *testing.T) {
+	app := &application{logger: log.New(io.Discard, "", 0)}
+	w := httptest.NewRecorder()
+	app.registerUserHandler(w, httptest.NewRequest("POST", "/v1/users", strings.NewReader(`{"name":"Test","email":"test@example.org","password":"`+strings.Repeat("a", 73)+`"}`)))
+	if w.Code != 422 {
+		t.Fatalf("expected validation error, got %d", w.Code)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strconv"
 
 	"api.codepop.co.rs/internal/data"
 	"api.codepop.co.rs/internal/mailer"
@@ -29,11 +30,15 @@ func main() {
 	flag.IntVar(&conf.limiter.burst, "limiter-burst", 4, "Rate limiter maximum burst")
 	flag.BoolVar(&conf.limiter.enabled, "limiter-enabled", true, "Enable rate limiter")
 
-	flag.StringVar(&conf.smtp.host, "smtp-host", "localhost", "SMTP host")
-	flag.IntVar(&conf.smtp.port, "smtp-port", 1025, "SMTP port")
-	flag.StringVar(&conf.smtp.username, "smtp-username", "0abf276416b183", "SMTP username")
-	flag.StringVar(&conf.smtp.password, "smtp-password", "d8672aa2264bb5", "SMTP password")
-	flag.StringVar(&conf.smtp.sender, "smtp-sender", "Greenlight <no-reply@codepop.co.rs>", "SMTP sender")
+	flag.StringVar(&conf.smtp.host, "smtp-host", env("SMTP_HOST", "localhost"), "SMTP host")
+	port, err := strconv.Atoi(env("SMTP_PORT", "1025"))
+	if err != nil || port < 1 || port > 65535 {
+		log.Fatal("invalid SMTP_PORT")
+	}
+	flag.IntVar(&conf.smtp.port, "smtp-port", port, "SMTP port")
+	flag.StringVar(&conf.smtp.username, "smtp-username", os.Getenv("SMTP_USERNAME"), "SMTP username")
+	flag.StringVar(&conf.smtp.password, "smtp-password", os.Getenv("SMTP_PASSWORD"), "SMTP password")
+	flag.StringVar(&conf.smtp.sender, "smtp-sender", env("SMTP_SENDER", "CoreGoApi <no-reply@codepop.co.rs>"), "SMTP sender")
 
 	flag.Parse()
 
@@ -72,7 +77,14 @@ func main() {
 		mailer:        mailer.New(conf.smtp.host, conf.smtp.port, conf.smtp.username, conf.smtp.password, conf.smtp.sender),
 	}
 
-	err = app.serve()
+	if err := app.serve(); err != nil {
+		logger.Fatal(err)
+	}
+}
 
-	logger.Fatal(err)
+func env(key, fallback string) string {
+	if value, ok := os.LookupEnv(key); ok {
+		return value
+	}
+	return fallback
 }

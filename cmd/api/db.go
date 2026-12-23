@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
-	"fmt"
+	"log"
 	"time"
 
 	"api.codepop.co.rs/internal/querypulse"
@@ -14,13 +14,15 @@ func openDB(conf configuration) (*sql.DB, error) {
 		"postgres",
 		querypulse.Options{
 			OnSuccess: func(ctx context.Context, query string, args []any, duration time.Duration) {
-				fmt.Printf("OnSuccess: %v %v %v\n", query, args, duration)
+				if duration >= 500*time.Millisecond {
+					log.Printf("slow SQL operation duration=%s", duration)
+				}
 			},
 		},
 	)
 
 	if err != nil {
-		panic(err)
+		return nil, err
 	}
 
 	db, err := sql.Open(driver, conf.db.dsn)
