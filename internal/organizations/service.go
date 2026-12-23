@@ -21,13 +21,18 @@ type Result struct {
 	Record json.RawMessage
 }
 
-func Execute(ctx context.Context, m data.Models, u *data.User, id int64, action, member string, input Input) (Result, error) {
+func Execute(ctx context.Context, m data.Models, u *data.User, id int64, action, member string, input Input, quotas bool) (Result, error) {
 	var result Result
 	err := m.Transaction(ctx, func(tx data.Models) error {
 
 		if action == "create" {
 			if strings.TrimSpace(input.Name) == "" {
 				return data.ErrEditConflict
+			}
+			if quotas {
+				if e := checkQuota(ctx, tx, u.ID, 0); e != nil {
+					return e
+				}
 			}
 			if e := tx.CreateOrganization(ctx, input.Name, u.ID, &id); e != nil {
 				return e
@@ -58,6 +63,11 @@ func Execute(ctx context.Context, m data.Models, u *data.User, id int64, action,
 			}
 			if role == "reader" || len(input.Payload) == 0 {
 				return ErrDenied
+			}
+			if quotas {
+				if e := checkQuota(ctx, tx, u.ID, id); e != nil {
+					return e
+				}
 			}
 			var resource int64
 			e := tx.AddResource(ctx, id, string(input.Payload), &resource)
@@ -100,4 +110,28 @@ func Execute(ctx context.Context, m data.Models, u *data.User, id int64, action,
 		err = data.ErrRecordNotFound
 	}
 	return result, err
+}
+
+var ErrQuota = errors.New("plan quota reached")
+
+func checkQuota(ctx context.Context, tx data.Models, user, org int64) error {
+	owner, used, err := tx.Usage(ctx, user, org)
+	if err != nil {
+		return err
+	}
+	plan, err := tx.Subscription(ctx, owner)
+	if err != nil {
+		return err
+	}
+	limit := 3
+	if org != 0 {
+		limit = 100
+	}
+	if plan.Pro {
+		limit *= 10
+	}
+	if used >= limit {
+		return ErrQuota
+	}
+	return nil
 }

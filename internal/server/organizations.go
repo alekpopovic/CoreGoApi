@@ -53,7 +53,11 @@ func (a *application) organization(w http.ResponseWriter, r *http.Request) {
 	case strings.Count(path, "/") == 4:
 		action = path[strings.LastIndex(path, "/")+1:]
 	}
-	out, err := organizations.Execute(ctx, a.models, u, id, action, member, input)
+	out, err := organizations.Execute(ctx, a.models, u, id, action, member, input, a.configuration.Features["quotas"])
+	if errors.Is(err, organizations.ErrQuota) {
+		a.errorResponse(w, r, 409, err.Error())
+		return
+	}
 	if errors.Is(err, organizations.ErrDenied) {
 		a.notPermittedResponse(w, r)
 		return

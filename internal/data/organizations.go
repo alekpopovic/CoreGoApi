@@ -83,3 +83,23 @@ func (m Models) RemoveMember(ctx context.Context, id int64, member string) error
 	_, err := m.Users.DB.ExecContext(ctx, "DELETE FROM members WHERE org_id=$1 AND user_id::text=$2 AND role<>'owner'", id, member)
 	return err
 }
+
+// Usage locks the quota owner before counting. Call inside the write transaction
+// after setting the organization scope for resource requests.
+func (m Models) Usage(ctx context.Context, user, org int64) (owner int64, count int, err error) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	db := m.Users.DB
+	if org == 0 {
+		err = db.QueryRowContext(ctx, "SELECT id FROM users WHERE id=$1 FOR NO KEY UPDATE", user).Scan(&owner)
+		if err == nil {
+			err = db.QueryRowContext(ctx, "SELECT count(*) FROM organizations WHERE owner_id=$1", owner).Scan(&count)
+		}
+	} else {
+		err = db.QueryRowContext(ctx, "SELECT owner_id FROM organizations WHERE id=$1 FOR NO KEY UPDATE", org).Scan(&owner)
+		if err == nil {
+			err = db.QueryRowContext(ctx, "SELECT count(*) FROM resources WHERE org_id=$1", org).Scan(&count)
+		}
+	}
+	return
+}

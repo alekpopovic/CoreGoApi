@@ -171,7 +171,7 @@ With `EXTERNAL_WORKER=true`, run `cmd/worker` separately. Set `GO_API_WORKERS` f
 
 ## Feature rollout
 
-Set `GO_API_FEATURES` to a comma-separated subset of `api-keys,dashboard,billing` and restart the API. All three switches default to off. Unknown entries fail startup. Apply the migrations before enabling features and use consistent settings across replicas.
+Set `GO_API_FEATURES` to a comma-separated subset of `api-keys,dashboard,billing,quotas` and restart the API. All switches default to off. Unknown entries fail startup. Apply the migrations before enabling features and use consistent settings across replicas.
 
 ## Outgoing notification signatures
 
@@ -182,3 +182,5 @@ Set `NOTIFICATION_SIGNING_SECRET` on the worker to enable signing alongside exis
 Billing only calls the Paddle Sandbox API. Set the `billing` feature, `PADDLE_SANDBOX_API_KEY` with transaction creation access, `PADDLE_SANDBOX_PRICE_ID` for a recurring price and `PADDLE_SANDBOX_WEBHOOK_SECRET` from the sandbox notification destination. Keep secrets in a secret manager. Configure a default payment link with sandbox Paddle.js and send subscription events to the public HTTPS endpoint `/v1/webhooks/paddle`. Keep server clocks synchronized. See [checkout transactions](https://developer.paddle.com/api-reference/transactions/create-transaction/) and [signature verification](https://developer.paddle.com/webhooks/about/signature-verification/).
 
 POST `/v1/me/checkout` as an activated user and open the returned checkout URL. Use Paddle's test payment methods. The API reuses links for 30 minutes and associates events via a random account reference. Check GET `/v1/me/subscription` after payment. Only verified, matching active or trialing subscriptions within the billing period enable Pro. Repeated or older events for the same subscription do not override newer state. Manage cancellations in Paddle Sandbox.
+
+The optional `quotas` switch limits each account to three owned organizations and each organization to 100 resources. A Pro owner's limits are 30 and 1,000 respectively. A downgrade preserves existing data and blocks additional creation above the limit with HTTP 409.

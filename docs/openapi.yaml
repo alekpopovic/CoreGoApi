@@ -383,6 +383,7 @@ paths:
       security:
       - Bearer: []
       responses:
+        '409': {description: Organization quota reached or invalid name}
         '201':
           description: Success
         default:
@@ -544,6 +545,7 @@ paths:
       security:
       - Bearer: []
       responses:
+        '409': {description: Resource quota reached}
         '201':
           description: Success
         default:

@@ -52,7 +52,7 @@ func Load(args []string) (Config, error) {
 		switch name {
 		case "":
 			continue
-		case "api-keys", "dashboard", "billing":
+		case "api-keys", "dashboard", "billing", "quotas":
 			c.Features[name] = true
 		default:
 			return c, fmt.Errorf("unknown GO_API_FEATURES entry")
