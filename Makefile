@@ -124,3 +124,8 @@ audit: check lint vuln test
 ## api - start the local API with its dependencies
 api:
 	docker compose up --build api
+
+.PHONY: load
+PROFILE ?= smoke
+load:
+	docker run --rm --network host -i -e PROFILE=$(PROFILE) -e ACCESS_TOKEN grafana/k6:1.0.0 run - < tests/load/api.js

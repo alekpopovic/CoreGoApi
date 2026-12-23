@@ -320,3 +320,40 @@ func TestConcurrentRefresh(t *testing.T) {
 		t.Fatalf("remaining sessions: %d, error: %v", len(sessions), err)
 	}
 }
+
+func TestIdempotentCreate(t *testing.T) {
+	f := setup(t)
+	id := f.register("repeat@example.org")
+	movie := func() *data.Movie { return &data.Movie{Title: "Repeat", Year: 2024, Genres: []string{"test"}} }
+	first, second := movie(), movie()
+	ctx := t.Context()
+	if err := f.models.CreateMovie(ctx, id, "key", first); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.models.CreateMovie(ctx, id, "key", second); err != nil || first.ID != second.ID {
+		t.Fatal("duplicate movie")
+	}
+	different := movie()
+	different.Title = "Other"
+	if err := f.models.CreateMovie(ctx, id, "key", different); !errors.Is(err, data.ErrEditConflict) {
+		t.Fatal("payload mismatch")
+	}
+	if err := f.models.Movies.Update(ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.models.Movies.Update(ctx, second); !errors.Is(err, data.ErrEditConflict) {
+		t.Fatal("lost update")
+	}
+	if err := f.models.Movies.Delete(ctx, first.ID); err != nil {
+		t.Fatal(err)
+	}
+}
+func TestReadinessOnClosedPool(t *testing.T) {
+	f := setup(t)
+	_ = f.models.DB.Close()
+	w := httptest.NewRecorder()
+	f.handler.ServeHTTP(w, httptest.NewRequest("GET", "/readyz", nil))
+	if w.Code != 503 {
+		t.Fatal(w.Code)
+	}
+}
