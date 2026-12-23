@@ -20,7 +20,7 @@ type Mailer struct {
 	templates map[string]*template.Template
 }
 
-func New(host string, port int, username, password, sender string) Mailer {
+func New(host string, port int, username, password, sender, brand string) Mailer {
 	dialer := mail.NewDialer(host, port, username, password)
 	dialer.Timeout = 5 * time.Second
 
@@ -28,7 +28,7 @@ func New(host string, port int, username, password, sender string) Mailer {
 	for _, name := range []string{"notice.tmpl", "change.tmpl", "user_welcome.tmpl", "token_activation.tmpl", "token_password_reset.tmpl"} {
 		for _, prefix := range []string{"", "sr_"} {
 			file := prefix + name
-			templates[file] = template.Must(template.New("email").ParseFS(templateFS, "templates/"+file))
+			templates[file] = template.Must(template.New("email").Funcs(template.FuncMap{"brand": func() string { return brand }}).ParseFS(templateFS, "templates/"+file))
 		}
 	}
 	return Mailer{

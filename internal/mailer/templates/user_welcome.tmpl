@@ -1,9 +1,9 @@
-{{define "subject"}}Welcome to Greenlight!{{end}}
+{{define "subject"}}Welcome to {{brand}}!{{end}}
 
 {{define "plainBody"}}
 Hi,
 
-Thanks for signing up for a Greenlight account. We're excited to have you on board!
+Thanks for signing up for a {{brand}} account. We're excited to have you on board!
 
 For future reference, your user ID number is {{.userID}}.
 
@@ -16,7 +16,7 @@ Please note that this is a one-time use token and it will expire in 3 days.
 
 Thanks,
 
-The Greenlight Team
+The {{brand}} Team
 {{end}}
 
 {{define "htmlBody"}}
@@ -30,16 +30,16 @@ The Greenlight Team
 
 <body>
     <p>Hi,</p>
-    <p>Thanks for signing up for a CODEPOP account. We're excited to have you on board!</p>
+    <p>Thanks for signing up for a {{brand}} account. We're excited to have you on board!</p>
     <p>For future reference, your user ID number is {{.userID}}.</p>
-     <p>Please send a request to the <code>PUT /v1/users/activated</code> endpoint with the 
+     <p>Please send a request to the <code>PUT /v1/users/activated</code> endpoint with the
     following JSON body to activate your account:</p>
     <pre><code>
     {"token": "{{.activationToken}}"}
     </code></pre>
     <p>Please note that this is a one-time use token and it will expire in 3 days.</p>
     <p>Thanks,</p>
-    <p>The Greenlight Team</p>
+    <p>The {{brand}} Team</p>
 </body>
 
 </html>

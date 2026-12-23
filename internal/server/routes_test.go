@@ -202,3 +202,14 @@ func TestEndpointCounts(t *testing.T) {
 		t.Fatal(counts)
 	}
 }
+
+func TestDashboardBrand(t *testing.T) {
+	a := &application{}
+	a.configuration.Features = map[string]bool{"dashboard": true}
+	a.configuration.Brand = "Primer Č"
+	w := httptest.NewRecorder()
+	a.routes().ServeHTTP(w, httptest.NewRequest("GET", "/admin", nil))
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "<strong>Primer Č</strong>") || strings.Contains(w.Body.String(), "NONCE") {
+		t.Fatal("dashboard branding")
+	}
+}

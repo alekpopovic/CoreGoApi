@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	_ "embed"
 	"github.com/julienschmidt/httprouter"
+	"html"
 	"io"
 	"net/http"
 	"strconv"
@@ -17,12 +18,16 @@ import (
 //go:embed dashboard.html
 var dashboardHTML string
 
-func dashboardPage(w http.ResponseWriter, r *http.Request) {
+func (a *application) dashboardPage(w http.ResponseWriter, r *http.Request) {
 	nonce := rand.Text()
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'nonce-"+nonce+"'; script-src 'nonce-"+nonce+"'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	_, _ = io.WriteString(w, strings.ReplaceAll(dashboardHTML, "NONCE", nonce))
+	page := strings.ReplaceAll(dashboardHTML, "NONCE", nonce)
+	if a.configuration.Brand != "" {
+		page = strings.ReplaceAll(page, "CoreGoApi", html.EscapeString(a.configuration.Brand))
+	}
+	_, _ = io.WriteString(w, page)
 }
 func (a *application) dashboard(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")

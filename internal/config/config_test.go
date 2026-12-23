@@ -75,3 +75,17 @@ func TestLocalBillingWithoutWebhook(t *testing.T) {
 		}
 	}
 }
+
+func TestDeploymentBrand(t *testing.T) {
+	t.Setenv("GO_API_DB_DSN", "unused")
+	t.Setenv("GO_API_BRAND", "Primer Č")
+	if c, err := Load(nil); err != nil || c.Brand != "Primer Č" {
+		t.Fatal("valid brand", err)
+	}
+	for _, name := range []string{"Hi\r\nBcc", "<script>", " "} {
+		t.Setenv("GO_API_BRAND", name)
+		if _, err := Load(nil); err == nil {
+			t.Fatal("unsafe brand")
+		}
+	}
+}

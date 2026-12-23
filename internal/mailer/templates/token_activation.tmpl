@@ -1,4 +1,4 @@
-{{define "subject"}}Activate your CODEPOP account{{end}}
+{{define "subject"}}Activate your {{brand}} account{{end}}
 
 {{define "plainBody"}}
 Hi,
@@ -11,7 +11,7 @@ Please note that this is a one-time use token and it will expire in 3 days.
 
 Thanks,
 
-The Greenlight Team
+The {{brand}} Team
 {{end}}
 
 {{define "htmlBody"}}
@@ -26,10 +26,10 @@ The Greenlight Team
     <p>Please send a <code>PUT /v1/users/activated</code> request with the following JSON body to activate your account:</p>
     <pre><code>
     {"token": "{{.activationToken}}"}
-    </code></pre> 
+    </code></pre>
     <p>Please note that this is a one-time use token and it will expire in 3 days.</p>
     <p>Thanks,</p>
-    <p>The Greenlight Team</p>
+    <p>The {{brand}} Team</p>
   </body>
 </html>
 {{end}}

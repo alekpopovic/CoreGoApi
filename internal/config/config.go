@@ -6,12 +6,14 @@ import (
 	"fmt"
 	"net/netip"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 )
 
 type Paddle struct{ Key, Secret, Price, Annual, Business, Enterprise, Coupon, Discount string }
 type Config struct {
+	Brand                  string
 	AuditDays              int
 	RPID, RPOrigin         string
 	Clamd                  string
@@ -49,6 +51,13 @@ type Config struct {
 
 func Load(args []string) (Config, error) {
 	var c Config
+	c.Brand = os.Getenv("GO_API_BRAND")
+	if c.Brand == "" {
+		c.Brand = "CoreGoApi"
+	}
+	if !regexp.MustCompile(`^[\p{L}\p{N}][\p{L}\p{M}\p{N} ._-]{0,59}$`).MatchString(c.Brand) {
+		return c, fmt.Errorf("invalid GO_API_BRAND")
+	}
 	c.RPID = os.Getenv("WEBAUTHN_RP_ID")
 	c.RPOrigin = os.Getenv("WEBAUTHN_ORIGIN")
 	if c.RPID != "" && c.RPOrigin == "" {

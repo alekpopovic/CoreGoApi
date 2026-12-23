@@ -37,7 +37,7 @@ func main() {
 	for index := range c.Workers {
 		wg.Go(func() {
 			m := c.SMTP
-			worker := jobs.Worker{AuditDays: c.AuditDays, SkipCleanup: index != 0, Models: data.NewModels(db), Sender: mailer.New(m.Host, m.Port, m.Username, m.Password, m.Sender), Logger: slog.New(slog.NewJSONHandler(os.Stdout, nil))}
+			worker := jobs.Worker{AuditDays: c.AuditDays, SkipCleanup: index != 0, Models: data.NewModels(db), Sender: mailer.New(m.Host, m.Port, m.Username, m.Password, m.Sender, c.Brand), Logger: slog.New(slog.NewJSONHandler(os.Stdout, nil))}
 			worker.Run(ctx)
 		})
 	}

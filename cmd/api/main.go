@@ -36,5 +36,5 @@ func run() error {
 	}
 	defer func() { _ = db.Close() }()
 	m := c.SMTP
-	return server.Run(c, db, slog.Default(), mailer.New(m.Host, m.Port, m.Username, m.Password, m.Sender))
+	return server.Run(c, db, slog.Default(), mailer.New(m.Host, m.Port, m.Username, m.Password, m.Sender, c.Brand))
 }
