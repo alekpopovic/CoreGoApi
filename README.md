@@ -135,3 +135,4 @@ Configure a trusted HTTPS OpenID Connect broker with Google, GitHub, Microsoft, 
 Set REDIS_URL to enable an additional shared per-IP request budget. The local token bucket remains active. Configured Redis outages return 503. Authorization always reads current database grants.
 
 Run /app/worker with the same DB and SMTP configuration after migrations and set EXTERNAL_WORKER=true on API instances to delegate delivery. Four polling workers use row leases, scheduled due dates, priorities and exponential backoff. Inspect mail_jobs.failed_at for exhausted requests. Administrators can POST /v1/admin/jobs/:id/retry. Retrying invalidates the previous delivery token.
+For forward pagination use GET /v1/movies?after=100 with ascending ID and page 1. Use the last returned ID for the next request. Metadata describes remaining matches.

@@ -1,0 +1,2 @@
+EXPLAIN (ANALYZE, BUFFERS) SELECT id,title FROM movies WHERE id>100 ORDER BY id LIMIT 20;
+EXPLAIN (ANALYZE, BUFFERS) SELECT id FROM mail_jobs WHERE failed_at IS NULL AND due<=now() ORDER BY priority DESC,due,id LIMIT 1;
