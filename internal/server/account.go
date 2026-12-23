@@ -233,25 +233,7 @@ func (app *application) createRole(w http.ResponseWriter, r *http.Request) {
 		app.errorResponse(w, r, 422, "name and permissions required")
 		return
 	}
-	err := app.models.Transaction(r.Context(), func(tx data.Models) error {
-		result, err := tx.Users.DB.ExecContext(r.Context(), "INSERT INTO roles VALUES($1) ON CONFLICT DO NOTHING", input.Name)
-		if err != nil {
-			return err
-		}
-		if n, _ := result.RowsAffected(); n == 0 {
-			return data.ErrEditConflict
-		}
-		for _, code := range input.Permissions {
-			result, err = tx.Users.DB.ExecContext(r.Context(), "INSERT INTO role_permissions SELECT $1,id FROM permissions WHERE code=$2 ON CONFLICT DO NOTHING", input.Name, code)
-			if err != nil {
-				return err
-			}
-			if n, _ := result.RowsAffected(); n == 0 {
-				return users.ErrRole
-			}
-		}
-		return nil
-	})
+	err := app.models.CreateRole(r.Context(), input.Name, input.Permissions)
 	if errors.Is(err, users.ErrRole) {
 		app.errorResponse(w, r, 422, "invalid permissions")
 		return
@@ -265,7 +247,7 @@ func (app *application) retryJob(w http.ResponseWriter, r *http.Request) {
 		app.notFoundResponse(w, r)
 		return
 	}
-	result, err := app.models.DB.ExecContext(r.Context(), "UPDATE mail_jobs SET failed_at=NULL,attempts=0,due=now() WHERE id=$1 AND failed_at IS NOT NULL", id)
+	result, err := app.models.RetryMail(r.Context(), id)
 	if err == nil {
 		if n, _ := result.RowsAffected(); n == 0 {
 			err = data.ErrRecordNotFound

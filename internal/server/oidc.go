@@ -44,13 +44,13 @@ func (a *application) federated(w http.ResponseWriter, r *http.Request) {
 			id = u.ID
 		}
 		state, nonce, verifier := rand.Text(), rand.Text(), oauth2.GenerateVerifier()
-		_, err = a.models.DB.ExecContext(ctx, "INSERT INTO oauth_states VALUES($1,$2,$3,$4,now()+interval '5 minutes')", state, verifier, nonce, id)
+		_, err = a.models.SaveState(ctx, state, verifier, nonce, id)
 		a.respond(w, r, 200, envelope{"state": state, "url": cfg.AuthCodeURL(state, oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier))}, err)
 		return
 	}
 	var id sql.NullInt64
 	var nonce, verifier string
-	err = a.models.DB.QueryRowContext(ctx, "DELETE FROM oauth_states WHERE state=$1 AND expiry>now() RETURNING verifier,nonce,user_id", in.State).Scan(&verifier, &nonce, &id)
+	err = a.models.ConsumeState(ctx, in.State, &verifier, &nonce, &id)
 	if err != nil || id.Valid && (u.IsAnonymous() || u.ID != id.Int64) {
 		a.invalidCredentialsResponse(w, r)
 		return
@@ -67,7 +67,7 @@ func (a *application) federated(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if id.Valid {
-		res, e := a.models.DB.ExecContext(ctx, "INSERT INTO identities VALUES($1,$2,$3) ON CONFLICT DO NOTHING", issuer, token.Subject, id.Int64)
+		res, e := a.models.LinkIdentity(ctx, issuer, token.Subject, id.Int64)
 		if e != nil {
 			a.serverErrorResponse(w, r, e)
 			return
@@ -80,7 +80,7 @@ func (a *application) federated(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var email string
-	if err = a.models.DB.QueryRowContext(ctx, "SELECT email FROM users JOIN identities ON users.id=user_id WHERE issuer=$1 AND subject=$2", issuer, token.Subject).Scan(&email); err != nil {
+	if err = a.models.IdentityEmail(ctx, issuer, token.Subject, &email); err != nil {
 		a.invalidCredentialsResponse(w, r)
 		return
 	}

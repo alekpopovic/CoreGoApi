@@ -8,6 +8,7 @@ import (
 )
 
 var (
+	ErrRole           = errors.New("invalid role")
 	ErrRecordNotFound = errors.New("record not found")
 	ErrEditConflict   = errors.New("edit conflict")
 )

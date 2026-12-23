@@ -15,7 +15,7 @@ func (a *application) profile(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	if r.Method == "GET" {
 		var settings, history json.RawMessage
-		err := a.models.DB.QueryRowContext(ctx, `SELECT settings,coalesce((SELECT jsonb_agg(jsonb_build_object('device',device,'at',created_at) ORDER BY id DESC) FROM login_history WHERE user_id=$1),'[]') FROM users WHERE id=$1`, u.ID).Scan(&settings, &history)
+		err := a.models.ExportProfile(ctx, u.ID, &settings, &history)
 		a.respond(w, r, 200, envelope{"user": u, "settings": settings, "logins": history}, err)
 		return
 	}
@@ -32,7 +32,7 @@ func (a *application) profile(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == "/v1/me/settings" {
 		b, _ := json.Marshal(envelope{"locale": input.Locale, "avatar": input.Avatar})
-		_, err := a.models.DB.ExecContext(ctx, "UPDATE users SET settings=$2 WHERE id=$1", u.ID, string(b))
+		_, err := a.models.SaveSettings(ctx, u.ID, string(b))
 		a.respond(w, r, 200, envelope{"message": "saved"}, err)
 		return
 	}
@@ -87,16 +87,6 @@ func (a *application) status(w http.ResponseWriter, r *http.Request) {
 		a.errorResponse(w, r, 422, "invalid state")
 		return
 	}
-	err = a.models.Transaction(r.Context(), func(m data.Models) error {
-		res, e := m.Users.DB.ExecContext(r.Context(), "UPDATE users SET suspended_until=$2,deleted_at=$3,version=version+1 WHERE id=$1", id, input.Until, deleted)
-		if e != nil {
-			return e
-		}
-		if n, _ := res.RowsAffected(); n == 0 {
-			return data.ErrRecordNotFound
-		}
-		_, e = m.Users.DB.ExecContext(r.Context(), "DELETE FROM tokens WHERE user_id=$1", id)
-		return e
-	})
+	err = a.models.SetStatus(r.Context(), id, input.Until, deleted)
 	a.respond(w, r, 200, envelope{"message": "updated"}, err)
 }

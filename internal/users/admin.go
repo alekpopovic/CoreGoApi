@@ -2,7 +2,7 @@ package users
 
 import (
 	"context"
-	"errors"
+
 	"github.com/lib/pq"
 
 	"api.codepop.co.rs/internal/data"
@@ -66,4 +66,4 @@ func List(ctx context.Context, m data.Models, after int64) ([]data.User, error) 
 	return result, rows.Err()
 }
 
-var ErrRole = errors.New("invalid role")
+var ErrRole = data.ErrRole

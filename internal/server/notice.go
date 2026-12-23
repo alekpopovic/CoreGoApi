@@ -11,7 +11,7 @@ func (a *application) notices(w http.ResponseWriter, r *http.Request) {
 	id := a.contextGetUser(r).ID
 	if r.Method == "GET" {
 		var records json.RawMessage
-		err := a.models.DB.QueryRowContext(r.Context(), `SELECT coalesce(jsonb_agg(item ORDER BY item.id DESC),'[]') FROM (SELECT id,message,created_at FROM notices WHERE user_id=$1 ORDER BY id DESC LIMIT 100) item`, id).Scan(&records)
+		err := a.models.Notices(r.Context(), id, &records)
 		a.respond(w, r, 200, envelope{"notifications": records}, err)
 		return
 	}
@@ -32,7 +32,7 @@ func (a *application) notices(w http.ResponseWriter, r *http.Request) {
 		b, _ := json.Marshal(input.Push)
 		sub = string(b)
 	}
-	_, err := a.models.DB.ExecContext(r.Context(), "INSERT INTO notification_prefs VALUES($1,$2,$3) ON CONFLICT(user_id) DO UPDATE SET email=$2,push=$3", id, input.Email, sub)
+	_, err := a.models.SavePreferences(r.Context(), id, input.Email, sub)
 	a.respond(w, r, 200, envelope{"message": "saved"}, err)
 }
 

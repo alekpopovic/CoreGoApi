@@ -77,7 +77,7 @@ func (app *application) audited(next http.Handler) http.Handler {
 		if app.models.DB != nil {
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), time.Second)
 			defer cancel()
-			if _, err := app.models.DB.ExecContext(ctx, "INSERT INTO audit_events(actor,method,path,status) VALUES($1,$2,$3,$4)", app.contextGetUser(r).ID, r.Method, r.URL.Path, out.status); err != nil {
+			if _, err := app.models.Audit(ctx, app.contextGetUser(r).ID, r.Method, r.URL.Path, out.status); err != nil {
 				app.logger.Error("audit write failed")
 			}
 		}
@@ -91,7 +91,7 @@ func (app *application) scrape(w http.ResponseWriter, r *http.Request) {
 	stats := app.models.DB.Stats()
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4")
 	var failed, queued int
-	if err := app.models.DB.QueryRowContext(r.Context(), "SELECT count(*) FILTER(WHERE failed_at IS NOT NULL),count(*) FILTER(WHERE failed_at IS NULL) FROM mail_jobs").Scan(&failed, &queued); err != nil {
+	if err := app.models.MailCounts(r.Context(), &failed, &queued); err != nil {
 		w.WriteHeader(503)
 		return
 	}

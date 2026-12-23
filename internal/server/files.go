@@ -38,7 +38,7 @@ func (a *application) upload(w http.ResponseWriter, r *http.Request) {
 		}
 		b = nil
 	}
-	_, err = a.models.DB.ExecContext(r.Context(), "INSERT INTO files VALUES($1,$2,$3,$4,$5,$6,$7)", id, a.contextGetUser(r).ID, q.Get("public") == "true", mime, b, remote, expiry)
+	_, err = a.models.SaveFile(r.Context(), id, a.contextGetUser(r).ID, q.Get("public") == "true", mime, b, remote, expiry)
 	if err != nil && remote {
 		_ = storage.Delete(r.Context(), id)
 	}
@@ -49,7 +49,7 @@ func (a *application) download(w http.ResponseWriter, r *http.Request) {
 	var b []byte
 	var mime string
 	var remote bool
-	err := a.models.DB.QueryRowContext(r.Context(), "SELECT content,mime,remote FROM files WHERE id=$1 AND owner IS NOT NULL AND (public OR owner=$2) AND (expires IS NULL OR expires>now())", id, a.contextGetUser(r).ID).Scan(&b, &mime, &remote)
+	err := a.models.ReadFile(r.Context(), id, a.contextGetUser(r).ID, &b, &mime, &remote)
 	if errors.Is(err, sql.ErrNoRows) {
 		a.notFoundResponse(w, r)
 		return
@@ -72,12 +72,13 @@ func (a *application) download(w http.ResponseWriter, r *http.Request) {
 }
 func (a *application) deleteFile(w http.ResponseWriter, r *http.Request) {
 	id := httprouter.ParamsFromContext(r.Context()).ByName("key")
-	res, err := a.models.DB.ExecContext(r.Context(), "UPDATE files SET owner=NULL WHERE id=$1 AND owner=$2", id, a.contextGetUser(r).ID)
+	res, err := a.models.RemoveFile(r.Context(), id, a.contextGetUser(r).ID)
 	if err != nil {
 		a.serverErrorResponse(w, r, err)
 		return
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	n, err := res.RowsAffected()
+	if err == nil && n == 0 {
 		a.notFoundResponse(w, r)
 		return
 	} else if err != nil {

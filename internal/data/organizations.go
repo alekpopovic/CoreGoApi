@@ -1,0 +1,85 @@
+package data
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+)
+
+func (m Models) ListOrganizations(ctx context.Context, user int64, list *json.RawMessage) error {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	return m.Users.DB.QueryRowContext(ctx, `SELECT coalesce(jsonb_agg(jsonb_build_object('id',id,'name',name,'role',role)),'[]') FROM organizations JOIN members ON id=org_id WHERE user_id=$1`, user).Scan(list)
+}
+func (m Models) CreateOrganization(ctx context.Context, name string, user int64, id *int64) error {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	return m.Users.DB.QueryRowContext(ctx, "INSERT INTO organizations(name,owner_id) VALUES($1,$2) RETURNING id", name, user).Scan(id)
+}
+func (m Models) AddOwner(ctx context.Context, id int64, user int64) error {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	_, err := m.Users.DB.ExecContext(ctx, "INSERT INTO members VALUES($1,$2,'owner')", id, user)
+	return err
+}
+func (m Models) ConsumeInvite(ctx context.Context, id int64, email string, role *string) error {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	return m.Users.DB.QueryRowContext(ctx, "DELETE FROM invitations WHERE org_id=$1 AND email=$2 AND expiry>now() RETURNING role", id, email).Scan(role)
+}
+func (m Models) AddMember(ctx context.Context, id int64, user int64, role string) error {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	_, err := m.Users.DB.ExecContext(ctx, "INSERT INTO members VALUES($1,$2,$3) ON CONFLICT DO NOTHING", id, user, role)
+	return err
+}
+func (m Models) MemberRole(ctx context.Context, id int64, user int64, role *string) error {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	return m.Users.DB.QueryRowContext(ctx, "SELECT role FROM members WHERE org_id=$1 AND user_id=$2 FOR SHARE", id, user).Scan(role)
+}
+func (m Models) ScopeOrganization(ctx context.Context, id int64) error {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	_, err := m.Users.DB.ExecContext(ctx, "SELECT set_config('corego.org',$1::bigint::text,true)", id)
+	return err
+}
+func (m Models) Resources(ctx context.Context, id int64, record *json.RawMessage) error {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	return m.Users.DB.QueryRowContext(ctx, "SELECT coalesce(jsonb_agg(item),'[]') FROM (SELECT id,payload FROM resources WHERE org_id=$1 ORDER BY id DESC LIMIT 100) item", id).Scan(record)
+}
+func (m Models) AddResource(ctx context.Context, id int64, payload string, resource *int64) error {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	return m.Users.DB.QueryRowContext(ctx, "INSERT INTO resources(org_id,payload) VALUES($1,$2) RETURNING id", id, payload).Scan(resource)
+}
+func (m Models) Organization(ctx context.Context, id int64, role string, record *json.RawMessage) error {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	return m.Users.DB.QueryRowContext(ctx, "SELECT jsonb_build_object('id',id,'name',name,'settings',settings,'role',$2::text) FROM organizations WHERE id=$1", id, role).Scan(record)
+}
+func (m Models) OrganizationSettings(ctx context.Context, id int64, settings string) error {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	_, err := m.Users.DB.ExecContext(ctx, "UPDATE organizations SET settings=$2 WHERE id=$1", id, settings)
+	return err
+}
+func (m Models) Invite(ctx context.Context, id int64, email string, role string) error {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	_, err := m.Users.DB.ExecContext(ctx, `INSERT INTO invitations(org_id,email,role) VALUES($1,$2,$3) ON CONFLICT(org_id,email) DO UPDATE SET role=$3,expiry=excluded.expiry`, id, email, role)
+	return err
+}
+func (m Models) DeleteOrganization(ctx context.Context, id int64, owner int64) error {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	_, err := m.Users.DB.ExecContext(ctx, "DELETE FROM organizations WHERE id=$1 AND owner_id=$2", id, owner)
+	return err
+}
+func (m Models) RemoveMember(ctx context.Context, id int64, member string) error {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	_, err := m.Users.DB.ExecContext(ctx, "DELETE FROM members WHERE org_id=$1 AND user_id::text=$2 AND role<>'owner'", id, member)
+	return err
+}

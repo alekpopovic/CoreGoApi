@@ -33,9 +33,7 @@ func (app *application) createAuthenticationTokenHandler(w http.ResponseWriter, 
 	}
 
 	var attempts int
-	err = app.models.DB.QueryRowContext(r.Context(), `INSERT INTO login_attempts VALUES(lower($1),now(),1)
- ON CONFLICT(account) DO UPDATE SET attempts=CASE WHEN login_attempts.started<now()-interval '10 minutes' THEN 1 ELSE login_attempts.attempts+1 END,
- started=CASE WHEN login_attempts.started<now()-interval '10 minutes' THEN now() ELSE login_attempts.started END RETURNING attempts`, input.Email).Scan(&attempts)
+	err = app.models.LoginAttempt(r.Context(), input.Email, &attempts)
 	if err != nil {
 		app.serverErrorResponse(w, r, err)
 		return
@@ -71,8 +69,8 @@ func (app *application) createAuthenticationTokenHandler(w http.ResponseWriter, 
 		if e := jobs.NewDevice(r.Context(), app.models.DB, user.ID, r.UserAgent()); e != nil {
 			app.logger.Error("device notification failed")
 		}
-		_, _ = app.models.DB.ExecContext(r.Context(), "INSERT INTO login_history(user_id,device) VALUES($1,$2)", user.ID, r.UserAgent())
-		_, _ = app.models.DB.ExecContext(r.Context(), "DELETE FROM login_attempts WHERE account=lower($1)", input.Email)
+		_, _ = app.models.RecordLogin(r.Context(), user.ID, r.UserAgent())
+		_, _ = app.models.ClearAttempts(r.Context(), input.Email)
 	}
 	app.credentials(w, r, pair, err)
 

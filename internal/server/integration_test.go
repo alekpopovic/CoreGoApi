@@ -390,8 +390,8 @@ func TestOrganizations(t *testing.T) {
 
 func TestQueuedEmail(t *testing.T) {
 	f := setup(t)
-	f.register("change@example.org")
-	f.login("change@example.org")
+	f.register("changequeue@example.org")
+	f.login("changequeue@example.org")
 	f.request("POST", "/v1/me/email", `{"password":"test-password","email":"newmail@example.org"}`, 200)
 	if len(f.inbox) > 0 {
 		t.Fatal("sent before worker")
