@@ -158,3 +158,8 @@ coverage-target: coverage
 ## sdk - generate and validate Go, Python, JavaScript, Postman and static API documentation
 sdk: client
 	scripts/sdk.sh
+
+.PHONY: browser
+## browser - exercise the admin dashboard and passkey login in temporary containers and Chromium
+browser: docker-build
+	tests/browser/check.sh

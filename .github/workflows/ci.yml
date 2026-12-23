@@ -29,3 +29,4 @@ jobs:
           name: coverage
           path: tmp/coverage.*
       - run: make docker-build smoke
+      - run: tests/browser/check.sh
