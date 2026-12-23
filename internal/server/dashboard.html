@@ -19,6 +19,12 @@ button:disabled{opacity:.6}form button{width:100%}nav button{background:#27455d}
 article{margin:0;color:#526779}b{display:block;font-size:34px;color:#12324a}
 .row{padding:14px 0;border-top:1px solid #dce4e8;overflow-wrap:anywhere}.row button{margin-left:auto;padding:6px 14px}
 #notice{color:#9b3b1d}small{display:block}
+select{font:inherit;background:#fff;border:1px solid #99afbc;padding:10px;border-radius:8px;max-width:100%}
+.filters{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+.filters input{width:auto;min-width:0;margin:0;flex:1 1 180px}
+meter{width:45%;margin-left:auto}details{margin-left:auto}summary{cursor:pointer;color:#086a62}
+details button{margin:4px;font-size:14px}#details{font-size:14px}#details .row{gap:10px}
+@media(max-width:540px){main,nav{padding:14px}section,article{padding:16px}.stats{grid-template-columns:1fr 1fr}article:last-child{grid-column:1/-1}}
 </style>
 <header><nav><strong>CoreGoApi</strong><button id="refresh" hidden>Refresh</button><button id="lock" hidden>Lock panel</button></nav></header>
 <main>
@@ -31,18 +37,21 @@ article{margin:0;color:#526779}b{display:block;font-size:34px;color:#12324a}
 <div id="panel" hidden><h1>Overview</h1><p id="stamp"></p>
 <div class="stats"><article>Accounts<b id="accounts"></b></article><article>Organizations<b id="organizations"></b></article><article>Pending jobs<b id="pending"></b></article></div>
 <section><h2>Failed deliveries</h2><p>Up to 50 recent failures across both queues</p><div id="failures"></div></section>
-<section><h2>Accounts</h2><div id="users"></div><button id="more">Next 50</button></section></div>
+<section><h2>Insights and settings</h2>
+<div class="filters"><select aria-label="Section" id="section"><option value="performance">Response time</option><option value="audit">Audit history</option><option value="organizations">Organizations</option><option value="subscriptions">Subscriptions</option><option value="revenue">Gross payments in minor units</option><option value="plans">Plan limits</option><option value="roles">Roles and permissions</option><option value="features">Feature controls</option></select>
+<button hidden id="create-role">Create role</button></div><div id="details"></div><button hidden id="next">Next 50</button></section>
+<section><h2>Accounts</h2><div class="filters"><input id="query" aria-label="Search accounts" placeholder="Name or email"><select id="state" aria-label="Account status"><option value="">All states</option><option>active</option><option>pending</option><option>locked</option><option>deleted</option></select><button id="search">Search</button></div><div id="users"></div><button id="more">Next 50</button></section></div>
 </main>
 <script nonce="NONCE">
 const el=id=>document.getElementById(id);
 let token='',after=0;
 function lock(){
- token='';after=0;el('access').value='';el('login').hidden=false;
+ token='';after=0;el('access').value='';el('query').value='';el('state').value='';el('login').hidden=false;
  for(const id of ['panel','lock','refresh'])el(id).hidden=true;
- for(const id of ['users','failures','accounts','organizations','pending','notice'])el(id).replaceChildren();
+ for(const id of ['details','users','failures','accounts','organizations','pending','notice'])el(id).replaceChildren();
 }
-async function api(path,method='GET'){
- const response=await fetch('/v1/admin/'+path,{method,headers:{Authorization:'Bearer '+token},cache:'no-store',redirect:'error'});
+async function api(path,method='GET',body){
+ const response=await fetch('/v1/admin/'+path,{method,body:JSON.stringify(body),headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},cache:'no-store',redirect:'error'});
  if(!response.ok)throw Error(response.status===403?'Administrator permission required.':response.status===401?'Access token expired or invalid.':'Request failed. Check the service and try again.');
  return response.json();
 }
@@ -54,13 +63,83 @@ async function run(fn){
  try{el('notice').textContent='';await fn(session)}
  catch(error){if(session===token){lock();el('notice').textContent=error.message}}
 }
+function button(label,action){
+ const b=document.createElement('button');b.textContent=label;
+ b.onclick=()=>run(async key=>{b.disabled=true;try{await action(key)}finally{b.disabled=false}});
+ return b;
+}
+async function change(session,path,method,body,label){
+ if(!confirm(label+'?'))return;
+ await api(path,method,body);
+ if(session===token)await refresh(session);
+}
 async function users(session){
- const page=(await api('users?after='+after)).users;
+ const filter=new URLSearchParams({q:el('query').value,state:el('state').value,after});
+ const page=(await api('console/users?'+filter)).rows;
  if(session!==token)return;
  if(!after)el('users').replaceChildren();
- for(const u of page){row('users','#'+u.id+' · '+u.name+' · '+u.email+' · '+(u.activated?'Activated':'Pending'));after=u.id}
+ for(const u of page){
+ const item=row('users','#'+u.id+' · '+u.name+' · '+u.email+' · '+u.state+' · '+u.roles.join(', '));after=u.id;
+ const path='users/'+u.id+'/';
+ const controls=document.createElement('details'),summary=document.createElement('summary');
+ summary.textContent='Manage';controls.append(summary);item.append(controls);
+ if(u.state==='pending')controls.append(button('Activate',key=>change(key,'console/activate','PUT',{id:u.id},'Activate '+u.email)));
+ for(const [text,state] of [['Unlock','active'],['Suspend 24h','suspended'],['Lock','locked']]){
+ controls.append(button(text,key=>change(key,path+'status','PUT',{state,until:state==='suspended'?new Date(Date.now()+86400000):null},text+' '+u.email)));
+ }
+ controls.append(button('Set roles',key=>{
+ const roles=prompt('Replace roles with a comma-separated list',u.roles.join(','));
+ if(roles)return change(key,path+'role','PUT',{roles:roles.split(',').map(r=>r.trim())},'Replace roles for '+u.email);
+ }));
+ }
+ if(!after)row('users','No matching accounts');
  el('more').hidden=page.length<50;
 }
+let cursor=0,revision=0;
+async function inspect(session,append=false){
+ const generation=++revision,view=el('section').value;
+ const data=await api('console/'+view+'?after='+(append?cursor:0));
+ if(session!==token||generation!==revision)return;
+ const target=el('details');
+ if(!append){target.replaceChildren();cursor=0}
+ el('next').hidden=true;
+ el('create-role').hidden=view!=='roles';
+ if(view==='features'){
+ for(const [name,enabled] of Object.entries(data.features)){
+ const label=(enabled?'Disable ':'Enable ')+name;
+ row('details',name+' · '+(enabled?'Enabled':'Disabled')).append(button(label,key=>change(key,'console/feature','PUT',{name,enabled:!enabled},label)));
+ }
+ if(!target.childElementCount)row('details','No optional features configured on this server.');
+ return;
+ }
+ if(view==='performance'){
+ row('details',data.requests+' requests · '+data.errors+' server errors since startup');
+ data.bounds.forEach((bound,i)=>{
+ const n=data.counts[i]-(data.counts[i-1]||0);
+ const meter=document.createElement('meter');meter.max=Math.max(1,data.requests);meter.value=n;
+ row('details',(data.bounds[i-1]||0)*1000+'–'+bound*1000+' ms · '+n).append(meter);
+ });
+ return;
+ }
+ for(const entry of data.rows){
+ const item=row('details',Object.entries(entry).map(([k,v])=>k.replaceAll('_',' ')+' '+(v??'—')).join(' · '));
+ if(view==='organizations')item.append(button('Rename',key=>{
+ const name=prompt('Organization name',entry.name);
+ if(name)return change(key,'console/organization','PUT',{id:entry.id,name},'Rename organization #'+entry.id);
+ }));
+ cursor=view==='subscriptions'?entry.user_id:entry.id;
+ }
+ if(!data.rows.length)row('details','No records');
+ el('next').hidden=data.rows.length<50||!cursor;
+}
+el('section').onchange=()=>run(inspect);
+el('next').onclick=()=>run(key=>inspect(key,true));
+el('create-role').onclick=()=>run(key=>{
+ const name=prompt('Role name');if(!name)return;
+ const permissions=prompt('Comma-separated permission codes','movies:read');
+ if(permissions)return change(key,'roles','POST',{name,permissions:permissions.split(',').map(p=>p.trim())},'Create role '+name);
+});
+el('search').onclick=()=>{after=0;run(users)};
 async function refresh(session){
  const s=(await api('overview')).summary;
  if(session!==token)return;
@@ -72,7 +151,7 @@ async function refresh(session){
  b.onclick=()=>run(async key=>{b.disabled=true;await api(f.queue+'/'+f.id+'/retry','POST');await refresh(key)});
  row('failures','#'+f.id+' · '+f.kind+' · '+f.reason+' · '+new Date(f.failed_at).toLocaleString()).append(b);
  }
- after=0;await users(session);if(session!==token)return;
+ after=0;await users(session);if(session!==token)return;await inspect(session);if(session!==token)return;
  el('stamp').textContent='Updated '+new Date().toLocaleTimeString();
  el('login').hidden=true;for(const id of ['panel','lock','refresh'])el(id).hidden=false;
 }
