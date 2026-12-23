@@ -63,6 +63,7 @@ func TestLongPassword(t *testing.T) {
 		t.Fatalf("expected validation error, got %d", w.Code)
 	}
 }
+
 func TestProxyAndCORS(t *testing.T) {
 	app := &application{}
 	app.configuration.Origins = []string{"https://client.example"}
@@ -101,5 +102,55 @@ func TestDocsAndErrors(t *testing.T) {
 	var result struct{ Code string }
 	if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil || result.Code != "not_found" || w.Code != 404 {
 		t.Fatal(w.Body.String())
+	}
+}
+
+func TestRejectedRequests(t *testing.T) {
+	app := &application{logger: slog.New(slog.NewJSONHandler(io.Discard, nil))}
+	h := app.routes()
+	for _, tc := range []struct {
+		method, path, body, auth string
+		want                     int
+	}{
+		{"GET", "/unknown", "", "", 404},
+		{"POST", "/v1/healthcheck", "", "", 405},
+		{"GET", "/v1/me", "", "expired", 401},
+		{"GET", "/v1/me", "", "Bearer short", 401},
+		{"GET", "/readyz", "", "", 503},
+		{"POST", "/v1/tokens/authentication", "{}", "", 422},
+		{"POST", "/v1/tokens/refresh", "{}", "", 401},
+		{"POST", "/v1/tokens/activation", "{}", "", 422},
+		{"POST", "/v1/tokens/password-reset", "{}", "", 422},
+		{"PUT", "/v1/users/password", "{}", "", 422},
+		{"PUT", "/v1/users/activated", "{}", "", 422},
+		{"POST", "/v1/users", "{}", "", 422},
+		{"POST", "/v1/users", `{"name":42}`, "", 400},
+		{"POST", "/v1/users", `{"unknown":42}`, "", 400},
+		{"POST", "/v1/users", "`", "", 400},
+		{"POST", "/v1/users", "{}{}", "", 400},
+		{"POST", "/v1/users", "", "", 400},
+	} {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+		r.Header.Set("Authorization", tc.auth)
+		h.ServeHTTP(w, r)
+		if w.Code != tc.want {
+			t.Errorf("%s %s status %d want %d", tc.method, tc.path, w.Code, tc.want)
+		}
+	}
+}
+
+func TestAuthRateLimit(t *testing.T) {
+	app := &application{logger: slog.New(slog.NewJSONHandler(io.Discard, nil))}
+	app.configuration.Limiter.Enabled = true
+	app.configuration.Limiter.Burst = 20
+	app.configuration.Limiter.RPS = 20
+	h := app.routes()
+	for i := 0; i < 6; i++ {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("POST", "/v1/users", strings.NewReader("{}")))
+		if i == 5 && w.Code != 429 || i < 5 && w.Code != 422 {
+			t.Fatalf("attempt %d: %d", i, w.Code)
+		}
 	}
 }

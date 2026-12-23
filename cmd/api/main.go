@@ -1,14 +1,15 @@
 package main
 
 import (
-	"api.codepop.co.rs/internal/config"
-	"api.codepop.co.rs/internal/database"
-	"api.codepop.co.rs/internal/mailer"
-	"api.codepop.co.rs/internal/server"
 	"errors"
 	"flag"
 	"log/slog"
 	"os"
+
+	"api.codepop.co.rs/internal/config"
+	"api.codepop.co.rs/internal/database"
+	"api.codepop.co.rs/internal/mailer"
+	"api.codepop.co.rs/internal/server"
 )
 
 func main() {

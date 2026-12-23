@@ -13,6 +13,7 @@ func FuzzEmail(f *testing.F) {
 		}
 	})
 }
+
 func TestUnique(t *testing.T) {
 	if !Unique([]int{1, 2}) || Unique([]int{1, 1}) {
 		t.Fatal("unexpected uniqueness")

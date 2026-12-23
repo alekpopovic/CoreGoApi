@@ -10,8 +10,9 @@ import (
 	"strconv"
 	"strings"
 
-	"api.codepop.co.rs/internal/validator"
 	"github.com/julienschmidt/httprouter"
+
+	"api.codepop.co.rs/internal/validator"
 )
 
 type envelope map[string]any
@@ -27,8 +28,8 @@ func (app *application) readIDParam(r *http.Request) (int64, error) {
 	return id, nil
 }
 
-func (app *application) writeJSON(w http.ResponseWriter, status int, data envelope, headers http.Header) error {
-	js, err := json.MarshalIndent(data, "", "\t")
+func (app *application) writeJSON(w http.ResponseWriter, status int, data any, headers http.Header) error {
+	js, err := json.Marshal(data)
 
 	if err != nil {
 		return err

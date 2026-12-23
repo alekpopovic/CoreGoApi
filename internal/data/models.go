@@ -23,6 +23,7 @@ type Models struct {
 func NewModels(db *sql.DB) Models {
 	return bind(db, db)
 }
+
 func bind(pool *sql.DB, db DBTX) Models {
 	return Models{DB: pool,
 		Users:       UserModel{DB: db},

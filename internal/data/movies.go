@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"time"
 
-	"api.codepop.co.rs/internal/validator"
-
 	"github.com/lib/pq"
+
+	"api.codepop.co.rs/internal/validator"
 )
 
 type Movie struct {

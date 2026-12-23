@@ -5,11 +5,12 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"errors"
-	"github.com/lib/pq"
 	"time"
 
-	"api.codepop.co.rs/internal/validator"
+	"github.com/lib/pq"
 	"golang.org/x/crypto/bcrypt"
+
+	"api.codepop.co.rs/internal/validator"
 )
 
 var (
@@ -22,18 +23,18 @@ type UserModel struct {
 }
 
 type User struct {
-	ID        int64     `json:"id"`
-	CreatedAt time.Time `json:"created_at"`
-	Name      string    `json:"name"`
-	Email     string    `json:"email"`
-	Password  password  `json:"-"`
-	Activated bool      `json:"activated"`
-	Version   int       `json:"-"`
+	Permissions Permissions `json:"-"`
+	ID          int64       `json:"id"`
+	CreatedAt   time.Time   `json:"created_at"`
+	Name        string      `json:"name"`
+	Email       string      `json:"email"`
+	Password    password    `json:"-"`
+	Activated   bool        `json:"activated"`
+	Version     int         `json:"-"`
 }
 
 type password struct {
-	plaintext *string
-	hash      []byte
+	hash []byte
 }
 
 func (u *User) IsAnonymous() bool {
@@ -46,7 +47,6 @@ func (p *password) Set(plaintextPassword string) error {
 		return err
 	}
 
-	p.plaintext = &plaintextPassword
 	p.hash = hash
 
 	return nil
@@ -77,16 +77,15 @@ func ValidatePasswordPlaintext(v *validator.Validator, password string) {
 	v.Check(len(password) <= 72, "password", "must not be more than 72 bytes long")
 }
 
-func ValidateUser(v *validator.Validator, user *User) {
+func ValidateProfile(v *validator.Validator, user *User) {
 	v.Check(user.Name != "", "name", "must be provided")
 	v.Check(len(user.Name) <= 500, "name", "must not be more than 500 bytes long")
 
 	ValidateEmail(v, user.Email)
+}
 
-	if user.Password.plaintext != nil {
-		ValidatePasswordPlaintext(v, *user.Password.plaintext)
-	}
-
+func ValidateUser(v *validator.Validator, user *User) {
+	ValidateProfile(v, user)
 	if user.Password.hash == nil {
 		panic("missing password hash for user")
 	}
@@ -187,7 +186,9 @@ func (m UserModel) GetForToken(ctx context.Context, tokenScope, tokenPlaintext s
 	tokenHash := sha256.Sum256([]byte(tokenPlaintext))
 
 	query := `
-        SELECT users.id, users.created_at, users.name, users.email, users.password_hash, users.activated, users.version
+        SELECT users.id, users.created_at, users.name, users.email, users.password_hash, users.activated, users.version,
+        ARRAY(SELECT p.code FROM users_permissions up JOIN permissions p ON p.id=up.permission_id
+              WHERE up.user_id=users.id)
         FROM users
         INNER JOIN tokens
         ON users.id = tokens.user_id
@@ -210,6 +211,7 @@ func (m UserModel) GetForToken(ctx context.Context, tokenScope, tokenPlaintext s
 		&user.Password.hash,
 		&user.Activated,
 		&user.Version,
+		pq.Array((*[]string)(&user.Permissions)),
 	)
 	if err != nil {
 		switch {
@@ -226,4 +228,28 @@ func (m UserModel) GetForToken(ctx context.Context, tokenScope, tokenPlaintext s
 func duplicateEmail(err error) bool {
 	var e *pq.Error
 	return errors.As(err, &e) && e.Code == "23505" && e.Constraint == "users_email_key"
+}
+
+// Lock serializes session changes with account updates in a transaction.
+func (m UserModel) Lock(ctx context.Context, u *User) error {
+	var version int
+	err := m.DB.QueryRowContext(ctx, "SELECT version FROM users WHERE id=$1 FOR UPDATE", u.ID).Scan(&version)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && version != u.Version {
+		return ErrEditConflict
+	}
+	return err
+}
+
+func (m UserModel) Delete(ctx context.Context, u *User) error {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	res, err := m.DB.ExecContext(ctx, "DELETE FROM users WHERE id=$1 AND version=$2", u.ID, u.Version)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err == nil && n == 0 {
+		return ErrEditConflict
+	}
+	return err
 }

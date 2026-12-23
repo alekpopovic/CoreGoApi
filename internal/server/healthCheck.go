@@ -5,13 +5,14 @@ import (
 )
 
 func (app *application) healthCheckHandler(w http.ResponseWriter, r *http.Request) {
-	env := envelope{
-		"status": "available",
-		"system_info": map[string]string{
-			"environment": app.configuration.Environment,
-			"version":     version,
-		},
+	type system struct {
+		Environment string `json:"environment"`
+		Version     string `json:"version"`
 	}
+	env := struct {
+		Status string `json:"status"`
+		Info   system `json:"system_info"`
+	}{"available", system{app.configuration.Environment, version}}
 
 	err := app.writeJSON(w, http.StatusOK, env, nil)
 	if err != nil {

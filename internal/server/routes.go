@@ -1,13 +1,14 @@
 package server
 
 import (
-	"api.codepop.co.rs/docs"
 	"context"
 	"crypto/subtle"
 	"net/http"
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+
+	"api.codepop.co.rs/docs"
 )
 
 func (app *application) routes() http.Handler {

@@ -25,6 +25,7 @@ func (w *recordingWriter) WriteHeader(status int) {
 	w.status = status
 	w.ResponseWriter.WriteHeader(status)
 }
+
 func (w *recordingWriter) Write(b []byte) (int, error) {
 	if w.status == 0 {
 		w.WriteHeader(http.StatusOK)
@@ -33,6 +34,7 @@ func (w *recordingWriter) Write(b []byte) (int, error) {
 	w.bytes += n
 	return n, err
 }
+
 func (w *recordingWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 func (app *application) observed(next http.Handler) http.Handler {
@@ -68,6 +70,7 @@ func (app *application) audited(next http.Handler) http.Handler {
 		}
 	})
 }
+
 func (app *application) scrape(w http.ResponseWriter, r *http.Request) {
 	stats := app.models.DB.Stats()
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4")

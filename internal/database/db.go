@@ -1,13 +1,14 @@
 package database
 
 import (
-	"api.codepop.co.rs/internal/config"
 	"context"
 	"database/sql"
-	_ "github.com/lib/pq"
 	"log/slog"
 	"time"
 
+	_ "github.com/lib/pq"
+
+	"api.codepop.co.rs/internal/config"
 	"api.codepop.co.rs/internal/querypulse"
 )
 
@@ -15,10 +16,9 @@ func Open(conf config.Config) (*sql.DB, error) {
 	driver, err := querypulse.Register(
 		"postgres",
 		querypulse.Options{
+			MinimumDuration: 500 * time.Millisecond,
 			OnSuccess: func(ctx context.Context, query string, args []any, duration time.Duration) {
-				if duration >= 500*time.Millisecond {
-					slog.Warn("slow SQL operation", "duration_ms", duration.Milliseconds())
-				}
+				slog.Warn("slow SQL operation", "duration_ms", duration.Milliseconds())
 			},
 		},
 	)

@@ -1,12 +1,12 @@
 package server
 
 import (
-	"api.codepop.co.rs/internal/jobs"
+	"database/sql"
 	"log/slog"
 
 	"api.codepop.co.rs/internal/config"
 	"api.codepop.co.rs/internal/data"
-	"database/sql"
+	"api.codepop.co.rs/internal/jobs"
 )
 
 const (

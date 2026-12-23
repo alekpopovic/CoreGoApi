@@ -42,7 +42,7 @@ db/psql:
 ## migrate-new name=... - create paired migration files with the migrate CLI
 migrate-new db/migrations/new:
 	@test -n "$(name)"
-	migrate create -seq -ext sql -dir migrations "$(name)"
+	go run github.com/golang-migrate/migrate/v4/cmd/migrate@v4.17.1 create -seq -ext sql -dir migrations "$(name)"
 
 .PHONY: migrate-up migrate-down
 ## migrate-up - apply pending migrations
@@ -80,6 +80,9 @@ coverage:
 	scripts/integration.sh -coverpkg=./internal/... -coverprofile=tmp/coverage.out
 	go tool cover -html=tmp/coverage.out -o tmp/coverage.html
 	go tool cover -func=tmp/coverage.out | tail -1
+	@grep -E '^mode:|/internal/(auth|data|movies|users|validator)/' tmp/coverage.out >tmp/domain.out
+	@printf 'Domain packages '
+	@go tool cover -func=tmp/domain.out | tail -1
 
 ## tools - install pinned checkers into tmp/tools
 tools:
@@ -101,3 +104,17 @@ fuzz:
 ## smoke - verify an existing image with isolated PostgreSQL and Mailpit
 smoke:
 	scripts/smoke.sh
+
+.PHONY: vendor audit api
+## vendor - refresh module files and vendored dependencies
+vendor:
+	go mod tidy
+	go mod verify
+	go mod vendor
+
+## audit - run project checks, static analysis and race tests
+audit: check lint vuln test
+
+## api - start the local API with its dependencies
+api:
+	docker compose up --build api

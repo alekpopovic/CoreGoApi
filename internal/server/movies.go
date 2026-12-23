@@ -1,12 +1,12 @@
 package server
 
 import (
-	"api.codepop.co.rs/internal/movies"
 	"errors"
 	"fmt"
 	"net/http"
 
 	"api.codepop.co.rs/internal/data"
+	"api.codepop.co.rs/internal/movies"
 	"api.codepop.co.rs/internal/validator"
 )
 

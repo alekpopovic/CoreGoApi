@@ -3,6 +3,7 @@ package mailer
 import (
 	"bytes"
 	"embed"
+	"errors"
 	"html/template"
 	"time"
 
@@ -13,28 +14,33 @@ import (
 var templateFS embed.FS
 
 type Mailer struct {
-	dialer *mail.Dialer
-	sender string
+	dialer    *mail.Dialer
+	sender    string
+	templates map[string]*template.Template
 }
 
 func New(host string, port int, username, password, sender string) Mailer {
 	dialer := mail.NewDialer(host, port, username, password)
 	dialer.Timeout = 5 * time.Second
 
+	templates := make(map[string]*template.Template)
+	for _, name := range []string{"user_welcome.tmpl", "token_activation.tmpl", "token_password_reset.tmpl"} {
+		templates[name] = template.Must(template.New("email").ParseFS(templateFS, "templates/"+name))
+	}
 	return Mailer{
-		dialer: dialer,
-		sender: sender,
+		templates: templates,
+		dialer:    dialer,
+		sender:    sender,
 	}
 }
 
 func (m Mailer) Send(recipient, templateFile string, data any) error {
-	tmpl, err := template.New("email").ParseFS(templateFS, "templates/"+templateFile)
-	if err != nil {
-		return err
+	tmpl, ok := m.templates[templateFile]
+	if !ok {
+		return errors.New("unknown mail template")
 	}
-
 	subject := new(bytes.Buffer)
-	err = tmpl.ExecuteTemplate(subject, "subject", data)
+	err := tmpl.ExecuteTemplate(subject, "subject", data)
 	if err != nil {
 		return err
 	}

@@ -3,16 +3,17 @@ package server
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"golang.org/x/time/rate"
+
 	"api.codepop.co.rs/internal/data"
 	"api.codepop.co.rs/internal/validator"
-	"golang.org/x/time/rate"
-	"net"
-	"slices"
 )
 
 func (app *application) recoverPanic(next http.Handler) http.Handler {
@@ -114,13 +115,11 @@ func (app *application) authenticate(next http.Handler) http.Handler {
 			return
 		}
 
-		headerParts := strings.Split(authorizationHeader, " ")
-		if len(headerParts) != 2 || headerParts[0] != "Bearer" {
+		token, ok := strings.CutPrefix(authorizationHeader, "Bearer ")
+		if !ok || strings.Contains(token, " ") {
 			app.invalidAuthenticationTokenResponse(w, r)
 			return
 		}
-
-		token := headerParts[1]
 
 		v := validator.New()
 
@@ -178,13 +177,7 @@ func (app *application) requirePermission(code string, next http.HandlerFunc) ht
 	fn := func(w http.ResponseWriter, r *http.Request) {
 		user := app.contextGetUser(r)
 
-		permissions, err := app.models.Permissions.GetAllForUser(r.Context(), user.ID)
-		if err != nil {
-			app.serverErrorResponse(w, r, err)
-			return
-		}
-
-		if !permissions.Include(code) {
+		if !user.Permissions.Include(code) {
 			app.notPermittedResponse(w, r)
 			return
 		}

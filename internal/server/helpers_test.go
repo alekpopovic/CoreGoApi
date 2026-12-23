@@ -17,6 +17,7 @@ func FuzzReadJSON(f *testing.F) {
 		_ = app.readJSON(httptest.NewRecorder(), r, &target)
 	})
 }
+
 func BenchmarkHealth(b *testing.B) {
 	app := application{}
 	r := httptest.NewRequest("GET", "/v1/healthcheck", nil)

@@ -1,7 +1,6 @@
 package server
 
 import (
-	"api.codepop.co.rs/internal/jobs"
 	"context"
 	"errors"
 	"fmt"
@@ -9,13 +8,18 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+
+	"api.codepop.co.rs/internal/jobs"
 )
 
 func (app *application) serve() error {
 	srv := &http.Server{
-		Addr:        fmt.Sprintf(":%d", app.configuration.Port),
-		Handler:     app.observed(app.routes()),
-		IdleTimeout: time.Minute, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second,
+		Addr:              fmt.Sprintf(":%d", app.configuration.Port),
+		Handler:           app.observed(app.routes()),
+		IdleTimeout:       time.Minute,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      30 * time.Second,
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()

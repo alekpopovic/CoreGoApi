@@ -1,8 +1,9 @@
 package users
 
 import (
-	"api.codepop.co.rs/internal/data"
 	"context"
+
+	"api.codepop.co.rs/internal/data"
 )
 
 var roles = map[string][]string{

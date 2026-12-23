@@ -116,3 +116,13 @@ For example, `GET /v1/movies?title=sunrise&genres=drama&page=1&page_size=20&sort
 ## Deployment
 
 Build locally with `make docker-build smoke`. See [deployment and recovery](docs/deployment.md) for the production Compose file, separate migration job, TLS termination, backup and restore. No external environment is changed by these checks.
+
+## Performance and regression checks
+
+`make coverage` reports both total internal statement coverage and domain coverage for auth, data, movies, users and validator. The domain target is 80%. Integration tests include concurrent refresh attempts, session ownership, role changes, account deletion, mail retry leases and stale mail suppression. To compare handler overhead locally run the following command with the same Go version and machine before and after a change.
+
+```sh
+mise exec -- go test -run '^$' -bench=BenchmarkHealth -benchmem -count=5 ./internal/server
+```
+
+This benchmark measures the health handler and response recorder. It excludes network, middleware and database time. Protected routes fetch permissions with the token lookup on every request so revocations do not depend on a cache expiry.

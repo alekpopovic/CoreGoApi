@@ -1,9 +1,8 @@
 package server
 
 import (
-	"api.codepop.co.rs/internal/jobs"
-	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -14,7 +13,10 @@ import (
 	"testing"
 	"time"
 
+	"api.codepop.co.rs/internal/config"
 	"api.codepop.co.rs/internal/data"
+	"api.codepop.co.rs/internal/database"
+	"api.codepop.co.rs/internal/jobs"
 )
 
 type mailbox chan map[string]any
@@ -23,6 +25,7 @@ func (b mailbox) Send(_, _ string, values any) error {
 	b <- values.(map[string]any)
 	return nil
 }
+
 func (b mailbox) token(t *testing.T, key string) string {
 	t.Helper()
 	select {
@@ -52,7 +55,11 @@ func setup(t *testing.T) *fixture {
 	if dsn == "" {
 		t.Skip("run make test-integration")
 	}
-	db, err := sql.Open("postgres", dsn)
+	var cfg config.Config
+	cfg.DB.DSN = dsn
+	cfg.DB.MaxIdleTime = "1m"
+	cfg.DB.MaxIdleConns = 3
+	db, err := database.Open(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,6 +73,7 @@ func setup(t *testing.T) *fixture {
 	})
 	return &fixture{application: app, T: t, inbox: box, handler: app.routes()}
 }
+
 func (f *fixture) request(method, path, body string, status int) map[string]any {
 	f.Helper()
 	w := httptest.NewRecorder()
@@ -83,6 +91,7 @@ func (f *fixture) request(method, path, body string, status int) map[string]any 
 	}
 	return result
 }
+
 func (f *fixture) register(email string) int64 {
 	f.Helper()
 	reg := f.request("POST", "/v1/users", fmt.Sprintf(`{"name":"Test","email":%q,"password":"test-password"}`, email), 201)
@@ -92,12 +101,14 @@ func (f *fixture) register(email string) int64 {
 	f.request("PUT", "/v1/users/activated", body, 422)
 	return int64(reg["user"].(map[string]any)["id"].(float64))
 }
+
 func (f *fixture) login(email string) map[string]any {
 	f.Helper()
 	result := f.request("POST", "/v1/tokens/authentication", fmt.Sprintf(`{"email":%q,"password":"test-password"}`, email), 201)
 	f.bearer = result["authentication_token"].(map[string]any)["token"].(string)
 	return result
 }
+
 func TestAccountAndMovies(t *testing.T) {
 	f := setup(t)
 	email := "movies@example.org"
@@ -190,5 +201,122 @@ func TestOperations(t *testing.T) {
 		if tc.key != "" && !strings.Contains(w.Body.String(), "corego_db_connections_open") {
 			t.Fatal("missing database metrics")
 		}
+	}
+}
+
+func TestRoleAndSessionBoundaries(t *testing.T) {
+	f := setup(t)
+	adminID := f.register("admin@example.org")
+	userID := f.register("user@example.org")
+	if err := f.models.Permissions.AddForUser(t.Context(), adminID, "users:manage"); err != nil {
+		t.Fatal(err)
+	}
+	other := f.login("user@example.org")
+	otherToken := f.bearer
+	f.bearer = ""
+	f.login("admin@example.org")
+	f.request("DELETE", fmt.Sprintf("/v1/me/sessions/%.0f", other["session_id"]), "", 404)
+	f.request("GET", "/v1/admin/users?after=-1", "", 422)
+	f.request("PUT", fmt.Sprintf("/v1/admin/users/%d/role", adminID), `{"role":"reader"}`, 403)
+	path := fmt.Sprintf("/v1/admin/users/%d/role", userID)
+	f.request("PUT", path, `{"role":"bogus"}`, 422)
+	f.request("PUT", path, `{"role":"editor"}`, 200)
+	f.request("DELETE", "/v1/me/sessions", "", 200)
+	f.request("GET", "/v1/me", "", 401)
+	f.bearer = otherToken
+	f.request("GET", "/v1/me", "", 401)
+	f.bearer = ""
+	f.login("user@example.org")
+	f.request("POST", "/v1/movies", `{}`, 422)
+	f.request("DELETE", "/v1/me", `{"current_password":"test-password"}`, 200)
+	f.request("GET", "/v1/me", "", 401)
+}
+
+func TestPasswordChange(t *testing.T) {
+	f := setup(t)
+	f.register("change@example.org")
+	f.login("change@example.org")
+	f.request("PUT", "/v1/me/password", `{"current_password":"test-password","new_password":"changed-password"}`, 200)
+	f.request("GET", "/v1/me", "", 401)
+	f.bearer = ""
+	f.request("POST", "/v1/tokens/authentication", `{"email":"change@example.org","password":"test-password"}`, 401)
+	f.request("POST", "/v1/tokens/authentication", `{"email":"change@example.org","password":"changed-password"}`, 201)
+}
+
+type unavailableMail struct{}
+
+func (unavailableMail) Send(string, string, any) error { return io.ErrClosedPipe }
+
+func TestDeliveryLease(t *testing.T) {
+	f := setup(t)
+	ctx := t.Context()
+	var id int64
+	if err := f.models.DB.QueryRowContext(ctx, `INSERT INTO users(name,email,password_hash,activated) VALUES('Fixture','queue@example.org','fixture',false) RETURNING id`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := jobs.Enqueue(ctx, f.models.DB, "queue@example.org", data.ScopeActivation); err != nil {
+			t.Fatal(err)
+		}
+	}
+	worker := jobs.Worker{Models: f.models, Sender: unavailableMail{}, Logger: f.logger}
+	if ok, err := worker.Deliver(ctx); !ok || err != io.ErrClosedPipe {
+		t.Fatalf("expected delivery failure, got %v", err)
+	}
+	if ok, err := worker.Deliver(ctx); ok || err != nil {
+		t.Fatalf("lease ignored: %v", err)
+	}
+	if _, err := f.models.DB.ExecContext(ctx, "UPDATE mail_jobs SET due=now() WHERE user_id=$1", id); err != nil {
+		t.Fatal(err)
+	}
+	f.delivered(t, "activationToken")
+	if ok, err := worker.Deliver(ctx); ok || err != nil {
+		t.Fatal("duplicate delivery")
+	}
+	if err := jobs.Enqueue(ctx, f.models.DB, "queue@example.org", data.ScopeActivation); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.models.DB.ExecContext(ctx, "UPDATE users SET activated=true,version=version+1 WHERE id=$1", id); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := worker.Deliver(ctx); !ok || err != nil {
+		t.Fatal("superseded request was not discarded")
+	}
+}
+
+func TestConcurrentRefresh(t *testing.T) {
+	f := setup(t)
+	ctx := t.Context()
+	var id int64
+	if err := f.models.DB.QueryRowContext(ctx, `INSERT INTO users(name,email,password_hash,activated) VALUES('Fixture','rotate@example.org','fixture',true) RETURNING id`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	u, err := f.models.Users.GetByEmail(ctx, "rotate@example.org")
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := f.authService()
+	first, err := svc.Login(ctx, u, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	results := make(chan error, 2)
+	for range 2 {
+		go func() { _, err := svc.Rotate(ctx, first.Refresh.Plaintext); results <- err }()
+	}
+	successes := 0
+	for range 2 {
+		if err := <-results; err == nil {
+			successes++
+		} else if !errors.Is(err, data.ErrRecordNotFound) {
+			t.Fatal(err)
+		}
+	}
+	if successes != 1 {
+		t.Fatalf("successful rotations = %d", successes)
+	}
+	sessions, err := f.models.Tokens.Sessions(ctx, id)
+	if err != nil || len(sessions) != 1 {
+		t.Fatalf("remaining sessions: %d, error: %v", len(sessions), err)
 	}
 }

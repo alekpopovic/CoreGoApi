@@ -40,6 +40,7 @@ func (m TokenModel) Issue(ctx context.Context, id int64) (*Credentials, error) {
  VALUES($1,$2,$3,$4,$5)`, refresh.Hash, id, refresh.Expiry, refresh.Scope, c.SessionID)
 	return c, err
 }
+
 func (m TokenModel) Sessions(ctx context.Context, id int64) ([]Session, error) {
 	rows, err := m.DB.QueryContext(ctx, `SELECT session_id,max(expiry) FROM tokens
  WHERE user_id=$1 AND scope IN ('authentication','refresh') AND expiry>now()
@@ -58,6 +59,7 @@ func (m TokenModel) Sessions(ctx context.Context, id int64) ([]Session, error) {
 	}
 	return list, rows.Err()
 }
+
 func (m TokenModel) Revoke(ctx context.Context, id, session int64) error {
 	result, err := m.DB.ExecContext(ctx, `DELETE FROM tokens WHERE user_id=$1 AND session_id=$2 AND scope IN ('authentication','refresh')`, id, session)
 	if err != nil {
@@ -69,10 +71,12 @@ func (m TokenModel) Revoke(ctx context.Context, id, session int64) error {
 	}
 	return err
 }
+
 func (m TokenModel) RevokeAll(ctx context.Context, id int64) error {
 	_, err := m.DB.ExecContext(ctx, `DELETE FROM tokens WHERE user_id=$1 AND scope IN ('authentication','refresh')`, id)
 	return err
 }
+
 func (m TokenModel) SessionID(ctx context.Context, id int64, scope, plain string) (int64, error) {
 	hash := sha256.Sum256([]byte(plain))
 	var result int64

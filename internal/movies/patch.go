@@ -1,8 +1,9 @@
 package movies
 
 import (
-	"api.codepop.co.rs/internal/data"
 	"strconv"
+
+	"api.codepop.co.rs/internal/data"
 )
 
 func MatchesVersion(movie *data.Movie, expected string) bool {

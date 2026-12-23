@@ -9,9 +9,10 @@ import (
 	"strconv"
 	"time"
 
-	"api.codepop.co.rs/internal/data"
 	"github.com/pquerna/otp"
 	"github.com/pquerna/otp/totp"
+
+	"api.codepop.co.rs/internal/data"
 )
 
 var ErrInvalid = errors.New("invalid credentials")
@@ -19,14 +20,14 @@ var ErrInvalid = errors.New("invalid credentials")
 type Service struct {
 	Models data.Models
 	Key    []byte
+	now    func() time.Time
 }
 
 // Serialize session changes with password updates. Refuse stale credentials.
 func (s Service) locked(ctx context.Context, u *data.User, fn func(data.Models) error) error {
 	return s.Models.Transaction(ctx, func(tx data.Models) error {
-		var version int
-		err := tx.Users.DB.QueryRowContext(ctx, "SELECT version FROM users WHERE id=$1 FOR UPDATE", u.ID).Scan(&version)
-		if errors.Is(err, sql.ErrNoRows) || err == nil && version != u.Version {
+		err := tx.Users.Lock(ctx, u)
+		if errors.Is(err, data.ErrEditConflict) {
 			return ErrInvalid
 		}
 		if err != nil {
@@ -89,6 +90,7 @@ func (s Service) vault() (cipher.AEAD, error) {
 	}
 	return cipher.NewGCMWithRandomNonce(block)
 }
+
 func (s Service) Enroll(ctx context.Context, u *data.User) (string, error) {
 	vault, err := s.vault()
 	if err != nil {
@@ -113,6 +115,7 @@ func (s Service) Enroll(ctx context.Context, u *data.User) (string, error) {
 	})
 	return key.URL(), err
 }
+
 func (s Service) verify(id int64, secret []byte, code string) (int64, error) {
 	vault, err := s.vault()
 	if err != nil {
@@ -123,12 +126,16 @@ func (s Service) verify(id int64, secret []byte, code string) (int64, error) {
 		return 0, err
 	}
 	now := time.Now()
+	if s.now != nil {
+		now = s.now()
+	}
 	valid, err := totp.ValidateCustom(code, string(plain), now, totp.ValidateOpts{Period: 30, Digits: otp.DigitsSix, Algorithm: otp.AlgorithmSHA1})
 	if err != nil || !valid {
 		return 0, ErrInvalid
 	}
 	return now.Unix() / 30, nil
 }
+
 func (s Service) SetMFA(ctx context.Context, u *data.User, code string, enable bool) error {
 	return s.locked(ctx, u, func(tx data.Models) error {
 		var secret []byte

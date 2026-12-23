@@ -32,6 +32,7 @@ func (app *application) respond(w http.ResponseWriter, r *http.Request, status i
 		}
 	}
 }
+
 func (app *application) credentials(w http.ResponseWriter, r *http.Request, pair *data.Credentials, err error) {
 	if errors.Is(err, data.ErrRecordNotFound) {
 		err = auth.ErrInvalid
@@ -42,6 +43,7 @@ func (app *application) credentials(w http.ResponseWriter, r *http.Request, pair
 	}
 	app.respond(w, r, 201, envelope{"session_id": pair.SessionID, "authentication_token": pair.Access, "refresh_token": pair.Refresh}, nil)
 }
+
 func (app *application) refresh(w http.ResponseWriter, r *http.Request) {
 	var input struct {
 		Token string `json:"refresh_token"`
@@ -57,16 +59,17 @@ func (app *application) refresh(w http.ResponseWriter, r *http.Request) {
 	pair, err := app.authService().Rotate(r.Context(), input.Token)
 	app.credentials(w, r, pair, err)
 }
+
 func (app *application) sessions(w http.ResponseWriter, r *http.Request) {
 	list, err := app.models.Tokens.Sessions(r.Context(), app.contextGetUser(r).ID)
 	app.respond(w, r, 200, envelope{"sessions": list}, err)
 }
+
 func (app *application) revoke(w http.ResponseWriter, r *http.Request) {
 	u := app.contextGetUser(r)
 	ctx := r.Context()
 	err := app.models.Transaction(ctx, func(tx data.Models) error {
-		var version int
-		if err := tx.Users.DB.QueryRowContext(ctx, "SELECT version FROM users WHERE id=$1 FOR UPDATE", u.ID).Scan(&version); err != nil {
+		if err := tx.Users.Lock(ctx, u); err != nil {
 			return err
 		}
 		if r.URL.Path == "/v1/me/sessions" {
@@ -89,6 +92,7 @@ func (app *application) revoke(w http.ResponseWriter, r *http.Request) {
 	})
 	app.respond(w, r, 200, envelope{"message": "session revoked"}, err)
 }
+
 func (app *application) rename(w http.ResponseWriter, r *http.Request) {
 	var input struct {
 		Name string `json:"name"`
@@ -146,15 +150,7 @@ func (app *application) sensitive(w http.ResponseWriter, r *http.Request) {
 			err = users.SaveAndRevoke(ctx, app.models, u, data.ScopePasswordReset)
 		}
 	case "/v1/me":
-		res, e := app.models.DB.ExecContext(ctx, "DELETE FROM users WHERE id=$1 AND version=$2", u.ID, u.Version)
-		err = e
-		if err == nil {
-			var n int64
-			n, err = res.RowsAffected()
-			if n == 0 && err == nil {
-				err = data.ErrEditConflict
-			}
-		}
+		err = app.models.Users.Delete(ctx, u)
 	case "/v1/me/mfa":
 		if len(app.configuration.MFAKey) == 0 {
 			app.errorResponse(w, r, 503, "MFA is not configured")
@@ -170,6 +166,7 @@ func (app *application) sensitive(w http.ResponseWriter, r *http.Request) {
 	}
 	app.respond(w, r, 200, envelope{"message": "account updated"}, err)
 }
+
 func (app *application) listUsers(w http.ResponseWriter, r *http.Request) {
 	var after int64
 	if cursor := r.URL.Query().Get("after"); cursor != "" {
@@ -183,6 +180,7 @@ func (app *application) listUsers(w http.ResponseWriter, r *http.Request) {
 	list, err := users.List(r.Context(), app.models, after)
 	app.respond(w, r, 200, envelope{"users": list}, err)
 }
+
 func (app *application) setRole(w http.ResponseWriter, r *http.Request) {
 	id, err := app.readIDParam(r)
 	if err != nil {

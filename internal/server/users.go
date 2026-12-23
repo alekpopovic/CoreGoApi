@@ -1,11 +1,11 @@
 package server
 
 import (
-	"api.codepop.co.rs/internal/users"
 	"errors"
 	"net/http"
 
 	"api.codepop.co.rs/internal/data"
+	"api.codepop.co.rs/internal/users"
 	"api.codepop.co.rs/internal/validator"
 )
 
@@ -29,6 +29,7 @@ func (app *application) registerUserHandler(w http.ResponseWriter, r *http.Reque
 	}
 
 	v := validator.New()
+	data.ValidateProfile(v, user)
 	data.ValidatePasswordPlaintext(v, input.Password)
 	if !v.Valid() {
 		app.failedValidationResponse(w, r, v.Errors)
@@ -37,11 +38,6 @@ func (app *application) registerUserHandler(w http.ResponseWriter, r *http.Reque
 	err = user.Password.Set(input.Password)
 	if err != nil {
 		app.serverErrorResponse(w, r, err)
-		return
-	}
-
-	if data.ValidateUser(v, user); !v.Valid() {
-		app.failedValidationResponse(w, r, v.Errors)
 		return
 	}
 

@@ -1,14 +1,16 @@
 package auth
 
 import (
-	"api.codepop.co.rs/internal/data"
 	"database/sql"
 	"errors"
-	"github.com/pquerna/otp"
-	"github.com/pquerna/otp/totp"
 	"os"
 	"testing"
 	"time"
+
+	"github.com/pquerna/otp"
+	"github.com/pquerna/otp/totp"
+
+	"api.codepop.co.rs/internal/data"
 )
 
 func TestMFA(t *testing.T) {
@@ -21,7 +23,8 @@ func TestMFA(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = db.Close() }()
-	s := Service{Models: data.NewModels(db), Key: make([]byte, 32)}
+	now := time.Unix(1800000000, 0)
+	s := Service{now: func() time.Time { return now }, Models: data.NewModels(db), Key: make([]byte, 32)}
 	u := &data.User{Name: "Test", Email: "mfa@example.org", Activated: true}
 	if err := u.Password.Set("test-password"); err != nil {
 		t.Fatal(err)
@@ -38,7 +41,7 @@ func TestMFA(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	code, err := totp.GenerateCode(key.Secret(), time.Now())
+	code, err := totp.GenerateCode(key.Secret(), now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,6 +54,31 @@ func TestMFA(t *testing.T) {
 	}
 	if _, err = s.Login(ctx, u, code); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("code replay: %v", err)
+	}
+	if _, err = s.Login(ctx, u, ""); !errors.Is(err, ErrInvalid) {
+		t.Fatal("missing code accepted")
+	}
+	if _, err = s.Enroll(ctx, u); !errors.Is(err, data.ErrEditConflict) {
+		t.Fatal("active MFA overwritten")
+	}
+	now = now.Add(30 * time.Second)
+	code, err = totp.GenerateCode(key.Secret(), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Login(ctx, u, code); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(30 * time.Second)
+	code, err = totp.GenerateCode(key.Secret(), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.SetMFA(ctx, u, code, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Login(ctx, u, ""); !errors.Is(err, ErrInvalid) {
+		t.Fatal("stale account version accepted")
 	}
 	if _, err = db.Exec("DELETE FROM users WHERE id=$1", u.ID); err != nil {
 		t.Fatal(err)

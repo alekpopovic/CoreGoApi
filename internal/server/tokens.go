@@ -1,11 +1,11 @@
 package server
 
 import (
-	"api.codepop.co.rs/internal/jobs"
 	"errors"
 	"net/http"
 
 	"api.codepop.co.rs/internal/data"
+	"api.codepop.co.rs/internal/jobs"
 	"api.codepop.co.rs/internal/validator"
 )
 
@@ -62,6 +62,7 @@ func (app *application) createAuthenticationTokenHandler(w http.ResponseWriter, 
 func (app *application) createPasswordResetTokenHandler(w http.ResponseWriter, r *http.Request) {
 	app.requestToken(w, r, data.ScopePasswordReset)
 }
+
 func (app *application) createActivationTokenHandler(w http.ResponseWriter, r *http.Request) {
 	app.requestToken(w, r, data.ScopeActivation)
 }

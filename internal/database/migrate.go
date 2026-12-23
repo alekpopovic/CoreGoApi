@@ -1,14 +1,16 @@
 package database
 
 import (
-	"api.codepop.co.rs/internal/config"
 	"errors"
 	"fmt"
+	"net/url"
+	"path/filepath"
+
 	"github.com/golang-migrate/migrate/v4"
 	_ "github.com/golang-migrate/migrate/v4/database/postgres"
 	_ "github.com/golang-migrate/migrate/v4/source/file"
-	"net/url"
-	"path/filepath"
+
+	"api.codepop.co.rs/internal/config"
 )
 
 func Migrate(c config.Config, direction string) error {

@@ -1,9 +1,10 @@
 package users
 
 import (
+	"context"
+
 	"api.codepop.co.rs/internal/data"
 	"api.codepop.co.rs/internal/jobs"
-	"context"
 )
 
 func Register(ctx context.Context, models data.Models, user *data.User) error {
