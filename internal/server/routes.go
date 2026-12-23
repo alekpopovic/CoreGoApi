@@ -106,7 +106,7 @@ func (app *application) routes() http.Handler {
 	router.HandlerFunc("PUT", "/v1/admin/users/:id/role", app.requirePermission("users:manage", app.setRole))
 
 	mux := http.NewServeMux()
-	if app.configuration.Features["billing"] {
+	if app.configuration.Features["billing"] && app.configuration.Paddle.Secret != "" {
 		mux.Handle("POST /v1/webhooks/paddle", app.recoverPanic(http.HandlerFunc(app.billing)))
 	}
 	if app.configuration.Environment == "development" {

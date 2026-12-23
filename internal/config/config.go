@@ -84,8 +84,8 @@ func Load(args []string) (Config, error) {
 		}
 		c.Paddle.Coupon = os.Getenv("PADDLE_SANDBOX_COUPON")
 		c.Paddle.Discount = os.Getenv("PADDLE_SANDBOX_DISCOUNT_ID")
-		if c.Paddle.Key == "" || c.Paddle.Secret == "" || !strings.HasPrefix(c.Paddle.Price, "pri_") {
-			return c, fmt.Errorf("sandbox billing requires API key, price ID and webhook secret")
+		if c.Paddle.Key == "" || !strings.HasPrefix(c.Paddle.Price, "pri_") {
+			return c, fmt.Errorf("sandbox billing requires API key and price ID")
 		}
 	}
 	c.Tracing = os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT") != "" || os.Getenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT") != ""
@@ -139,6 +139,9 @@ func Load(args []string) (Config, error) {
 	}
 	if err := fs.Parse(args); err != nil {
 		return c, err
+	}
+	if c.Features["billing"] && c.Paddle.Secret == "" && c.Environment != "development" {
+		return c, fmt.Errorf("sandbox billing requires a webhook secret outside development")
 	}
 	c.Home = os.Getenv("GO_API_HOME")
 	if c.Home == "" {

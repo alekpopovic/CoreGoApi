@@ -186,3 +186,18 @@ func TestReconcileSandbox(t *testing.T) {
 		t.Fatal("portal identity mismatch")
 	}
 }
+
+func TestPollingOnlyDisablesWebhook(t *testing.T) {
+	a := &application{}
+	a.configuration.Features = map[string]bool{"billing": true}
+	a.configuration.Environment = "development"
+	r := httptest.NewRequest(http.MethodPost, "/v1/webhooks/paddle", strings.NewReader("{}"))
+	w := httptest.NewRecorder()
+	a.routes().ServeHTTP(w, r)
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("unexpected webhook response %d", w.Code)
+	}
+	if err := (billing.Service{}).Receive(r); err != billing.ErrSignature {
+		t.Fatal("missing verification key")
+	}
+}

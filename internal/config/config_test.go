@@ -59,3 +59,19 @@ func TestCatalogSettings(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+func TestLocalBillingWithoutWebhook(t *testing.T) {
+	t.Setenv("GO_API_DB_DSN", "unused")
+	t.Setenv("GO_API_FEATURES", "billing")
+	t.Setenv("PADDLE_SANDBOX_API_KEY", "fixture")
+	t.Setenv("PADDLE_SANDBOX_WEBHOOK_SECRET", "")
+	t.Setenv("PADDLE_SANDBOX_PRICE_ID", "pri_primary")
+	if _, err := Load([]string{"-env=development"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, env := range []string{"production", "staging", ""} {
+		if _, err := Load([]string{"-env=" + env}); err == nil {
+			t.Fatalf("missing webhook secret accepted for %q", env)
+		}
+	}
+}

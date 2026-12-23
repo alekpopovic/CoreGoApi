@@ -358,7 +358,8 @@ paths:
   /v1/webhooks/paddle:
     post:
       operationId: receivePaddleEvent
-      summary: Receive signed Paddle Sandbox subscription events
+      summary: Receive signed Paddle Sandbox events
+      description: Available only with billing enabled and a configured webhook secret.
       security: [{PaddleSignature: []}]
       requestBody:
         required: true

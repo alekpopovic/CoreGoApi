@@ -133,6 +133,9 @@ type providerRecord struct {
 }
 
 func (s Service) Receive(r *http.Request) error {
+	if s.Config.Secret == "" {
+		return ErrSignature
+	}
 	ok, err := paddle.NewWebhookVerifier(s.Config.Secret, paddle.VerifierWithTimestampTolerance(5*time.Second)).Verify(r)
 	if err != nil || !ok {
 		return ErrSignature
