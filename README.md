@@ -168,3 +168,7 @@ Set `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` to the full OTLP/HTTP traces URL to ena
 ## Worker capacity
 
 With `EXTERNAL_WORKER=true`, run `cmd/worker` separately. Set `GO_API_WORKERS` from 1 to 32 (default 4) per process. Only the first worker in each process performs periodic cleanup. Each polling cycle processes up to 16 notifications and 20 account emails per worker. Watch `corego_pending_deliveries` and `corego_failed_deliveries`. Administrators can retry a failed notification with `POST /v1/admin/deliveries/{id}/retry`.
+
+## Feature rollout
+
+Set `GO_API_FEATURES` to a comma-separated subset of `api-keys,dashboard,billing` and restart the API. All three switches default to off. Unknown entries fail startup. Apply the migrations before enabling features and use consistent settings across replicas.

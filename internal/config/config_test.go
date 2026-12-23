@@ -23,3 +23,16 @@ func TestLoad(t *testing.T) {
 		})
 	}
 }
+
+func TestFeatures(t *testing.T) {
+	t.Setenv("GO_API_DB_DSN", "unused")
+	t.Setenv("GO_API_FEATURES", "api-keys, dashboard")
+	c, err := Load(nil)
+	if err != nil || !c.Features["api-keys"] || !c.Features["dashboard"] || c.Features["billing"] {
+		t.Fatal("incorrect flags")
+	}
+	t.Setenv("GO_API_FEATURES", "unknown")
+	if _, err := Load(nil); err == nil {
+		t.Fatal("unknown feature accepted")
+	}
+}

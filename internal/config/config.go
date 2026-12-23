@@ -11,6 +11,7 @@ import (
 )
 
 type Config struct {
+	Features     map[string]bool
 	Workers      int
 	Tracing      bool
 	MetricsToken string
@@ -43,6 +44,18 @@ type Config struct {
 
 func Load(args []string) (Config, error) {
 	var c Config
+	c.Features = make(map[string]bool)
+	for _, raw := range strings.Split(os.Getenv("GO_API_FEATURES"), ",") {
+		name := strings.TrimSpace(raw)
+		switch name {
+		case "":
+			continue
+		case "api-keys", "dashboard", "billing":
+			c.Features[name] = true
+		default:
+			return c, fmt.Errorf("unknown GO_API_FEATURES entry")
+		}
+	}
 	c.Tracing = os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT") != "" || os.Getenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT") != ""
 	c.MetricsToken = os.Getenv("GO_API_METRICS_TOKEN")
 	if key := os.Getenv("GO_API_MFA_KEY"); key != "" {
