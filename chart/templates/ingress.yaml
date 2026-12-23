@@ -1,0 +1,29 @@
+{{- with .Values.ingress.host }}
+{{- if or (gt (len .) 253) (not (regexMatch "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$" .)) }}
+{{- fail "ingress.host must be an exact DNS name" }}
+{{- end }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $.Release.Name }}
+spec:
+  {{- with $.Values.ingress.className }}
+  ingressClassName: {{ . | quote }}
+  {{- end }}
+  tls:
+    - hosts: [{{ . | quote }}]
+      secretName: {{ required "ingress.tlsSecret is required with a host" $.Values.ingress.tlsSecret | quote }}
+  rules:
+    - host: {{ . | quote }}
+      http:
+        paths:
+          {{- range $path := list "/v1" "/admin" }}
+          - path: {{ $path }}
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $.Release.Name }}
+                port:
+                  number: 80
+          {{- end }}
+{{- end }}

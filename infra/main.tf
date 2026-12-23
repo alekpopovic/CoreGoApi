@@ -13,6 +13,14 @@ variable "environment" {
     error_message = "Select staging or production."
   }
 }
+variable "ingress" {
+  type = object({
+    host      = string
+    tlsSecret = string
+    className = optional(string, "")
+  })
+  default = { host = "", tlsSecret = "" }
+}
 variable "image" { type = string }
 variable "kubeconfig" { type = string }
 variable "context" { type = string }
@@ -29,5 +37,5 @@ resource "helm_release" "corego" {
   atomic    = true
   wait      = true
   timeout   = 600
-  values    = [yamlencode({ image = var.image, environment = var.environment })]
+  values    = [yamlencode({ image = var.image, environment = var.environment, ingress = var.ingress })]
 }

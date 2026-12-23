@@ -4,3 +4,8 @@ migrationSecret: corego-migration
 apiReplicas: 2
 workerReplicas: 1
 environment: production
+# Set an exact DNS host and an existing TLS secret to opt in.
+ingress:
+  host: ""
+  tlsSecret: ""
+  className: ""
