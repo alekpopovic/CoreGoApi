@@ -1,8 +1,43 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>CoreGoApi reference</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.36.0/swagger-ui.css" integrity="sha384-z/AtSaOHGn5MJ5auAHXUypohywlIWLBZo1jeGmhdpVIbCnFhxAH92cwdV41oyINc" crossorigin="anonymous">
+<style>
+body{margin:0}.guide{background:#112837;color:#f4fbfa;font:16px/1.55 system-ui;padding:clamp(22px,5vw,64px)}
+.guide article{max-width:1080px;margin:auto}.guide h1{font-size:clamp(30px,5vw,48px);margin:8px 0}
+.guide a,.guide small{color:#89edd8}.guide a{margin-right:22px}.guide pre{background:#071c28;padding:18px;border-radius:8px;overflow:auto}
+.guide summary{cursor:pointer;font-weight:600;padding:8px 0}.guide button{color:#112837;background:#89edd8;border:0;border-radius:6px;padding:10px 16px;cursor:pointer}
+</style>
+<header class="guide"><article>
+<small>COREGOAPI / DEVELOPMENT</small>
+<h1>Build with the API</h1>
+<a href="/openapi.yaml" download>OpenAPI contract</a><a href="#swagger-ui">Explore endpoints</a>
+<button id="probe">Check server health</button>
+<pre id="result" aria-live="polite" hidden></pre>
+<details open><summary>Make your first request</summary>
+<p>Sign in with an activated development account. Use its access token as TOKEN in your shell or select Authorize below.</p>
+<pre>curl -H "Authorization: Bearer $TOKEN" "<span id="origin"></span>/v1/movies?cursor=true"</pre></details>
+<details><summary>Use the TypeScript client</summary>
+<p>Run <code>make client</code>, copy the generated files from tmp/client and install openapi-fetch.</p>
+<pre>import { account } from "./client"
+const me = account(location.origin, token)
+const { data, error } = await me.startExport()
+if (data?.id) console.log(await me.exportPart(data.id))</pre></details>
+<details><summary>Test a subscription</summary>
+<p>Enable billing with sandbox credentials. Call <code>me.checkout("monthly")</code>, open the checkout_url and check GET /v1/me/subscription after the webhook arrives. Use test payment details only.</p></details>
+</article></header>
+<script>
+document.querySelector('#origin').textContent=location.origin;
+document.querySelector('#probe').onclick=async()=>{
+ const output=document.querySelector('#result');
+ output.hidden=false;
+ output.textContent='Checking…';
+ try{const r=await fetch('/v1/healthcheck');output.textContent=r.status+' '+JSON.stringify(await r.json(),null,2)}
+ catch{output.textContent='Health check unavailable'}
+};
+</script>
 <div id="swagger-ui"></div>
 <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.36.0/swagger-ui-bundle.js" integrity="sha384-fUpRgC19yPykTqzdrUbdAg8NTiu16NEKf9U12J+IJWCg8/1mEI8f2+PEIz60Wyd+" crossorigin="anonymous"></script>
 <script>
