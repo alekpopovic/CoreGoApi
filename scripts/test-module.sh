@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p tmp
-dir=$(mktemp -d "$PWD/tmp/generated.XXXXXX")
+dir=$(mktemp -d "$PWD/tmp/.generated.XXXXXX")
 trap 'rm -rf "$dir"' EXIT
 cp -r cmd internal migrations docs go.mod go.sum Makefile .codex scripts "$dir/"
 cd "$dir"

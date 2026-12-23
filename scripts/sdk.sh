@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 mkdir -p tmp
 unset GOROOT
 if command -v mise >/dev/null; then export PATH="$(dirname "$(mise which go)"):$PATH"; fi
-out=$(mktemp -d "$PWD/tmp/sdk.XXXXXX")
+out=$(mktemp -d "$PWD/tmp/.sdk.XXXXXX")
 for target in go python javascript postman-collection html2; do
   docker run --rm --network=none --user "$(id -u):$(id -g)" \
     -v "$PWD/docs:/spec:ro" -v "$out:/out" \
