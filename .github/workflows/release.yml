@@ -41,9 +41,11 @@ jobs:
           docker tag coregoapi:local "$name:$GITHUB_REF_NAME"
           docker push "$name:$GITHUB_REF_NAME"
           ref=$(docker inspect "$name:$GITHUB_REF_NAME" -f '{{index .RepoDigests 0}}')
-          echo "image=$ref" >> "$GITHUB_OUTPUT"
-          echo "name=$name" >> "$GITHUB_OUTPUT"
-          echo "digest=${ref#*@}" >> "$GITHUB_OUTPUT"
+          {
+            echo "image=$ref"
+            echo "name=$name"
+            echo "digest=${ref#*@}"
+          } >> "$GITHUB_OUTPUT"
       - uses: actions/attest-build-provenance@v2
         with:
           subject-name: ${{ steps.publish.outputs.name }}

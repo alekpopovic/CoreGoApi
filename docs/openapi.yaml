@@ -6,6 +6,479 @@ info:
     sending an access token. The v1 contract accepts additive fields. Breaking changes
     use a new URL version.
 paths:
+  /v1/tokens/oidc:
+    post:
+      summary: Federated login
+      operationId: federatedLogin
+      security:
+      - Bearer: []
+      - {}
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+        '201':
+          description: Identity linked or session created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                state:
+                  type: string
+                code:
+                  type: string
+                password:
+                  type: string
+                mfa:
+                  type: string
+  /v1/admin/roles:
+    post:
+      summary: Create role
+      operationId: createRole
+      security:
+      - Bearer: []
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                permissions:
+                  type: array
+                  items:
+                    type: string
+  /v1/admin/users/{id}/status:
+    put:
+      summary: Set account status
+      operationId: setAccountStatus
+      security:
+      - Bearer: []
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                state:
+                  type: string
+                until:
+                  type: string
+  /v1/admin/jobs/{id}/retry:
+    post:
+      summary: Retry failed mail
+      operationId: retryFailedMail
+      security:
+      - Bearer: []
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+  /v1/me/export:
+    get:
+      summary: Export profile
+      operationId: exportProfile
+      security:
+      - Bearer: []
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+  /v1/me/settings:
+    put:
+      summary: Save settings
+      operationId: saveSettings
+      security:
+      - Bearer: []
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                avatar:
+                  type: string
+                locale:
+                  type: string
+  /v1/me/email:
+    post:
+      summary: Request email change
+      operationId: requestEmailChange
+      security:
+      - Bearer: []
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                password:
+                  type: string
+                email:
+                  type: string
+    put:
+      summary: Confirm email change
+      operationId: confirmEmailChange
+      security:
+      - Bearer: []
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                password:
+                  type: string
+                token:
+                  type: string
+  /v1/me/notifications:
+    get:
+      summary: List notifications
+      operationId: listNotifications
+      security:
+      - Bearer: []
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+    put:
+      summary: Save preferences
+      operationId: savePreferences
+      security:
+      - Bearer: []
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: boolean
+                push:
+                  type: object
+  /v1/files:
+    post:
+      summary: Upload file
+      operationId: uploadFile
+      security:
+      - Bearer: []
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+      requestBody:
+        required: true
+        content:
+          image/png:
+            schema:
+              type: string
+              format: binary
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+          application/pdf:
+            schema:
+              type: string
+              format: binary
+      parameters:
+      - name: public
+        in: query
+        schema:
+          type: boolean
+      - name: temporary
+        in: query
+        schema:
+          type: boolean
+  /v1/files/{key}:
+    get:
+      summary: Download file
+      operationId: downloadFile
+      security:
+      - Bearer: []
+      - {}
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+        '302':
+          description: Signed storage URL
+      parameters:
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+    delete:
+      summary: Delete file
+      operationId: deleteFile
+      security:
+      - Bearer: []
+      responses:
+        '204':
+          description: Success
+        default:
+          description: Error
+      parameters:
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+  /v1/organizations:
+    get:
+      summary: List organizations
+      operationId: listOrganizations
+      security:
+      - Bearer: []
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+    post:
+      summary: Create organization
+      operationId: createOrganization
+      security:
+      - Bearer: []
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+  /v1/organizations/{id}:
+    get:
+      summary: Read organization
+      operationId: readOrganization
+      security:
+      - Bearer: []
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    delete:
+      summary: Delete organization
+      operationId: deleteOrganization
+      security:
+      - Bearer: []
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+  /v1/organizations/{id}/settings:
+    put:
+      summary: Update organization
+      operationId: updateOrganization
+      security:
+      - Bearer: []
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                settings: {}
+  /v1/organizations/{id}/invitations:
+    post:
+      summary: Invite member
+      operationId: inviteMember
+      security:
+      - Bearer: []
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                role:
+                  type: string
+  /v1/organizations/{id}/accept:
+    post:
+      summary: Accept invitation
+      operationId: acceptInvitation
+      security:
+      - Bearer: []
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+  /v1/organizations/{id}/members/{member}:
+    delete:
+      summary: Remove member
+      operationId: removeMember
+      security:
+      - Bearer: []
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: member
+        in: path
+        required: true
+        schema:
+          type: integer
+  /v1/organizations/{id}/resources:
+    get:
+      summary: List resources
+      operationId: listResources
+      security:
+      - Bearer: []
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      summary: Create resource
+      operationId: createResource
+      security:
+      - Bearer: []
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                payload: {}
   /v1/healthcheck:
     get:
       summary: Read the API version and environment
@@ -247,7 +720,7 @@ paths:
                   writeOnly: true
                 code:
                   type: string
-                  pattern: ^[0-9]{6}$
+                  description: Current TOTP or unused recovery code
               additionalProperties: false
               required:
               - email
@@ -672,13 +1145,13 @@ paths:
               properties:
                 role:
                   type: string
-                  enum:
-                  - reader
-                  - editor
-                  - admin
+                roles:
+                  type: array
+                  items: {type: string}
               additionalProperties: false
-              required:
-              - role
+              oneOf:
+              - required: [role]
+              - required: [roles]
       parameters:
       - name: id
         in: path
@@ -727,6 +1200,7 @@ paths:
       security:
       - Bearer: []
       parameters:
+      - {name: after, in: query, schema: {type: integer, minimum: 0}}
       - name: page
         in: query
         required: false
@@ -815,6 +1289,8 @@ paths:
               - year
               - genres
       operationId: postV1Movies
+      parameters:
+      - {name: Idempotency-Key, in: header, schema: {type: string}}
   /v1/movies/{id}:
     get:
       summary: Get movie details (movies:read)
@@ -847,6 +1323,7 @@ paths:
       tags:
       - movies
       responses:
+        '412': {description: Stale ETag}
         '200':
           description: Success
           content:
@@ -885,6 +1362,7 @@ paths:
                   - drama
               additionalProperties: false
       parameters:
+      - {name: If-Match, in: header, schema: {type: string}}
       - name: X-Expected-Version
         in: header
         required: false

@@ -129,3 +129,14 @@ api:
 PROFILE ?= smoke
 load:
 	docker run --rm --network host -i -e PROFILE=$(PROFILE) -e ACCESS_TOKEN grafana/k6:1.0.0 run - < tests/load/api.js
+
+## module - generate an account-owned CRUD module with name=products
+.PHONY: module
+module: export MODULE_NAME = $(name)
+module:
+	go run ./cmd/generator "$$MODULE_NAME"
+
+## test-module - check generated CRUD routes in a disposable repository and database
+.PHONY: test-module
+test-module:
+	scripts/test-module.sh

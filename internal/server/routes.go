@@ -11,8 +11,13 @@ import (
 	"api.codepop.co.rs/docs"
 )
 
+var modules []func(*application, *httprouter.Router)
+
 func (app *application) routes() http.Handler {
 	router := httprouter.New()
+	for _, mount := range modules {
+		mount(app, router)
+	}
 	app.organizationRoutes(router)
 	for _, method := range []string{"GET", "PUT"} {
 		router.HandlerFunc(method, "/v1/me/notifications", app.requireActivatedUser(app.notices))

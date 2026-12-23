@@ -363,6 +363,12 @@ func TestOrganizations(t *testing.T) {
 	f.register("owner@example.org")
 	f.register("member@example.org")
 	f.login("owner@example.org")
+	owner := f.bearer
+	f.request("PUT", "/v1/me/settings", `{"locale":"sr"}`, 200)
+	f.request("GET", "/v1/me/export", "", 200)
+	f.request("PUT", "/v1/me/notifications", `{"email":true}`, 200)
+	f.request("GET", "/v1/me/notifications", "", 200)
+	file := f.request("POST", "/v1/files", "%PDF-1.7", 201)
 	org := f.request("POST", "/v1/organizations", `{"name":"Example"}`, 201)
 	path := fmt.Sprintf("/v1/organizations/%.0f", org["id"])
 	f.request("POST", path+"/resources", `{"payload":{"example":true}}`, 201)
@@ -373,4 +379,10 @@ func TestOrganizations(t *testing.T) {
 	f.request("POST", path+"/accept", "", 200)
 	f.request("GET", path+"/resources", "", 200)
 	f.request("POST", path+"/resources", `{"payload":{}}`, 403)
+	f.request("GET", "/v1/files/"+file["id"].(string), "", 404)
+	f.request("DELETE", path, "", 403)
+	f.bearer = owner
+	f.request("DELETE", "/v1/me", `{"current_password":"test-password"}`, 409)
+	f.request("DELETE", path, "", 200)
+	f.request("GET", path, "", 404)
 }

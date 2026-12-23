@@ -147,4 +147,10 @@ GET /v1/me/notifications returns recent new-device notices. PUT with email (bool
 ## Organizations
 
 GET or POST /v1/organizations to list memberships or create an organization with a name. Select the organization ID in the URL on each request. Owners PUT settings, POST invitations with email and role (reader or editor) and DELETE members by user ID. Share the organization ID with invitees. They POST /v1/organizations/{id}/accept from an activated account matching the invited email within seven days. GET /v1/organizations/{id}/resources lists up to 100 records, POST with payload requires editor or owner. RLS protects organization resources with transaction-local scope. Use a non-superuser without BYPASSRLS. Legacy movies stay global and files remain account-owned.
-Permanent account deletion also deletes organizations owned by the account, including their resources.
+Permanent account deletion returns 409 while the account owns organizations. An owner can permanently delete an organization and its resources with `DELETE /v1/organizations/{id}`.
+
+## Generate an account-owned module
+
+Run `make module name=products` from the repository root. Choose an unused lowercase plural name. The generator creates a model, validation test, service, repository, registered HTTP handler, paired migrations and OpenAPI paths. POST a JSON object with a name to `/v1/products`. GET, PUT and DELETE use `/v1/products/{id}`. Every operation requires an activated account and uses its ID for ownership.
+
+Run `make test-module` to test the generator in a disposable copy with PostgreSQL 16. Review the generated files before applying migrations. Add domain constraints and integration tests for unauthorized access. Run `make check`, `make coverage` and `make client`. See [Contributing](CONTRIBUTING.md), [data ownership](docs/adr/0001-data-ownership.md), [security reporting](SECURITY.md) and [changes](CHANGELOG.md).

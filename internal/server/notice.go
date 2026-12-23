@@ -11,7 +11,7 @@ func (a *application) notices(w http.ResponseWriter, r *http.Request) {
 	id := a.contextGetUser(r).ID
 	if r.Method == "GET" {
 		var records json.RawMessage
-		err := a.models.DB.QueryRowContext(r.Context(), `SELECT coalesce(jsonb_agg(row ORDER BY row.id DESC),'[]') FROM (SELECT id,message,created_at FROM notices WHERE user_id=$1 ORDER BY id DESC LIMIT 100) row`, id).Scan(&records)
+		err := a.models.DB.QueryRowContext(r.Context(), `SELECT coalesce(jsonb_agg(item ORDER BY item.id DESC),'[]') FROM (SELECT id,message,created_at FROM notices WHERE user_id=$1 ORDER BY id DESC LIMIT 100) item`, id).Scan(&records)
 		a.respond(w, r, 200, envelope{"notifications": records}, err)
 		return
 	}

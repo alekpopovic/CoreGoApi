@@ -244,7 +244,7 @@ func (m UserModel) Lock(ctx context.Context, u *User) error {
 func (m UserModel) Delete(ctx context.Context, u *User) error {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	res, err := m.DB.ExecContext(ctx, "DELETE FROM users WHERE id=$1 AND version=$2", u.ID, u.Version)
+	res, err := m.DB.ExecContext(ctx, "DELETE FROM users WHERE id=$1 AND version=$2 AND NOT EXISTS (SELECT 1 FROM organizations WHERE owner_id=$1)", u.ID, u.Version)
 	if err != nil {
 		return err
 	}

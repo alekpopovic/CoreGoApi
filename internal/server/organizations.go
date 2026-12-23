@@ -12,7 +12,7 @@ import (
 )
 
 func (a *application) organizationRoutes(router *httprouter.Router) {
-	for _, route := range []string{"GET /v1/organizations", "POST /v1/organizations", "GET /v1/organizations/:id", "PUT /v1/organizations/:id/settings", "POST /v1/organizations/:id/invitations", "POST /v1/organizations/:id/accept", "GET /v1/organizations/:id/resources", "POST /v1/organizations/:id/resources", "DELETE /v1/organizations/:id/members/:member"} {
+	for _, route := range []string{"GET /v1/organizations", "POST /v1/organizations", "GET /v1/organizations/:id", "DELETE /v1/organizations/:id", "PUT /v1/organizations/:id/settings", "POST /v1/organizations/:id/invitations", "POST /v1/organizations/:id/accept", "GET /v1/organizations/:id/resources", "POST /v1/organizations/:id/resources", "DELETE /v1/organizations/:id/members/:member"} {
 		method, path, _ := strings.Cut(route, " ")
 		router.HandlerFunc(method, path, a.requireActivatedUser(a.organization))
 	}
@@ -54,7 +54,7 @@ func (a *application) organization(w http.ResponseWriter, r *http.Request) {
 			if strings.TrimSpace(input.Name) == "" {
 				return data.ErrEditConflict
 			}
-			if e := db.QueryRowContext(ctx, "INSERT INTO organizations(name) VALUES($1) RETURNING id", input.Name).Scan(&id); e != nil {
+			if e := db.QueryRowContext(ctx, "INSERT INTO organizations(name,owner_id) VALUES($1,$2) RETURNING id", input.Name, u.ID).Scan(&id); e != nil {
 				return e
 			}
 			_, e := db.ExecContext(ctx, "INSERT INTO members VALUES($1,$2,'owner')", id, u.ID)
@@ -108,6 +108,9 @@ func (a *application) organization(w http.ResponseWriter, r *http.Request) {
 				return data.ErrEditConflict
 			}
 			_, e := db.ExecContext(ctx, `INSERT INTO invitations(org_id,email,role) VALUES($1,$2,$3) ON CONFLICT(org_id,email) DO UPDATE SET role=$3,expiry=excluded.expiry`, id, input.Email, input.Role)
+			return e
+		case r.Method == "DELETE" && httprouter.ParamsFromContext(ctx).ByName("member") == "":
+			_, e := db.ExecContext(ctx, "DELETE FROM organizations WHERE id=$1 AND owner_id=$2", id, u.ID)
 			return e
 		default:
 			member := httprouter.ParamsFromContext(ctx).ByName("member")
