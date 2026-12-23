@@ -381,6 +381,12 @@ func TestOrganizations(t *testing.T) {
 	memberID := f.register("member@example.org")
 	f.login("owner@example.org")
 	owner := f.bearer
+	job := f.request("POST", "/v1/me/exports", "", 202)
+	exportPath := fmt.Sprintf("/v1/me/exports/%.0f?part=1", job["id"])
+	if err := f.models.BuildExport(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	f.request("GET", exportPath, "", 200)
 	f.request("PUT", "/v1/me/settings", `{"locale":"sr"}`, 200)
 	f.request("GET", "/v1/me/export", "", 200)
 	f.request("PUT", "/v1/me/notifications", `{"email":true}`, 200)
@@ -402,6 +408,7 @@ func TestOrganizations(t *testing.T) {
 	f.request("POST", path+"/invitations", `{"email":"member@example.org","role":"reader"}`, 200)
 	f.bearer = ""
 	f.login("member@example.org")
+	f.request("GET", exportPath, "", 404)
 	f.request("GET", path+"/resources", "", 404)
 	f.request("POST", path+"/accept", "", 200)
 	f.request("GET", path+"/members", "", 200)

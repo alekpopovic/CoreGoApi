@@ -6,6 +6,26 @@ info:
     sending an access token. The v1 contract accepts additive fields. Breaking changes
     use a new URL version. Accept-Language sr selects Serbian Latin for supported messages with English fallback. Error codes remain stable.
 paths:
+  /v1/me/exports/{id}:
+    get:
+      operationId: getExport
+      summary: Get export status and login history in 500-row parts
+      security: [{Bearer: []}]
+      parameters:
+      - {name: part, in: query, schema: {type: integer, minimum: 0, default: 0}}
+      - {name: id, in: path, required: true, schema: {type: integer}}
+      responses:
+        '200': {description: Success}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/me/exports:
+    post:
+      operationId: startExport
+      summary: Queue a profile and login history export for 24 hours
+      security: [{Bearer: []}]
+      requestBody: {content: {application/json: {schema: {type: object}}}}
+      responses:
+        '202': {description: Success}
+        default: {$ref: '#/components/responses/Error'}
   /v1/organizations/{id}/roles:
     put:
       operationId: orgRole

@@ -49,11 +49,14 @@ func (w Worker) Run(ctx context.Context) {
 					w.Logger.Error("audit cleanup failed")
 				}
 			}
-			_, _ = w.Models.DB.ExecContext(ctx, "DELETE FROM trusted_devices WHERE expires<=now(); DELETE FROM ceremonies WHERE expires<=now(); DELETE FROM api_keys WHERE expires<=now(); DELETE FROM movie_requests WHERE created_at<now()-interval '1 day'; DELETE FROM oauth_states WHERE expiry<=now(); DELETE FROM refresh_history WHERE deadline<=now(); DELETE FROM login_attempts WHERE started<now()-interval '1 day'")
+			_, _ = w.Models.DB.ExecContext(ctx, "DELETE FROM exports WHERE expires<=now(); DELETE FROM invitations WHERE expiry<=now(); DELETE FROM email_changes WHERE expires<=now(); DELETE FROM trusted_devices WHERE expires<=now(); DELETE FROM ceremonies WHERE expires<=now(); DELETE FROM api_keys WHERE expires<=now(); DELETE FROM movie_requests WHERE created_at<now()-interval '1 day'; DELETE FROM oauth_states WHERE expiry<=now(); DELETE FROM refresh_history WHERE deadline<=now(); DELETE FROM login_attempts WHERE started<now()-interval '1 day'")
 			if _, err := w.Models.DB.ExecContext(ctx, "DELETE FROM tokens WHERE expiry<=now()"); err != nil {
 				w.Logger.Error("token cleanup failed")
 			}
 		case <-poll.C:
+			if e := w.Models.BuildExport(ctx); e != nil && ctx.Err() == nil {
+				w.Logger.Error("export failed")
+			}
 			for range 16 {
 				if ctx.Err() != nil || !w.DeliverNotice(ctx) {
 					break
