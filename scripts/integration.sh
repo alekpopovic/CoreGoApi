@@ -10,12 +10,12 @@ done
 apply_sql() {
   docker exec -i "$db" psql -X -U postgres -q -v ON_ERROR_STOP=1 < "$1"
 }
+files=(migrations/*.down.sql)
 for file in migrations/*.up.sql; do apply_sql "$file"; done
 apply_sql scripts/plans.sql
 apply_sql scripts/rls.sql
 export TEST_DB_DSN="postgres://postgres:local_test@$(docker port "$db" 5432/tcp)/postgres?sslmode=disable"
 go test -count=1 -race "$@" ./...
-files=(migrations/*.down.sql)
 for ((i=${#files[@]}-1; i>=0; i--)); do apply_sql "${files[i]}"; done
 export GO_API_DB_DSN="$TEST_DB_DSN" GO_API_HOME="$PWD"
 go run ./cmd/migrate up
