@@ -241,10 +241,27 @@ func (m UserModel) Lock(ctx context.Context, u *User) error {
 	return err
 }
 
-func (m UserModel) Delete(ctx context.Context, u *User) error {
+// Lock in the same order as checkout. Check commitments in a fresh statement after both locks.
+func (m Models) DeleteAccount(ctx context.Context, u *User) error {
+	return m.Transaction(ctx, func(tx Models) error {
+		if err := tx.Users.Lock(ctx, u); err != nil {
+			return err
+		}
+		if _, err := tx.Users.DB.ExecContext(ctx, "SELECT user_id FROM billing_accounts WHERE user_id=$1 FOR UPDATE", u.ID); err != nil {
+			return err
+		}
+		return tx.Users.deleteAccount(ctx, u)
+	})
+}
+func (m UserModel) deleteAccount(ctx context.Context, u *User) error {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	res, err := m.DB.ExecContext(ctx, "DELETE FROM users WHERE id=$1 AND version=$2 AND NOT EXISTS (SELECT 1 FROM organizations WHERE owner_id=$1)", u.ID, u.Version)
+	res, err := m.DB.ExecContext(ctx, `DELETE FROM users WHERE id=$1 AND version=$2
+ AND NOT EXISTS (SELECT FROM organizations WHERE owner_id=$1)
+ AND NOT EXISTS (SELECT FROM subscriptions WHERE user_id=$1 AND status<>'canceled')
+ AND NOT EXISTS (SELECT FROM billing_accounts WHERE user_id=$1 AND reserved_until>now())
+ AND NOT EXISTS (SELECT FROM refund_requests r JOIN payments p ON p.id=r.payment JOIN billing_accounts b USING(reference)
+ WHERE b.user_id=$1 AND r.state IN ('submitted','pending_approval'))`, u.ID, u.Version)
 	if err != nil {
 		return err
 	}

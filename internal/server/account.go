@@ -153,7 +153,7 @@ func (app *application) sensitive(w http.ResponseWriter, r *http.Request) {
 			err = users.SaveAndRevoke(ctx, app.models, u, data.ScopePasswordReset)
 		}
 	case "/v1/me":
-		err = app.models.Users.Delete(ctx, u)
+		err = app.models.DeleteAccount(ctx, u)
 	case "/v1/me/mfa":
 		if len(app.configuration.MFAKey) == 0 {
 			app.errorResponse(w, r, 503, "MFA is not configured")

@@ -1276,6 +1276,7 @@ paths:
       operationId: patchV1Me
     delete:
       summary: Permanently delete the current account
+      description: Returns 409 for owners or accounts with open checkout, subscription or refund commitments.
       tags:
       - me
       responses:
