@@ -36,7 +36,7 @@ func (m Models) AddMember(ctx context.Context, id int64, user int64, role string
 func (m Models) MemberRole(ctx context.Context, id int64, user int64, role *string) error {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	return m.Users.DB.QueryRowContext(ctx, "SELECT role FROM members WHERE org_id=$1 AND user_id=$2 FOR SHARE", id, user).Scan(role)
+	return m.Users.DB.QueryRowContext(ctx, "SELECT CASE WHEN custom_role IS NULL THEN role WHEN (SELECT can_write FROM org_roles r WHERE r.org_id=m.org_id AND r.name=m.custom_role) THEN 'editor' ELSE 'reader' END FROM members m WHERE org_id=$1 AND user_id=$2 FOR SHARE", id, user).Scan(role)
 }
 func (m Models) ScopeOrganization(ctx context.Context, id int64) error {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)

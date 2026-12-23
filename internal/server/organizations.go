@@ -12,7 +12,7 @@ import (
 )
 
 func (a *application) organizationRoutes(router *httprouter.Router) {
-	for _, route := range []string{"GET /v1/organizations", "POST /v1/organizations", "GET /v1/organizations/:id", "DELETE /v1/organizations/:id", "PUT /v1/organizations/:id/settings", "POST /v1/organizations/:id/invitations", "POST /v1/organizations/:id/accept", "GET /v1/organizations/:id/resources", "POST /v1/organizations/:id/resources", "DELETE /v1/organizations/:id/members/:member"} {
+	for _, route := range []string{"GET /v1/organizations/:id/members", "GET /v1/organizations/:id/audit", "GET /v1/organizations/:id/invitations", "DELETE /v1/organizations/:id/invitations/:invite", "PUT /v1/organizations/:id/transfer", "PUT /v1/organizations/:id/roles", "PUT /v1/organizations/:id/members/:member", "GET /v1/organizations", "POST /v1/organizations", "GET /v1/organizations/:id", "DELETE /v1/organizations/:id", "PUT /v1/organizations/:id/settings", "POST /v1/organizations/:id/invitations", "POST /v1/organizations/:id/accept", "GET /v1/organizations/:id/resources", "POST /v1/organizations/:id/resources", "DELETE /v1/organizations/:id/members/:member"} {
 		method, path, _ := strings.Cut(route, " ")
 		router.HandlerFunc(method, path, a.requireActivatedUser(a.organization))
 	}
@@ -45,6 +45,15 @@ func (a *application) organization(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case path == "/v1/organizations":
 		action = "create"
+	case r.Method == "GET" && strings.HasSuffix(path, "/invitations"):
+		action = "invites"
+	case httprouter.ParamsFromContext(ctx).ByName("invite") != "":
+		action = "revoke"
+		member = httprouter.ParamsFromContext(ctx).ByName("invite")
+	case member != "" && r.Method == "PUT":
+		action = "assign"
+	case strings.HasSuffix(path, "/roles"):
+		action = "role"
 	case member != "":
 		action = "remove"
 	case r.Method == "DELETE":

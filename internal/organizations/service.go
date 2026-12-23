@@ -7,12 +7,15 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 )
 
 var ErrDenied = errors.New("membership required")
 
 type Input struct {
+	Target            int64 `json:"user_id"`
+	Write             bool  `json:"can_write"`
 	Before            int64 `json:"-"`
 	Name, Email, Role string
 	Settings, Payload json.RawMessage
@@ -25,7 +28,17 @@ type Result struct {
 
 func Execute(ctx context.Context, m data.Models, u *data.User, id int64, action, member string, input Input, quotas bool) (Result, error) {
 	var result Result
-	err := m.Transaction(ctx, func(tx data.Models) error {
+	err := m.Transaction(ctx, func(tx data.Models) (failure error) {
+		defer func() {
+			if failure != nil {
+				return
+			}
+			switch action {
+			case "read", "resources", "audit", "invites", "members", "delete":
+				return
+			}
+			failure = tx.OrgEvent(ctx, id, u.ID, action)
+		}()
 
 		if action == "create" {
 			if strings.TrimSpace(input.Name) == "" {
@@ -85,10 +98,43 @@ func Execute(ctx context.Context, m data.Models, u *data.User, id int64, action,
 		if action == "read" {
 			return tx.Organization(ctx, id, role, &result.Record)
 		}
+		if action == "members" {
+			return tx.TeamList(ctx, id, input.Before, action, &result.Record)
+		}
 		if role != "owner" {
 			return ErrDenied
 		}
 		switch action {
+		case "audit", "invites":
+			return tx.TeamList(ctx, id, input.Before, action, &result.Record)
+		case "role", "assign", "transfer", "revoke":
+			if member != "" {
+				target, e := strconv.ParseInt(member, 10, 64)
+				if e != nil || target < 1 {
+					return data.ErrRecordNotFound
+				}
+				input.Target = target
+			}
+			if action == "role" && (len(input.Name) > 48 || strings.TrimSpace(input.Name) == "" || validator.PermittedValue(input.Name, "owner", "editor", "reader")) {
+				return data.ErrEditConflict
+			}
+			if action == "assign" {
+				input.Name = input.Role
+			}
+			if action == "transfer" {
+				if input.Target == u.ID || input.Target < 1 {
+					return data.ErrEditConflict
+				}
+				if e := tx.CanRelease(ctx, id); e != nil {
+					return e
+				}
+				if quotas {
+					if e := checkQuota(ctx, tx, input.Target, 0); e != nil {
+						return e
+					}
+				}
+			}
+			return tx.ChangeTeam(ctx, id, input.Target, action, input.Name, input.Write)
 		case "settings":
 			if len(input.Settings) == 0 {
 				return data.ErrEditConflict
@@ -102,6 +148,9 @@ func Execute(ctx context.Context, m data.Models, u *data.User, id int64, action,
 			e := tx.Invite(ctx, id, input.Email, input.Role)
 			return e
 		case "delete":
+			if e := tx.CanRelease(ctx, id); e != nil {
+				return e
+			}
 			e := tx.DeleteOrganization(ctx, id, u.ID)
 			return e
 		case "remove":

@@ -6,6 +6,59 @@ info:
     sending an access token. The v1 contract accepts additive fields. Breaking changes
     use a new URL version. Accept-Language sr selects Serbian Latin for supported messages with English fallback. Error codes remain stable.
 paths:
+  /v1/organizations/{id}/roles:
+    put:
+      operationId: orgRole
+      summary: Define name and can_write for a custom role
+      security: [{Bearer: []}]
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: integer}}
+      requestBody: {content: {application/json: {schema: {type: object}}}}
+      responses:
+        '200': {description: Success}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/organizations/{id}/transfer:
+    put:
+      operationId: transferOrganization
+      summary: Transfer ownership to a member by user_id
+      security: [{Bearer: []}]
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: integer}}
+      requestBody: {content: {application/json: {schema: {type: object}}}}
+      responses:
+        '200': {description: Success}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/organizations/{id}/invitations/{invite}:
+    delete:
+      operationId: revokeInvitation
+      summary: Revoke an outstanding invitation
+      security: [{Bearer: []}]
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: integer}}
+      - {name: invite, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: Success}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/organizations/{id}/audit:
+    get:
+      operationId: orgAudit
+      summary: List owner audit entries using before
+      security: [{Bearer: []}]
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: integer}}
+      responses:
+        '200': {description: Success}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/organizations/{id}/members:
+    get:
+      operationId: orgMembers
+      summary: List members using before
+      security: [{Bearer: []}]
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: integer}}
+      responses:
+        '200': {description: Success}
+        default: {$ref: '#/components/responses/Error'}
   /v1/me/usage:
     get:
       operationId: accountUsage
@@ -617,6 +670,15 @@ paths:
               properties:
                 settings: {}
   /v1/organizations/{id}/invitations:
+    get:
+      operationId: orgInvites
+      summary: List unexpired invitations using before
+      security: [{Bearer: []}]
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: integer}}
+      responses:
+        '200': {description: Success}
+        default: {$ref: '#/components/responses/Error'}
     post:
       summary: Invite member
       operationId: inviteMember
@@ -662,6 +724,17 @@ paths:
         schema:
           type: integer
   /v1/organizations/{id}/members/{member}:
+    put:
+      operationId: changeMember
+      summary: Assign role to a non-owner
+      security: [{Bearer: []}]
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: integer}}
+      - {name: member, in: path, required: true, schema: {type: string}}
+      requestBody: {content: {application/json: {schema: {type: object}}}}
+      responses:
+        '200': {description: Success}
+        default: {$ref: '#/components/responses/Error'}
     delete:
       summary: Remove member
       operationId: removeMember

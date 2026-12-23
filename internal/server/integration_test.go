@@ -378,7 +378,7 @@ func TestReadinessOnClosedPool(t *testing.T) {
 func TestOrganizations(t *testing.T) {
 	f := setup(t)
 	f.register("owner@example.org")
-	f.register("member@example.org")
+	memberID := f.register("member@example.org")
 	f.login("owner@example.org")
 	owner := f.bearer
 	f.request("PUT", "/v1/me/settings", `{"locale":"sr"}`, 200)
@@ -404,11 +404,17 @@ func TestOrganizations(t *testing.T) {
 	f.login("member@example.org")
 	f.request("GET", path+"/resources", "", 404)
 	f.request("POST", path+"/accept", "", 200)
+	f.request("GET", path+"/members", "", 200)
+	f.request("GET", path+"/audit", "", 403)
 	f.request("GET", path+"/resources", "", 200)
 	f.request("POST", path+"/resources", `{"payload":{}}`, 403)
 	f.request("GET", "/v1/files/"+file["id"].(string), "", 404)
 	f.request("DELETE", path, "", 403)
 	f.bearer = owner
+	f.request("GET", path+"/audit", "", 200)
+	f.request("GET", path+"/invitations", "", 200)
+	f.request("PUT", path+"/roles", `{"name":"producer","can_write":true}`, 200)
+	f.request("PUT", fmt.Sprintf("%s/members/%d", path, memberID), `{"role":"producer"}`, 200)
 	f.request("DELETE", "/v1/me", `{"current_password":"test-password"}`, 409)
 	f.request("DELETE", path, "", 200)
 	f.request("GET", path, "", 404)
