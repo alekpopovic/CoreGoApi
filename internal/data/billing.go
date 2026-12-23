@@ -146,7 +146,9 @@ ON CONFLICT(id) DO UPDATE SET status=$3,total=$4,currency=$5,updated_at=$6 WHERE
 		}
 		if (status == "draft" || status == "ready") && strings.HasPrefix(link, "https://") && attempt != "" {
 			_, err = db.ExecContext(ctx, "UPDATE billing_accounts SET checkout_url=$3 WHERE reference=$1 AND attempt=$2 AND checkout_url IS NULL AND reserved_until>now()", ref, attempt, link)
-		} else if status == "completed" || status == "paid" || status == "canceled" {
+		} else if status == "canceled" {
+			_, err = db.ExecContext(ctx, "UPDATE billing_accounts SET checkout_url=NULL,attempt=NULL,selection=NULL,reserved_until=NULL WHERE reference=$1 AND attempt=$2", ref, attempt)
+		} else if status == "completed" || status == "paid" {
 			_, err = db.ExecContext(ctx, "UPDATE billing_accounts SET checkout_url=NULL WHERE reference=$1 AND attempt=$2", ref, attempt)
 		}
 		return err
