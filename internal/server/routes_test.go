@@ -155,3 +155,16 @@ func TestAuthRateLimit(t *testing.T) {
 		}
 	}
 }
+
+func TestSerbianMessages(t *testing.T) {
+	h := (&application{}).routes()
+	for _, lang := range []string{"sr-Latn-RS", "sr", "en", "sr;q=0,en"} {
+		req := httptest.NewRequest("GET", "/v1/movies", nil)
+		req.Header.Set("Accept-Language", lang)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if w.Code != 401 || strings.Contains(w.Body.String(), "Prijavite se") != (lang == "sr" || lang == "sr-Latn-RS") {
+			t.Error(lang, w.Code)
+		}
+	}
+}

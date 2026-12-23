@@ -159,7 +159,7 @@ func (app *application) updateUserPasswordHandler(w http.ResponseWriter, r *http
 		return
 	}
 
-	env := envelope{"message": "your password was successfully reset"}
+	env := envelope{"message": localize(w, r, "your password was successfully reset")}
 
 	err = app.writeJSON(w, http.StatusOK, env, nil)
 	if err != nil {

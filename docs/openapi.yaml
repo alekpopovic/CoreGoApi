@@ -4,7 +4,7 @@ info:
   version: 1.0.0
   description: Use the token value returned by login. Rotate the refresh token without
     sending an access token. The v1 contract accepts additive fields. Breaking changes
-    use a new URL version.
+    use a new URL version. Accept-Language sr selects Serbian Latin for supported messages with English fallback. Error codes remain stable.
 paths:
   /v1/me/checkout:
     post:

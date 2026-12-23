@@ -10,7 +10,7 @@ func (app *application) logError(r *http.Request, err error) {
 }
 
 func (app *application) errorResponse(w http.ResponseWriter, r *http.Request, status int, message any) {
-	env := envelope{"code": errorCodes[status], "error": message}
+	env := envelope{"code": errorCodes[status], "error": localize(w, r, message)}
 
 	err := app.writeJSON(w, status, env, nil)
 	if err != nil {

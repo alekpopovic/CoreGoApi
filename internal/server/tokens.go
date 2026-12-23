@@ -101,7 +101,7 @@ func (app *application) requestToken(w http.ResponseWriter, r *http.Request, sco
 		app.serverErrorResponse(w, r, err)
 		return
 	}
-	if err := app.writeJSON(w, 202, envelope{"message": "If eligible, you will receive an email with instructions."}, nil); err != nil {
+	if err := app.writeJSON(w, 202, envelope{"message": localize(w, r, "If eligible, you will receive an email with instructions.")}, nil); err != nil {
 		app.logError(r, err)
 	}
 }

@@ -163,7 +163,7 @@ func (app *application) deleteMovieHandler(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	err = app.writeJSON(w, http.StatusOK, envelope{"message": "movie successfully deleted"}, nil)
+	err = app.writeJSON(w, http.StatusOK, envelope{"message": localize(w, r, "movie successfully deleted")}, nil)
 	if err != nil {
 		app.serverErrorResponse(w, r, err)
 	}

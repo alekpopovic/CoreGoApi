@@ -27,6 +27,9 @@ func (app *application) respond(w http.ResponseWriter, r *http.Request, status i
 	case err != nil:
 		app.serverErrorResponse(w, r, err)
 	default:
+		if msg, ok := body["message"]; ok {
+			body["message"] = localize(w, r, msg)
+		}
 		if err := app.writeJSON(w, status, body, nil); err != nil {
 			app.logError(r, err)
 		}
