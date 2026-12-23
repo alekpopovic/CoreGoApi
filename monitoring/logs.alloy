@@ -1,0 +1,43 @@
+local.file_match "corego" {
+  path_targets = [
+    { __path__ = "/logs/api.log", service_name = "corego-api" },
+    { __path__ = "/logs/worker.log", service_name = "corego-worker" },
+  ]
+}
+
+loki.source.file "corego" {
+  targets    = local.file_match.corego.targets
+  forward_to = [loki.process.corego.receiver]
+}
+
+loki.process "corego" {
+  stage.json {
+    expressions = {
+      level = "level", event = "msg", status = "status",
+      trace_id = "trace_id", duration_ms = "duration_ms", timestamp = "time",
+    }
+    drop_malformed = true
+  }
+  stage.timestamp {
+    source = "timestamp"
+    format = "RFC3339Nano"
+  }
+  stage.labels {
+    values = { level = "" }
+  }
+  // Rebuild the line without raw URLs, error text, request IDs or account identifiers.
+  stage.template {
+    source   = "summary"
+    template = "event={{printf \"%q\" .event}}{{with .status}} status={{.}}{{end}}{{with .duration_ms}} duration_ms={{.}}{{end}}{{with .trace_id}} trace_id={{.}}{{end}}"
+  }
+  stage.output {
+    source = "summary"
+  }
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://lgtm:3100/loki/api/v1/push"
+  }
+}

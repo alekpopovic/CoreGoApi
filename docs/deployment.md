@@ -53,3 +53,9 @@ Set Terraform variables `environment`, `image`, `kubeconfig` and `context`. Use 
 ### Custom API domains
 
 Ingress is disabled by default. For a dedicated host, set the Helm values or Terraform object `ingress` with `host`, `tlsSecret` and optionally `className`. Point the exact DNS name at the ingress controller, provision its TLS secret in the application namespace and enforce HTTPS on the controller. The chart forwards only `/v1` and `/admin`. Keep probes and metrics internal. Set the WebAuthn relying party, callback URL and CORS origins for that deployment. A domain alone does not isolate account data. Use separate deployments and databases for independent installations.
+
+## Local telemetry
+
+Import `monitoring/dashboard.json` in Grafana and select the Prometheus instance scraping the API. The dashboard uses normalized route names and the count of database operations taking at least 500 ms. Review `monitoring/alerts.yml` and configure a receiver in Alertmanager.
+
+To collect local logs, direct the JSON standard output of the API and worker to `api.log` and `worker.log` in a dedicated, access-restricted directory. Set `COREGO_LOG_DIR` to its absolute path and set `METRICS_FILE` as described in the README. Start the stack with `docker compose -f monitoring/compose.yaml --profile logs up -d`. The Alloy collector mounts the directory read-only and writes selected fields to the bundled Loki service. Search for `{service_name=~"corego-api|corego-worker"}` and filter by trace ID. Keep request paths, untrusted messages and credentials out of the message field. Rotate the source files and configure storage retention separately.

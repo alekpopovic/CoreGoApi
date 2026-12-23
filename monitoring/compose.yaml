@@ -13,3 +13,14 @@ services:
   alertmanager:
     image: prom/alertmanager:v0.28.1
     ports: ["127.0.0.1:9093:9093"]
+  alloy:
+    profiles: [logs]
+    image: grafana/alloy@sha256:bcf27f18c4402869af112fb39e35e1db3804a404686f4caa20bdf77814219223
+    command: ["run", "--storage.path=/state", "/etc/alloy/logs.alloy"]
+    depends_on: [lgtm]
+    volumes:
+      - ./logs.alloy:/etc/alloy/logs.alloy:ro
+      - ${COREGO_LOG_DIR:-../tmp/logs}:/logs:ro
+      - alloy-state:/state
+volumes:
+  alloy-state:
