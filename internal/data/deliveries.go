@@ -42,8 +42,8 @@ func (m Models) LogDevice(ctx context.Context, u *User, device, marker string, w
  RETURNING id,user_id)
  INSERT INTO deliveries(notice_id,channel)
  SELECT c.id,channel FROM created c LEFT JOIN notification_prefs p USING(user_id)
- CROSS JOIN unnest(ARRAY['email','push','webhook']) channel
- WHERE (channel='email' AND coalesce(p.email,true)) OR (channel='push' AND p.push IS NOT NULL) OR (channel='webhook' AND $3)`, id, device, webhook, digest[:])
+ CROSS JOIN unnest(ARRAY['email','push','webhook','integration']) channel
+ WHERE (channel='email' AND coalesce(p.email,true)) OR (channel='push' AND p.push IS NOT NULL) OR (channel='webhook' AND $3) OR (channel='integration' AND p.webhook)`, id, device, webhook, digest[:])
 		if err != nil {
 			return err
 		}

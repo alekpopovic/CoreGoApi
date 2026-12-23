@@ -26,8 +26,9 @@ func (a *application) notices(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input struct {
-		Email bool
-		Push  *webpush.Subscription
+		Email   bool
+		Webhook *bool
+		Push    *webpush.Subscription
 	}
 	if err := a.readJSON(w, r, &input); err != nil {
 		a.badRequestResponse(w, r, err)
@@ -42,7 +43,13 @@ func (a *application) notices(w http.ResponseWriter, r *http.Request) {
 		b, _ := json.Marshal(input.Push)
 		sub = string(b)
 	}
-	_, err := a.models.SavePreferences(r.Context(), id, input.Email, sub)
+	if input.Webhook != nil && *input.Webhook {
+		if _, ok := jobs.WebhookFor(id); !ok {
+			a.errorResponse(w, r, 422, "webhook unavailable")
+			return
+		}
+	}
+	_, err := a.models.SavePreferences(r.Context(), id, input.Email, sub, input.Webhook)
 	a.respond(w, r, 200, envelope{"message": "saved"}, err)
 }
 

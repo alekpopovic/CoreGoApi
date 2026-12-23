@@ -9,3 +9,12 @@ func TestPushEndpoints(t *testing.T) {
 		}
 	}
 }
+
+func TestAccountWebhookIsolation(t *testing.T) {
+	t.Setenv("GO_API_USER_WEBHOOKS", `{"1":{"url":"https://example.org/hook","secret":"01234567890123456789012345678901"},"2":{"url":"http://example.org/hook","secret":"01234567890123456789012345678901"}}`)
+	for id, want := range map[int64]bool{1: true, 2: false, 3: false} {
+		if _, ok := WebhookFor(id); ok != want {
+			t.Fatal(id)
+		}
+	}
+}

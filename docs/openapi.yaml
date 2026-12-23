@@ -605,6 +605,16 @@ paths:
     put:
       summary: Save preferences
       operationId: savePreferences
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email: {type: boolean}
+                push: {type: object}
+                webhook: {type: boolean, description: Opt in to the provisioned account webhook for sign-in alerts}
       security:
       - Bearer: []
       responses:

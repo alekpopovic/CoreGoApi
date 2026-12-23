@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"time"
 )
 
@@ -33,14 +34,14 @@ func (w Worker) DeliverNotice(ctx context.Context) (claimed bool) {
 	var id, user int64
 	var channel, message, email, locale string
 	var sub []byte
-	var enabled bool
+	var enabled, opted bool
 	var attempt int
 	claim, cancel := context.WithTimeout(ctx, 3*time.Second)
 	err := w.Models.DB.QueryRowContext(claim, `WITH job AS (
  UPDATE deliveries SET due=now()+interval '2 minutes'*power(2,attempts)*(1+random()*0.2),attempts=attempts+1
  WHERE id=(SELECT id FROM deliveries WHERE sent IS NULL AND failed_at IS NULL AND due<=now() ORDER BY due,id LIMIT 1 FOR UPDATE SKIP LOCKED)
  RETURNING *)
- SELECT j.attempts,j.id,n.user_id,j.channel,n.message,u.email,p.push,coalesce(p.email,true),coalesce(u.settings->>'locale','') FROM job j JOIN notices n ON n.id=j.notice_id JOIN users u ON u.id=n.user_id LEFT JOIN notification_prefs p ON p.user_id=u.id`).Scan(&attempt, &id, &user, &channel, &message, &email, &sub, &enabled, &locale)
+ SELECT j.attempts,j.id,n.user_id,j.channel,n.message,u.email,p.push,coalesce(p.email,true),coalesce(u.settings->>'locale',''),coalesce(p.webhook,false) FROM job j JOIN notices n ON n.id=j.notice_id JOIN users u ON u.id=n.user_id LEFT JOIN notification_prefs p ON p.user_id=u.id`).Scan(&attempt, &id, &user, &channel, &message, &email, &sub, &enabled, &locale, &opted)
 	cancel()
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) && ctx.Err() == nil {
@@ -81,6 +82,22 @@ failed_at=CASE WHEN $3<>'' AND attempts>=5 THEN now() END WHERE id=$1 AND attemp
 			return
 		}
 		res, err = webpush.SendNotificationWithContext(ctx, body, &dest, &webpush.Options{HTTPClient: client, TTL: 600, Subscriber: os.Getenv("VAPID_CONTACT"), VAPIDPublicKey: os.Getenv("VAPID_PUBLIC_KEY"), VAPIDPrivateKey: os.Getenv("VAPID_PRIVATE_KEY")})
+	case "integration":
+		if !opted {
+			reason = ""
+			return
+		}
+		integration, ok := WebhookFor(user)
+		if !ok {
+			return
+		}
+		req, e := http.NewRequestWithContext(ctx, "POST", integration.URL, bytes.NewReader(body))
+		if e != nil {
+			return
+		}
+		req.Header.Set("Content-Type", "application/json")
+		signWebhook(req, body, integration.Secret, time.Now())
+		res, err = client.Do(req)
 	case "webhook":
 		req, e := http.NewRequestWithContext(ctx, "POST", os.Getenv("NOTIFICATION_WEBHOOK"), bytes.NewReader(body))
 		if e != nil || req.URL.Scheme != "https" {
@@ -105,4 +122,17 @@ failed_at=CASE WHEN $3<>'' AND attempts>=5 THEN now() END WHERE id=$1 AND attemp
 		reason = ""
 	}
 	return
+}
+
+type Integration struct{ URL, Secret string }
+
+// Destinations are provisioned per account. HTTP input cannot choose a host.
+func WebhookFor(user int64) (Integration, bool) {
+	var all map[string]Integration
+	if json.Unmarshal([]byte(os.Getenv("GO_API_USER_WEBHOOKS")), &all) != nil {
+		return Integration{}, false
+	}
+	v := all[strconv.FormatInt(user, 10)]
+	u, e := url.Parse(v.URL)
+	return v, e == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && u.Fragment == "" && len(v.Secret) >= 32
 }

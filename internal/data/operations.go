@@ -45,10 +45,10 @@ func (m Models) Notices(ctx context.Context, id, before int64, records *json.Raw
 	defer cancel()
 	return m.Users.DB.QueryRowContext(ctx, `SELECT coalesce(jsonb_agg(item ORDER BY item.id DESC),'[]') FROM (SELECT id,message,created_at FROM notices WHERE user_id=$1 AND ($2::bigint=0 OR id<$2) ORDER BY id DESC LIMIT 100) item`, id, before).Scan(records)
 }
-func (m Models) SavePreferences(ctx context.Context, id int64, email bool, push any) (sql.Result, error) {
+func (m Models) SavePreferences(ctx context.Context, id int64, email bool, push any, webhook *bool) (sql.Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	return m.Users.DB.ExecContext(ctx, "INSERT INTO notification_prefs VALUES($1,$2,$3) ON CONFLICT(user_id) DO UPDATE SET email=$2,push=$3", id, email, push)
+	return m.Users.DB.ExecContext(ctx, "INSERT INTO notification_prefs(user_id,email,push,webhook) VALUES($1,$2,$3,coalesce($4,false)) ON CONFLICT(user_id) DO UPDATE SET email=$2,push=$3,webhook=coalesce($4,notification_prefs.webhook)", id, email, push, webhook)
 }
 func (m Models) Audit(ctx context.Context, actor int64, method string, path string, status int) (sql.Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
