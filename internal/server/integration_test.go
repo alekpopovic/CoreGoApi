@@ -614,3 +614,54 @@ func TestStagingRequiresStorage(t *testing.T) {
 		f.request(method, "/v1/me/uploads", "{}", 404)
 	}
 }
+
+func TestConsoleMutations(t *testing.T) {
+	f := setup(t)
+	ctx := t.Context()
+	f.configuration.Features = map[string]bool{"dashboard": true, "api-keys": true, "billing": true, "quotas": true}
+	f.handler = f.routes()
+	admin := f.register("operator@example.org")
+	if e := f.models.Permissions.AddForUser(ctx, admin, "users:manage"); e != nil {
+		t.Fatal(e)
+	}
+	id := f.register("subject@example.org")
+	login := f.login("subject@example.org")
+	key := f.request("POST", "/v1/me/keys", "", 201)["api_key"].(map[string]any)
+	f.request("PUT", "/v1/me/notifications", `{"webhook":true}`, 422)
+	t.Setenv("GO_API_USER_WEBHOOKS", fmt.Sprintf(`{"%d":{"url":"https://example.org","secret":"01234567890123456789012345678901"}}`, id))
+	f.request("PUT", "/v1/me/notifications", `{"email":true,"webhook":true}`, 200)
+	f.request("PUT", "/v1/me/notifications", `{"email":true,"webhook":false}`, 200)
+	org := f.request("POST", "/v1/organizations", `{"name":"Original"}`, 201)
+	f.bearer = ""
+	f.login("operator@example.org")
+	const console = "/v1/admin/console/"
+	for _, item := range []struct {
+		name string
+		id   any
+	}{{"keys", key["id"]}, {"sessions", login["session_id"]}} {
+		for _, tc := range []struct {
+			owner  int64
+			status int
+		}{{admin, 404}, {id, 200}, {id, 404}} {
+			f.request("PUT", console+item.name, fmt.Sprintf(`{"owner":%d,"id":%.0f}`, tc.owner, item.id), tc.status)
+		}
+	}
+	f.request("PUT", console+"feature", `{"name":"dashboard","enabled":false}`, 422)
+	for _, enable := range []bool{false, true} {
+		f.request("PUT", console+"feature", fmt.Sprintf(`{"name":"quotas","enabled":%t}`, enable), 200)
+		if f.request("GET", console+"features", "", 200)["features"].(map[string]any)["quotas"] != enable {
+			t.Fatal("switch not applied")
+		}
+	}
+	f.request("PUT", console+"organization", `{}`, 422)
+	f.request("PUT", console+"organization", fmt.Sprintf(`{"name":"Revised","id":%.0f}`, org["id"]), 200)
+	f.request("PUT", console+"activate", fmt.Sprintf(`{"id":%d}`, admin), 403)
+	f.request("PUT", console+"activate", fmt.Sprintf(`{"id":%d}`, id), 404)
+	f.request("PUT", console+"refunds", "{}", 422)
+	f.request("PUT", console+"webhooks", `{"id":9999999}`, 404)
+	f.request("GET", console+"endpoints", "", 200)
+	f.request("GET", console+"unknown", "", 404)
+	f.request("GET", console+"users?after=-1", "", 422)
+	f.configuration.Environment = "production"
+	f.request("GET", console+"users", "", 403)
+}

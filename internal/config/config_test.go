@@ -36,3 +36,26 @@ func TestFeatures(t *testing.T) {
 		t.Fatal("unknown feature accepted")
 	}
 }
+
+func TestCatalogSettings(t *testing.T) {
+	t.Setenv("GO_API_DB_DSN", "unused")
+	t.Setenv("GO_API_FEATURES", "billing")
+	t.Setenv("PADDLE_SANDBOX_API_KEY", "fixture")
+	t.Setenv("PADDLE_SANDBOX_WEBHOOK_SECRET", "fixture")
+	t.Setenv("PADDLE_SANDBOX_PRICE_ID", "pri_primary")
+	t.Setenv("PADDLE_SANDBOX_BUSINESS_PRICE_ID", "pri_business")
+	t.Setenv("PADDLE_SANDBOX_ENTERPRISE_PRICE_ID", "pri_business")
+	if _, e := Load(nil); e == nil {
+		t.Fatal("duplicate price")
+	}
+	t.Setenv("PADDLE_SANDBOX_ENTERPRISE_PRICE_ID", "pri_enterprise")
+	t.Setenv("GO_API_PREVIOUS_MFA_KEY", "invalid")
+	if _, e := Load(nil); e == nil {
+		t.Fatal("invalid rotation accepted")
+	}
+	t.Setenv("GO_API_PREVIOUS_MFA_KEY", "")
+	c, e := Load(nil)
+	if e != nil || c.Paddle.Enterprise != "pri_enterprise" {
+		t.Fatal(e)
+	}
+}
