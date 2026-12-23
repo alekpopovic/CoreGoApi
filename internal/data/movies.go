@@ -251,3 +251,12 @@ func (m Models) CreateMovie(ctx context.Context, id int64, key string, movie *Mo
 		return err
 	})
 }
+
+// Revision changes in the same transaction as a movie write, including direct imports.
+func (m MovieModel) Revision(ctx context.Context) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
+	defer cancel()
+	var revision string
+	err := m.DB.QueryRowContext(ctx, "SELECT revision FROM movie_revision WHERE singleton").Scan(&revision)
+	return revision, err
+}

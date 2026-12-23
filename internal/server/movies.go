@@ -211,7 +211,13 @@ func (app *application) listMoviesHandler(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	page, key := app.cache.MoviePage(r.Context(), input)
+	var page cache.Page
+	var key string
+	if app.cache != nil {
+		if revision, e := app.models.Movies.Revision(r.Context()); e == nil {
+			page, key = app.cache.MoviePage(r.Context(), []any{revision, input})
+		}
+	}
 	if page.Movies != nil {
 		if e := app.writeJSON(w, 200, page, nil); e != nil {
 			app.logError(r, e)

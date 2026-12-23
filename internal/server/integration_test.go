@@ -560,3 +560,19 @@ func TestMaintenanceWindow(t *testing.T) {
 		t.Fatal(n, err)
 	}
 }
+
+func TestMovieCacheRevision(t *testing.T) {
+	f := setup(t)
+	ctx := t.Context()
+	before, err := f.models.Movies.Revision(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.models.DB.ExecContext(ctx, "UPDATE movies SET title=title WHERE false"); err != nil {
+		t.Fatal(err)
+	}
+	after, err := f.models.Movies.Revision(ctx)
+	if err != nil || after == before {
+		t.Fatal("revision unchanged", err)
+	}
+}
