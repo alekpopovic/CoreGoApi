@@ -11,9 +11,15 @@ import (
 func (m Models) RequestExport(ctx context.Context, owner int64) (id int64, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	err = m.DB.QueryRowContext(ctx, `INSERT INTO exports(owner,high_water,profile)
+	err = m.Transaction(ctx, func(tx Models) error {
+		db := tx.Users.DB
+		if _, e := db.ExecContext(ctx, "DELETE FROM exports WHERE owner=$1 AND NOT done AND expires<=now()", owner); e != nil {
+			return e
+		}
+		return db.QueryRowContext(ctx, `INSERT INTO exports(owner,high_water,profile)
 SELECT id,coalesce((SELECT max(id) FROM login_history WHERE user_id=$1),0),jsonb_build_object('name',name,'email',email,'settings',settings) FROM users WHERE id=$1
 ON CONFLICT(owner) WHERE NOT done DO UPDATE SET owner=excluded.owner RETURNING id`, owner).Scan(&id)
+	})
 	return
 }
 func (m Models) ExportPart(ctx context.Context, owner, id int64, part int) (json.RawMessage, error) {

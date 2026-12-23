@@ -399,6 +399,14 @@ func TestOrganizations(t *testing.T) {
 	f.login("owner@example.org")
 	owner := f.bearer
 	job := f.request("POST", "/v1/me/exports", "", 202)
+	if _, err := f.models.DB.ExecContext(t.Context(), "UPDATE exports SET expires=now() WHERE id=$1", job["id"]); err != nil {
+		t.Fatal(err)
+	}
+	retry := f.request("POST", "/v1/me/exports", "", 202)
+	if job["id"] == retry["id"] {
+		t.Fatal("expired export reused")
+	}
+	job = retry
 	exportPath := fmt.Sprintf("/v1/me/exports/%.0f?part=1", job["id"])
 	if err := f.models.BuildExport(t.Context()); err != nil {
 		t.Fatal(err)
