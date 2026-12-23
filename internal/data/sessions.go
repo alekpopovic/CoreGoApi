@@ -86,3 +86,9 @@ func (m TokenModel) SessionID(ctx context.Context, id int64, scope, plain string
 	}
 	return result, err
 }
+
+// ReplaceAuthenticator runs under the user lock within the login transaction.
+func (m Models) ReplaceAuthenticator(ctx context.Context, id int64, sealed []byte) error {
+	_, err := m.Users.DB.ExecContext(ctx, "UPDATE authenticators SET secret=$2 WHERE user_id=$1", id, sealed)
+	return err
+}

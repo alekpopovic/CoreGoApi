@@ -20,9 +20,9 @@ import (
 var ErrInvalid = errors.New("invalid credentials")
 
 type Service struct {
-	Models data.Models
-	Key    []byte
-	now    func() time.Time
+	Models        data.Models
+	Key, Previous []byte
+	now           func() time.Time
 }
 
 // Serialize session changes with password updates. Refuse stale credentials.
@@ -57,7 +57,7 @@ func (s Service) Login(ctx context.Context, u *data.User, code string) (*data.Cr
 					return err
 				}
 			} else {
-				step, err := s.verify(u.ID, secret, code)
+				step, err := s.verify(ctx, tx, u.ID, secret, code)
 				if err != nil {
 					return err
 				}
@@ -163,12 +163,22 @@ func (s Service) Enroll(ctx context.Context, u *data.User) (string, error) {
 	return key.URL(), err
 }
 
-func (s Service) verify(id int64, secret []byte, code string) (int64, error) {
+func (s Service) verify(ctx context.Context, tx data.Models, id int64, secret []byte, code string) (int64, error) {
 	vault, err := s.vault()
 	if err != nil {
 		return 0, err
 	}
-	plain, err := vault.Open(nil, nil, secret, []byte(strconv.FormatInt(id, 10)))
+	aad := []byte(strconv.FormatInt(id, 10))
+	plain, err := vault.Open(nil, nil, secret, aad)
+	rotated := false
+	if err != nil && len(s.Previous) > 0 {
+		previous, e := (Service{Key: s.Previous}).vault()
+		if e != nil {
+			return 0, e
+		}
+		plain, err = previous.Open(nil, nil, secret, aad)
+		rotated = true
+	}
 	if err != nil {
 		return 0, err
 	}
@@ -179,6 +189,11 @@ func (s Service) verify(id int64, secret []byte, code string) (int64, error) {
 	valid, err := totp.ValidateCustom(code, string(plain), now, totp.ValidateOpts{Period: 30, Digits: otp.DigitsSix, Algorithm: otp.AlgorithmSHA1})
 	if err != nil || !valid {
 		return 0, ErrInvalid
+	}
+	if rotated {
+		if err = tx.ReplaceAuthenticator(ctx, id, vault.Seal(nil, nil, plain, aad)); err != nil {
+			return 0, err
+		}
 	}
 	return now.Unix() / 30, nil
 }
@@ -194,7 +209,7 @@ func (s Service) SetMFA(ctx context.Context, u *data.User, code string, enable b
 		if err != nil {
 			return err
 		}
-		step, err := s.verify(u.ID, secret, code)
+		step, err := s.verify(ctx, tx, u.ID, secret, code)
 		if err != nil {
 			return err
 		}

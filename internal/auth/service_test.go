@@ -85,6 +85,9 @@ func TestMFA(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	s.Previous = s.Key
+	s.Key = make([]byte, 32)
+	s.Key[0] = 1
 	if _, err = s.Login(ctx, u, code); err != nil {
 		t.Fatal(err)
 	}
@@ -93,6 +96,7 @@ func TestMFA(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	s.Previous = nil
 	if err = s.SetMFA(ctx, u, code, false); err != nil {
 		t.Fatal(err)
 	}

@@ -12,22 +12,22 @@ import (
 
 type Paddle struct{ Key, Secret, Price, Annual, Coupon, Discount string }
 type Config struct {
-	AuditDays      int
-	RPID, RPOrigin string
-	Clamd          string
-	Paddle         Paddle
-	Features       map[string]bool
-	Workers        int
-	Tracing        bool
-	MetricsToken   string
-	MFAKey         []byte
-	Home           string
-	AutoMigrate    bool
-	Port           int
-	Environment    string
-	Origins        []string
-	TrustedProxy   string
-	DB             struct {
+	AuditDays              int
+	RPID, RPOrigin         string
+	Clamd                  string
+	Paddle                 Paddle
+	Features               map[string]bool
+	Workers                int
+	Tracing                bool
+	MetricsToken           string
+	MFAKey, PreviousMFAKey []byte
+	Home                   string
+	AutoMigrate            bool
+	Port                   int
+	Environment            string
+	Origins                []string
+	TrustedProxy           string
+	DB                     struct {
 		DSN          string
 		MaxOpenConns int
 		MaxIdleConns int
@@ -84,6 +84,13 @@ func Load(args []string) (Config, error) {
 			return c, fmt.Errorf("GO_API_MFA_KEY must encode 32 bytes in base64")
 		}
 		c.MFAKey = decoded
+	}
+	if key := os.Getenv("GO_API_PREVIOUS_MFA_KEY"); key != "" {
+		decoded, e := base64.StdEncoding.DecodeString(key)
+		if e != nil || len(decoded) != 32 || len(c.MFAKey) != 32 {
+			return c, fmt.Errorf("MFA rotation requires two 32-byte keys")
+		}
+		c.PreviousMFAKey = decoded
 	}
 	fs := flag.NewFlagSet("api", flag.ContinueOnError)
 	fs.IntVar(&c.AuditDays, "audit-days", 0, "audit retention in days, zero retains indefinitely")
