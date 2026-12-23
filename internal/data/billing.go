@@ -150,3 +150,11 @@ func (m Models) FinishSync(ctx context.Context, name, cursor string) error {
 	_, err := m.DB.ExecContext(ctx, "UPDATE sync_jobs SET cursor_id=$2,due=now()+CASE WHEN $2='' THEN interval '10 minutes' ELSE interval '30 seconds' END WHERE name=$1", name, cursor)
 	return err
 }
+
+// Only release a rejected attempt. A timeout can still produce a transaction.
+func (m Models) ReleaseRejected(ctx context.Context, ref, attempt string) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+	defer cancel()
+	_, err := m.DB.ExecContext(ctx, "UPDATE billing_accounts SET reserved_until=NULL,attempt=NULL WHERE reference=$1 AND attempt=$2 AND checkout_url IS NULL", ref, attempt)
+	return err
+}

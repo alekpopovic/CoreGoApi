@@ -16,6 +16,7 @@ import (
 	"time"
 )
 
+var errRejected = errors.New("checkout rejected")
 var ErrProvider = errors.New("sandbox checkout unavailable")
 var ErrSignature = errors.New("invalid notification signature")
 var ErrPayload = errors.New("invalid subscription event")
@@ -34,6 +35,12 @@ func (s Service) Checkout(ctx context.Context, user *data.User) (string, error) 
 		return link, err
 	}
 	link, err = s.create(ctx, ref, attempt)
+	if errors.Is(err, errRejected) {
+		if e := s.Models.ReleaseRejected(ctx, ref, attempt); e != nil {
+			return "", e
+		}
+		return "", ErrProvider
+	}
 	if err != nil {
 		return "", err
 	}
@@ -64,6 +71,10 @@ func (s Service) create(ctx context.Context, ref, attempt string) (string, error
 		return "", ErrProvider
 	}
 	defer func() { _ = res.Body.Close() }()
+	switch res.StatusCode {
+	case 400, 401, 403, 404, 422, 429:
+		return "", errRejected
+	}
 	var out struct {
 		Data struct{ Checkout struct{ URL string } }
 	}

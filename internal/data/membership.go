@@ -56,6 +56,9 @@ func (m Models) ChangeTeam(ctx context.Context, org, target int64, action, name 
 	return err
 }
 func (m Models) CanRelease(ctx context.Context, id int64) error {
+	if _, err := m.Users.DB.ExecContext(ctx, "SELECT id FROM organizations WHERE id=$1 FOR NO KEY UPDATE", id); err != nil {
+		return err
+	}
 	var locked bool
 	err := m.Users.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT FROM subscriptions WHERE organization=$1 AND status<>'canceled') OR EXISTS(SELECT FROM checkout_scopes s JOIN billing_accounts b ON b.attempt=s.attempt WHERE s.organization=$1 AND b.reserved_until>now())`, id).Scan(&locked)
 	if err == nil && locked {

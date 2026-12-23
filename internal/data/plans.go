@@ -72,7 +72,7 @@ func (m Models) BillingOwner(ctx context.Context, org, user int64) error {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	var ok bool
-	err := m.Users.DB.QueryRowContext(ctx, "SELECT true FROM organizations WHERE id=$1 AND owner_id=$2", org, user).Scan(&ok)
+	err := m.Users.DB.QueryRowContext(ctx, "SELECT true FROM organizations WHERE id=$1 AND owner_id=$2 FOR NO KEY UPDATE", org, user).Scan(&ok)
 	if err == sql.ErrNoRows {
 		return ErrRecordNotFound
 	}

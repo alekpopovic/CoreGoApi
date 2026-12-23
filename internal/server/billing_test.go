@@ -95,6 +95,12 @@ func TestReconcileSandbox(t *testing.T) {
 	var ref, attempt string
 	var calls int
 	s := billing.Service{Models: f.models, Config: config.Paddle{Price: "pri_m", Annual: "pri_a"}}
+	s.Transport = sandboxTransport(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 422, Body: http.NoBody}, nil
+	})
+	if _, e := s.Checkout(ctx, u); e != billing.ErrProvider {
+		t.Fatal("expected rejection", e)
+	}
 	s.Transport = sandboxTransport(func(r *http.Request) (*http.Response, error) {
 		calls++
 		if r.URL.Host != "sandbox-api.paddle.com" {
