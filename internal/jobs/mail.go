@@ -44,16 +44,7 @@ func (w Worker) Run(ctx context.Context) {
 			if w.SkipCleanup {
 				continue
 			}
-			w.cleanupFiles(ctx)
-			if w.AuditDays > 0 {
-				if _, err := w.Models.DB.ExecContext(ctx, "DELETE FROM audit_events WHERE id IN (SELECT id FROM audit_events WHERE created_at<now()-$1::int*interval '1 day' ORDER BY created_at LIMIT 10000)", w.AuditDays); err != nil {
-					w.Logger.Error("audit cleanup failed")
-				}
-			}
-			_, _ = w.Models.DB.ExecContext(ctx, "DELETE FROM exports WHERE expires<=now(); DELETE FROM invitations WHERE expiry<=now(); DELETE FROM email_changes WHERE expires<=now(); DELETE FROM trusted_devices WHERE expires<=now(); DELETE FROM ceremonies WHERE expires<=now(); DELETE FROM api_keys WHERE expires<=now(); DELETE FROM movie_requests WHERE created_at<now()-interval '1 day'; DELETE FROM oauth_states WHERE expiry<=now(); DELETE FROM refresh_history WHERE deadline<=now(); DELETE FROM login_attempts WHERE started<now()-interval '1 day'")
-			if _, err := w.Models.DB.ExecContext(ctx, "DELETE FROM tokens WHERE expiry<=now()"); err != nil {
-				w.Logger.Error("token cleanup failed")
-			}
+			w.cleanup(ctx)
 		case <-poll.C:
 			if e := w.Models.BuildExport(ctx); e != nil && ctx.Err() == nil {
 				w.Logger.Error("export failed")
@@ -165,5 +156,18 @@ func (w Worker) cleanupFiles(ctx context.Context) {
 		if _, err := w.Models.DB.ExecContext(ctx, "DELETE FROM files WHERE id=$1", id); err != nil {
 			return
 		}
+	}
+}
+
+func (w Worker) cleanup(parent context.Context) {
+	ctx, cancel := context.WithTimeout(parent, 5*time.Minute)
+	defer cancel()
+	claimed, err := w.Models.Cleanup(ctx, w.AuditDays)
+	if err != nil {
+		w.Logger.Error("database cleanup failed")
+		return
+	}
+	if claimed {
+		w.cleanupFiles(ctx)
 	}
 }

@@ -507,3 +507,19 @@ func TestDeliveryRetry(t *testing.T) {
 		t.Fatal("delivery was not reset")
 	}
 }
+
+func TestMaintenanceWindow(t *testing.T) {
+	f := setup(t)
+	if _, err := f.models.DB.ExecContext(t.Context(), "INSERT INTO org_events(action,created_at) VALUES('expired',now()-interval '3 days'),('recent',now())"); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []bool{true, false} {
+		if got, err := f.models.Cleanup(t.Context(), 1); err != nil || got != want {
+			t.Fatalf("cleanup claimed=%v err=%v", got, err)
+		}
+	}
+	var n int
+	if err := f.models.DB.QueryRowContext(t.Context(), "SELECT count(*) FROM org_events WHERE action IN ('recent','expired')").Scan(&n); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+}
