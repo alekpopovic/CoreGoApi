@@ -147,7 +147,21 @@ func (s Service) Manage(ctx context.Context, u *data.User, action, id string) (a
 			}
 			return result.Data, nil
 		}
-		err = s.call(ctx, "PATCH", path, input, nil)
+		plan := "monthly"
+		if s.Config.Price != "" && s.Config.Price == s.Config.Annual {
+			plan = "annual"
+		}
+		if s.ByMember {
+			plan = "business"
+			if s.Config.Price == s.Config.EnterpriseRenewal || s.Config.Price == s.Config.Enterprise {
+				plan = "enterprise"
+			}
+		}
+		c := data.PlanChange{Sub: sub, Plan: plan, Price: s.Config.Price, Seats: max(s.Seats, 1)}
+		if e := s.Models.SubmitChange(ctx, u.ID, s.Organization, c); e != nil {
+			return nil, e
+		}
+		err = s.sendChange(ctx, c)
 	default:
 		return nil, ErrPlan
 	}

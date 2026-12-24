@@ -25,8 +25,11 @@ func (s Service) Dispatch(ctx context.Context) error {
 	if e != nil || c.Price == "" {
 		return e
 	}
+	return s.sendChange(ctx, c)
+}
+func (s Service) sendChange(ctx context.Context, c data.PlanChange) error {
 	input := map[string]any{"items": []any{map[string]any{"price_id": c.Price, "quantity": c.Seats}}, "proration_billing_mode": "prorated_next_billing_period"}
-	e = s.call(ctx, "PATCH", "/subscriptions/"+url.PathEscape(c.Sub), input, nil)
+	e := s.call(ctx, "PATCH", "/subscriptions/"+url.PathEscape(c.Sub), input, nil)
 	if e == errRejected {
 		if err := s.Models.RejectChange(context.WithoutCancel(ctx), c); err != nil {
 			return err

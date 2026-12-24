@@ -101,3 +101,22 @@ func (m Models) RejectChange(ctx context.Context, c PlanChange) error {
 	_, e := m.DB.ExecContext(ctx, "UPDATE plan_changes SET state='failed' WHERE subscription_id=$1 AND state='submitted' AND price=$2 AND seats=$3", c.Sub, c.Price, c.Seats)
 	return e
 }
+
+// SubmitChange reserves capacity before network I/O. Keep an ambiguous result
+// submitted until a matching provider snapshot or explicit review.
+func (m Models) SubmitChange(ctx context.Context, user, org int64, c PlanChange) error {
+	return m.Transaction(ctx, func(tx Models) error {
+		if org != 0 {
+			if e := tx.BillingOwner(ctx, org, user); e != nil {
+				return e
+			}
+		}
+		return requireChanged(tx.Users.DB.ExecContext(ctx, `INSERT INTO plan_changes(subscription_id,plan,price,seats,due,state)
+ SELECT id,$4::text,$5::text,$6::int,now(),'submitted' FROM subscriptions
+ WHERE user_id=$1 AND organization=$2 AND id=$3 AND status IN ('active','trialing','past_due')
+ AND ($2=0 OR ($6::int >= (SELECT count(*) FROM members WHERE org_id=$2) AND
+ $6::int <= (SELECT members FROM plan_limits WHERE name=$4)))
+ ON CONFLICT(subscription_id) DO UPDATE SET plan=excluded.plan, price=excluded.price, seats=excluded.seats,
+ due=excluded.due, state='submitted', automatic=false WHERE plan_changes.state='failed'`, user, org, c.Sub, c.Plan, c.Price, c.Seats))
+	})
+}
