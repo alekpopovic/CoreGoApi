@@ -12,7 +12,7 @@ paths:
       summary: Issue a five-minute S3 POST form for an account-scoped upload up to 32 MiB
       security: [{Bearer: []}]
       responses:
-        '200': {description: 'Upload URL, multipart fields and ticket'}
+        '200': {"description": "Upload URL, multipart fields and ticket", "content": {"application/json": {"schema": {"type": "object", "properties": {"upload": {"type": "object", "properties": {"ticket": {"type": "string"}, "url": {"type": "string"}, "fields": {"type": "object", "additionalProperties": {"type": "string"}}}}}}}}}
         default: {$ref: '#/components/responses/Error'}
     put:
       operationId: finishUpload
@@ -24,7 +24,7 @@ paths:
           application/json:
             schema: {type: object, required: [ticket], properties: {ticket: {type: string}}}
       responses:
-        '201': {description: Stored file ID}
+        '201': {"description": "Stored file ID", "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}}}}}}
         default: {$ref: '#/components/responses/Error'}
   /v1/me/consents:
     get:
@@ -33,7 +33,7 @@ paths:
       security: [{Bearer: []}]
       parameters: [{in: query, name: before, schema: {type: integer, minimum: 1}}]
       responses:
-        '200': {description: Up to 100 decisions}
+        '200': {"description": "Up to 100 decisions", "content": {"application/json": {"schema": {"type": "object", "properties": {"consents": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "integer", "format": "int64"}, "purpose": {"type": "string"}, "policy_version": {"type": "string"}, "granted": {"type": "boolean"}, "created_at": {"type": "string", "format": "date-time"}}}}}}}}}
         default: {$ref: '#/components/responses/Error'}
     post:
       operationId: consentDecision
@@ -51,7 +51,7 @@ paths:
                 policy_version: {type: string, maxLength: 64}
                 granted: {type: boolean}
       responses:
-        '200': {description: Recorded decision}
+        '200': {"description": "Recorded decision", "content": {"application/json": {"schema": {"type": "object", "properties": {"consents": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "integer", "format": "int64"}, "purpose": {"type": "string"}, "policy_version": {"type": "string"}, "granted": {"type": "boolean"}, "created_at": {"type": "string", "format": "date-time"}}}}}}}}}
         default: {$ref: '#/components/responses/Error'}
   /v1/admin/console/{section}:
     put:
@@ -63,7 +63,7 @@ paths:
       - {name: section, in: path, required: true, schema: {type: string}}
       requestBody: {content: {application/json: {schema: {type: object}}}}
       responses:
-        '200': {description: Success}
+        '200': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"message": {"type": "string"}}}}}}
         default: {$ref: '#/components/responses/Error'}
     get:
       operationId: consoleView
@@ -76,7 +76,7 @@ paths:
       - {name: after_subscription, in: query, description: Last subscription ID paired with the user ID in after, schema: {type: string}}
       - {name: section, in: path, required: true, schema: {type: string}}
       responses:
-        '200': {description: Success}
+        '200': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"rows": {"type": "array", "items": {"type": "object", "additionalProperties": true}}, "features": {"type": "object", "additionalProperties": true}, "endpoints": {"type": "object", "additionalProperties": true}, "requests": {"type": "integer", "format": "int64"}, "errors": {"type": "integer", "format": "int64"}, "bounds": {"type": "array", "items": {"type": "number"}}, "counts": {"type": "array", "items": {"type": "integer", "format": "int64"}}}}}}}
         default: {$ref: '#/components/responses/Error'}
   /v1/me/exports/{id}:
     get:
@@ -119,7 +119,7 @@ paths:
       - {name: id, in: path, required: true, schema: {type: integer}}
       requestBody: {content: {application/json: {schema: {type: object}}}}
       responses:
-        '200': {description: Success}
+        '200': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"message": {"type": "string"}}}}}}
         default: {$ref: '#/components/responses/Error'}
   /v1/organizations/{id}/transfer:
     put:
@@ -130,7 +130,7 @@ paths:
       - {name: id, in: path, required: true, schema: {type: integer}}
       requestBody: {content: {application/json: {schema: {type: object}}}}
       responses:
-        '200': {description: Success}
+        '200': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"message": {"type": "string"}}}}}}
         default: {$ref: '#/components/responses/Error'}
   /v1/organizations/{id}/invitations/{invite}:
     delete:
@@ -141,7 +141,7 @@ paths:
       - {name: id, in: path, required: true, schema: {type: integer}}
       - {name: invite, in: path, required: true, schema: {type: string}}
       responses:
-        '200': {description: Success}
+        '200': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"message": {"type": "string"}}}}}}
         default: {$ref: '#/components/responses/Error'}
   /v1/organizations/{id}/audit:
     get:
@@ -152,7 +152,7 @@ paths:
       - {name: before, in: query, description: Use next_before from the preceding page of up to 100 rows, schema: {type: integer, minimum: 1}}
       - {name: id, in: path, required: true, schema: {type: integer}}
       responses:
-        '200': {description: Success}
+        '200': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"data": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "integer", "format": "int64"}, "actor": {"type": "integer", "format": "int64"}, "action": {"type": "string"}, "created_at": {"type": "string", "format": "date-time"}}}}, "next_before": {"type": "integer", "format": "int64"}}}}}}
         default: {$ref: '#/components/responses/Error'}
   /v1/organizations/{id}/members:
     get:
@@ -163,7 +163,7 @@ paths:
       - {name: before, in: query, description: Use next_before from the preceding page of up to 100 rows, schema: {type: integer, minimum: 1}}
       - {name: id, in: path, required: true, schema: {type: integer}}
       responses:
-        '200': {description: Success}
+        '200': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"data": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "integer", "format": "int64"}, "name": {"type": "string"}, "role": {"type": "string"}}}}, "next_before": {"type": "integer", "format": "int64"}}}}}}
         default: {$ref: '#/components/responses/Error'}
   /v1/me/usage:
     get:
@@ -172,7 +172,7 @@ paths:
       summary: View measured account usage and configured limits
       security: [{Bearer: []}]
       responses:
-        '200': {description: Success}
+        '200': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"usage": {"type": "object", "properties": {"seats": {"type": "integer", "format": "int64"}, "members": {"type": "integer", "format": "int64"}, "resources": {"type": "integer", "format": "int64"}, "organizations": {"type": "integer", "format": "int64"}, "storage_bytes": {"type": "integer", "format": "int64"}, "unmeasured_files": {"type": "integer", "format": "int64"}, "files": {"type": "integer", "format": "int64"}, "api_keys": {"type": "integer", "format": "int64"}}}, "limits": {"type": "object", "properties": {"name": {"type": "string"}, "members": {"type": "integer", "format": "int64"}, "organizations": {"type": "integer", "format": "int64"}, "storage_bytes": {"type": "integer", "format": "int64"}, "resources": {"type": "integer", "format": "int64"}}}, "enforced": {"type": "boolean"}, "seat_limit_enforced": {"type": "boolean"}}}}}}
         default: {$ref: '#/components/responses/Error'}
   /v1/me/portal:
     post:
@@ -182,7 +182,7 @@ paths:
       security: [{Bearer: []}]
       requestBody: {content: {application/json: {schema: {type: object}}}}
       responses:
-        '200': {description: Success}
+        '200': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"portal": {"type": "string"}}}}}}
         default: {$ref: '#/components/responses/Error'}
   /v1/me/payments/{invoice}:
     get:
@@ -193,7 +193,7 @@ paths:
       - {name: organization, in: query, schema: {type: integer, minimum: 1}}
       - {name: invoice, in: path, required: true, schema: {type: string}}
       responses:
-        '200': {description: Success}
+        '200': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"invoice": {"type": "string"}}}}}}
         default: {$ref: '#/components/responses/Error'}
   /v1/me/payments:
     get:
@@ -220,7 +220,7 @@ paths:
       parameters:
       - {name: id, in: path, required: true, schema: {type: integer}}
       responses:
-        '200': {description: Success}
+        '200': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"devices": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "integer", "format": "int64"}, "label": {"type": "string"}, "expires": {"type": "string", "format": "date-time"}}}}}}}}}
         default: {$ref: '#/components/responses/Error'}
   /v1/me/devices:
     post:
@@ -229,14 +229,14 @@ paths:
       security: [{Bearer: []}]
       requestBody: {content: {application/json: {schema: {type: object}}}}
       responses:
-        '200': {description: Success}
+        '200': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"devices": {"type": "object", "properties": {"id": {"type": "integer", "format": "int64"}, "expires": {"type": "string", "format": "date-time"}}}}}}}}
         default: {$ref: '#/components/responses/Error'}
     get:
       operationId: trustedDevices
       summary: List active trusted browsers
       security: [{Bearer: []}]
       responses:
-        '200': {description: Success}
+        '200': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"devices": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "integer", "format": "int64"}, "label": {"type": "string"}, "expires": {"type": "string", "format": "date-time"}}}}}}}}}
         default: {$ref: '#/components/responses/Error'}
   /v1/tokens/passkey:
     put:
@@ -245,7 +245,7 @@ paths:
       security: []
       requestBody: {content: {application/json: {schema: {type: object}}}}
       responses:
-        '201': {description: Success}
+        '201': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"session_id": {"type": "integer", "format": "int64"}, "authentication_token": {"$ref": "#/components/schemas/Token"}, "refresh_token": {"$ref": "#/components/schemas/Token"}, "message": {"type": "string"}}}}}}
         default: {$ref: '#/components/responses/Error'}
     post:
       operationId: publicBeginLogin
@@ -253,7 +253,7 @@ paths:
       security: []
       requestBody: {content: {application/json: {schema: {type: object}}}}
       responses:
-        '200': {description: Success}
+        '200': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"ceremony": {"type": "string"}, "options": {"type": "object", "additionalProperties": true}}}}}}
         default: {$ref: '#/components/responses/Error'}
   /v1/me/passkeys/{id}:
     delete:
@@ -263,7 +263,7 @@ paths:
       parameters:
       - {name: id, in: path, required: true, schema: {type: integer}}
       responses:
-        '200': {description: Success}
+        '200': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"passkeys": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "integer", "format": "int64"}, "created_at": {"type": "string", "format": "date-time"}}}}}}}}}
         default: {$ref: '#/components/responses/Error'}
   /v1/me/passkeys:
     get:
@@ -271,7 +271,7 @@ paths:
       summary: List enrolled credentials
       security: [{Bearer: []}]
       responses:
-        '200': {description: Success}
+        '200': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"passkeys": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "integer", "format": "int64"}, "created_at": {"type": "string", "format": "date-time"}}}}}}}}}
         default: {$ref: '#/components/responses/Error'}
     put:
       operationId: completeEnrollment
@@ -279,7 +279,7 @@ paths:
       security: [{Bearer: []}]
       requestBody: {content: {application/json: {schema: {type: object}}}}
       responses:
-        '200': {description: Success}
+        '200': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"message": {"type": "string"}}}}}}
         default: {$ref: '#/components/responses/Error'}
     post:
       operationId: beginEnrollment
@@ -287,7 +287,7 @@ paths:
       security: [{Bearer: []}]
       requestBody: {content: {application/json: {schema: {type: object}}}}
       responses:
-        '200': {description: Success}
+        '200': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"ceremony": {"type": "string"}, "options": {"type": "object", "additionalProperties": true}}}}}}
         default: {$ref: '#/components/responses/Error'}
   /admin:
     get:
@@ -303,7 +303,7 @@ paths:
       summary: Read account counts and latest failed jobs (users:manage)
       security: [{Bearer: []}]
       responses:
-        '200': {description: Counts and up to 50 failures}
+        '200': {"description": "Counts and up to 50 failures", "content": {"application/json": {"schema": {"type": "object", "properties": {"summary": {"type": "object", "properties": {"accounts": {"type": "integer", "format": "int64"}, "organizations": {"type": "integer", "format": "int64"}, "pending": {"type": "integer", "format": "int64"}, "failures": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "integer", "format": "int64"}, "queue": {"type": "string"}, "kind": {"type": "string"}, "failed_at": {"type": "string", "format": "date-time"}, "reason": {"type": "string"}}}}}}}}}}}
         default: {$ref: '#/components/responses/Error'}
   /v1/me/checkout:
     post:
@@ -329,7 +329,7 @@ paths:
       summary: Cancel at the end of this billing period
       security: [{Bearer: []}]
       responses:
-        '200': {description: Success}
+        '200': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"cancel": {"type": "string"}}}}}}
         default: {$ref: '#/components/responses/Error'}
     put:
       operationId: changeSubscription
@@ -339,7 +339,7 @@ paths:
       security: [{Bearer: []}]
       requestBody: {content: {application/json: {schema: {type: object, properties: {plan: {type: string, enum: [monthly, annual, business, enterprise]}, seats: {type: integer, minimum: 1, maximum: 1000}}}}}}
       responses:
-        '200': {description: Success}
+        '200': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"change": {"type": "string"}}}}}}
         default: {$ref: '#/components/responses/Error'}
     get:
       operationId: getSubscription
@@ -358,6 +358,8 @@ paths:
                     type: object
                     properties:
                       status: {type: string}
+                      tier: {type: string}
+                      seats: {type: integer}
                       pro: {type: boolean}
                       valid_until: {type: string, format: date-time}
         default: {$ref: '#/components/responses/Error'}
@@ -373,7 +375,7 @@ paths:
           application/json:
             schema: {type: object, required: [event_id, event_type, occurred_at, data], properties: {event_id: {type: string}, event_type: {type: string}, occurred_at: {type: string, format: date-time}, data: {type: object}}}
       responses:
-        '200': {description: Acknowledged}
+        '200': {"description": "Acknowledged", "content": {"application/json": {"schema": {"type": "object", "properties": {"message": {"type": "string"}}}}}}
         '401': {description: Invalid or expired signature}
         default: {$ref: '#/components/responses/Error'}
   /v1/me/keys:
@@ -383,7 +385,7 @@ paths:
       parameters: [{name: scope, in: query, schema: {type: string, enum: [read, list, details], default: read}}]
       security: [{Bearer: []}]
       responses:
-        '201': {description: Secret returned only once in api_key.key}
+        '201': {"description": "Secret returned only once in api_key.key", "content": {"application/json": {"schema": {"type": "object", "properties": {"api_key": {"type": "object", "properties": {"id": {"type": "integer", "format": "int64"}, "scope": {"type": "string"}, "key": {"type": "string"}, "expires": {"type": "string", "format": "date-time"}}}}}}}}
         '409': {description: Ten active keys already exist}
         default: {$ref: '#/components/responses/Error'}
     get:
@@ -391,7 +393,7 @@ paths:
       operationId: listMovieKeys
       security: [{Bearer: []}]
       responses:
-        '200': {description: Key IDs and expiration dates}
+        '200': {"description": "Key IDs and expiration dates", "content": {"application/json": {"schema": {"type": "object", "properties": {"api_keys": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "integer", "format": "int64"}, "scope": {"type": "string"}, "expires": {"type": "string", "format": "date-time"}}}}}}}}}
         default: {$ref: '#/components/responses/Error'}
   /v1/me/keys/{id}:
     put:
@@ -402,7 +404,7 @@ paths:
       - {name: id, in: path, required: true, schema: {type: integer}}
       requestBody: {content: {application/json: {schema: {type: object}}}}
       responses:
-        '200': {description: Success}
+        '200': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"api_key": {"type": "object", "properties": {"id": {"type": "integer", "format": "int64"}, "scope": {"type": "string"}, "key": {"type": "string"}, "expires": {"type": "string", "format": "date-time"}}}}}}}}
         default: {$ref: '#/components/responses/Error'}
     delete:
       summary: Revoke an owned movie key
@@ -410,7 +412,7 @@ paths:
       security: [{Bearer: []}]
       parameters: [{name: id, in: path, required: true, schema: {type: integer}}]
       responses:
-        '200': {description: Revoked}
+        '200': {"description": "Revoked", "content": {"application/json": {"schema": {"type": "object", "properties": {"message": {"type": "string"}}}}}}
         default: {$ref: '#/components/responses/Error'}
   /v1/admin/deliveries/{id}/retry:
     post:
@@ -419,7 +421,7 @@ paths:
       security: [{Bearer: []}]
       parameters: [{name: id, in: path, required: true, schema: {type: integer, minimum: 1}}]
       responses:
-        '200': {description: Queued}
+        '200': {"description": "Queued", "content": {"application/json": {"schema": {"type": "object", "properties": {"message": {"type": "string"}}}}}}
         '404': {description: No failed delivery with this ID}
         default: {$ref: '#/components/responses/Error'}
   /v1/tokens/oidc:
@@ -430,12 +432,10 @@ paths:
       - Bearer: []
       - {}
       responses:
-        '200':
-          description: Success
+        '200': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"state": {"type": "string"}, "url": {"type": "string"}}}}}}
         default:
           description: Error
-        '201':
-          description: Identity linked or session created
+        '201': {"description": "Identity linked or session created", "content": {"application/json": {"schema": {"type": "object", "properties": {"session_id": {"type": "integer", "format": "int64"}, "authentication_token": {"$ref": "#/components/schemas/Token"}, "refresh_token": {"$ref": "#/components/schemas/Token"}, "message": {"type": "string"}}}}}}
       requestBody:
         required: true
         content:
@@ -458,8 +458,7 @@ paths:
       security:
       - Bearer: []
       responses:
-        '201':
-          description: Success
+        '201': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"role": {"type": "string"}}}}}}
         default:
           description: Error
       requestBody:
@@ -482,8 +481,7 @@ paths:
       security:
       - Bearer: []
       responses:
-        '200':
-          description: Success
+        '200': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"message": {"type": "string"}}}}}}
         default:
           description: Error
       parameters:
@@ -510,8 +508,7 @@ paths:
       security:
       - Bearer: []
       responses:
-        '200':
-          description: Success
+        '200': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"message": {"type": "string"}}}}}}
         default:
           description: Error
       parameters:
@@ -527,8 +524,7 @@ paths:
       security:
       - Bearer: []
       responses:
-        '200':
-          description: Success
+        '200': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"user": {"$ref": "#/components/schemas/User"}, "settings": {"type": "object", "additionalProperties": true}, "logins": {"type": "array", "items": {"type": "object", "additionalProperties": true}}}}}}}
         default:
           description: Error
   /v1/me/settings:
@@ -538,8 +534,7 @@ paths:
       security:
       - Bearer: []
       responses:
-        '200':
-          description: Success
+        '200': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"message": {"type": "string"}}}}}}
         default:
           description: Error
       requestBody:
@@ -560,8 +555,7 @@ paths:
       security:
       - Bearer: []
       responses:
-        '200':
-          description: Success
+        '200': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"message": {"type": "string"}}}}}}
         default:
           description: Error
       requestBody:
@@ -581,8 +575,7 @@ paths:
       security:
       - Bearer: []
       responses:
-        '200':
-          description: Success
+        '200': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"message": {"type": "string"}}}}}}
         default:
           description: Error
       requestBody:
@@ -605,8 +598,7 @@ paths:
       security:
       - Bearer: []
       responses:
-        '200':
-          description: Success
+        '200': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"notifications": {"type": "array", "items": {"type": "object", "additionalProperties": true}}}}}}}
         default:
           description: Error
     put:
@@ -625,8 +617,7 @@ paths:
       security:
       - Bearer: []
       responses:
-        '200':
-          description: Success
+        '200': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"message": {"type": "string"}}}}}}
         default:
           description: Error
   /v1/files:
@@ -637,8 +628,7 @@ paths:
       security:
       - Bearer: []
       responses:
-        '201':
-          description: Success
+        '201': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}}}}}}
         default:
           description: Error
       requestBody:
@@ -673,8 +663,7 @@ paths:
       - Bearer: []
       - {}
       responses:
-        '200':
-          description: Success
+        '200': {"description": "Success", "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}}
         default:
           description: Error
         '302':
@@ -710,8 +699,7 @@ paths:
       security:
       - Bearer: []
       responses:
-        '200':
-          description: Success
+        '200': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"organizations": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "integer", "format": "int64"}, "name": {"type": "string"}, "role": {"type": "string"}}}}, "next_before": {"type": "integer", "format": "int64"}}}}}}
         default:
           description: Error
     post:
@@ -721,8 +709,7 @@ paths:
       - Bearer: []
       responses:
         '409': {description: Organization quota reached or invalid name}
-        '201':
-          description: Success
+        '201': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "integer", "format": "int64"}}}}}}
         default:
           description: Error
       requestBody:
@@ -741,8 +728,7 @@ paths:
       security:
       - Bearer: []
       responses:
-        '200':
-          description: Success
+        '200': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"data": {"type": "object", "properties": {"id": {"type": "integer", "format": "int64"}, "name": {"type": "string"}, "role": {"type": "string"}, "settings": {"type": "object", "additionalProperties": true}}}}}}}}
         default:
           description: Error
       parameters:
@@ -757,8 +743,7 @@ paths:
       security:
       - Bearer: []
       responses:
-        '200':
-          description: Success
+        '200': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"message": {"type": "string"}}}}}}
         default:
           description: Error
       parameters:
@@ -774,8 +759,7 @@ paths:
       security:
       - Bearer: []
       responses:
-        '200':
-          description: Success
+        '200': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"message": {"type": "string"}}}}}}
         default:
           description: Error
       parameters:
@@ -801,7 +785,7 @@ paths:
       - {name: before, in: query, description: Use next_before from the preceding page of up to 100 rows, schema: {type: integer, minimum: 1}}
       - {name: id, in: path, required: true, schema: {type: integer}}
       responses:
-        '200': {description: Success}
+        '200': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"data": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "integer", "format": "int64"}, "email": {"type": "string"}, "expiry": {"type": "string", "format": "date-time"}, "role": {"type": "string"}}}}, "next_before": {"type": "integer", "format": "int64"}}}}}}
         default: {$ref: '#/components/responses/Error'}
     post:
       summary: Invite member
@@ -809,8 +793,7 @@ paths:
       security:
       - Bearer: []
       responses:
-        '200':
-          description: Success
+        '200': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"message": {"type": "string"}}}}}}
         default:
           description: Error
       parameters:
@@ -837,8 +820,7 @@ paths:
       security:
       - Bearer: []
       responses:
-        '200':
-          description: Success
+        '200': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"message": {"type": "string"}}}}}}
         default:
           description: Error
       parameters:
@@ -857,7 +839,7 @@ paths:
       - {name: member, in: path, required: true, schema: {type: string}}
       requestBody: {content: {application/json: {schema: {type: object}}}}
       responses:
-        '200': {description: Success}
+        '200': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"message": {"type": "string"}}}}}}
         default: {$ref: '#/components/responses/Error'}
     delete:
       summary: Remove member
@@ -865,8 +847,7 @@ paths:
       security:
       - Bearer: []
       responses:
-        '200':
-          description: Success
+        '200': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"message": {"type": "string"}}}}}}
         default:
           description: Error
       parameters:
@@ -887,8 +868,7 @@ paths:
       security:
       - Bearer: []
       responses:
-        '200':
-          description: Success
+        '200': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"data": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "integer", "format": "int64"}, "payload": {}}}}, "next_before": {"type": "integer", "format": "int64"}}}}}}
         default:
           description: Error
       parameters:
@@ -905,8 +885,7 @@ paths:
       - Bearer: []
       responses:
         '409': {description: Resource quota reached}
-        '201':
-          description: Success
+        '201': {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "integer", "format": "int64"}}}}}}
         default:
           description: Error
       parameters:
@@ -1866,8 +1845,7 @@ paths:
       tags:
       - Operations
       responses:
-        '200':
-          description: OK
+        '200': {"description": "OK", "content": {"text/plain": {"schema": {"type": "string", "maxLength": 0}}}}
       operationId: getLivez
   /readyz:
     get:
@@ -1875,8 +1853,7 @@ paths:
       tags:
       - Operations
       responses:
-        '200':
-          description: OK
+        '200': {"description": "OK", "content": {"text/plain": {"schema": {"type": "string", "maxLength": 0}}}}
         '503':
           description: Database unavailable
       operationId: getReadyz
