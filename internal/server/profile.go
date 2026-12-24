@@ -78,6 +78,9 @@ func (a *application) status(w http.ResponseWriter, r *http.Request) {
 	case "active":
 		input.Until = nil
 	case "deleted":
+		if !a.reconfirm(w, r, a.contextGetUser(r), "") {
+			return
+		}
 		now := time.Now()
 		deleted = &now
 	case "locked":

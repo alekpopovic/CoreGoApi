@@ -26,6 +26,11 @@ func (models Models) SetStatus(ctx context.Context, id int64, until, deleted *ti
 		if n, _ := res.RowsAffected(); n == 0 {
 			return ErrRecordNotFound
 		}
+		if deleted != nil {
+			if e = m.checkDeletion(ctx, id); e != nil {
+				return e
+			}
+		}
 		_, e = m.Users.DB.ExecContext(ctx, "DELETE FROM tokens WHERE user_id=$1", id)
 		return e
 	})

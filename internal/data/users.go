@@ -247,7 +247,7 @@ func (m Models) DeleteAccount(ctx context.Context, u *User) error {
 		if err := tx.Users.Lock(ctx, u); err != nil {
 			return err
 		}
-		if _, err := tx.Users.DB.ExecContext(ctx, "SELECT user_id FROM billing_accounts WHERE user_id=$1 FOR UPDATE", u.ID); err != nil {
+		if err := tx.checkDeletion(ctx, u.ID); err != nil {
 			return err
 		}
 		return tx.Users.deleteAccount(ctx, u)
@@ -256,12 +256,7 @@ func (m Models) DeleteAccount(ctx context.Context, u *User) error {
 func (m UserModel) deleteAccount(ctx context.Context, u *User) error {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	res, err := m.DB.ExecContext(ctx, `DELETE FROM users WHERE id=$1 AND version=$2
- AND NOT EXISTS (SELECT FROM organizations WHERE owner_id=$1)
- AND NOT EXISTS (SELECT FROM subscriptions WHERE user_id=$1 AND status<>'canceled')
- AND NOT EXISTS (SELECT FROM billing_accounts WHERE user_id=$1 AND reserved_until>now())
- AND NOT EXISTS (SELECT FROM refund_requests r JOIN payments p ON p.id=r.payment JOIN billing_accounts b USING(reference)
- WHERE b.user_id=$1 AND r.state IN ('submitted','pending_approval'))`, u.ID, u.Version)
+	res, err := m.DB.ExecContext(ctx, `DELETE FROM users WHERE id=$1 AND version=$2`, u.ID, u.Version)
 	if err != nil {
 		return err
 	}
@@ -270,4 +265,24 @@ func (m UserModel) deleteAccount(ctx context.Context, u *User) error {
 		return ErrEditConflict
 	}
 	return err
+}
+
+// checkDeletion runs inside a transaction that already holds the account row lock.
+// A new statement after the billing lock observes completed concurrent updates.
+func (m Models) checkDeletion(ctx context.Context, id int64) error {
+	if _, err := m.Users.DB.ExecContext(ctx, "SELECT user_id FROM billing_accounts WHERE user_id=$1 FOR UPDATE", id); err != nil {
+		return err
+	}
+	var allowed bool
+	if err := m.Users.DB.QueryRowContext(ctx, `SELECT NOT EXISTS (SELECT FROM organizations WHERE owner_id=$1)
+ AND NOT EXISTS (SELECT FROM subscriptions WHERE user_id=$1 AND status<>'canceled')
+ AND NOT EXISTS (SELECT FROM billing_accounts WHERE user_id=$1 AND reserved_until>now())
+ AND NOT EXISTS (SELECT FROM refund_requests r JOIN payments p ON p.id=r.payment JOIN billing_accounts b USING(reference)
+ WHERE b.user_id=$1 AND r.state IN ('submitted','pending_approval'))`, id).Scan(&allowed); err != nil {
+		return err
+	}
+	if !allowed {
+		return ErrEditConflict
+	}
+	return nil
 }
