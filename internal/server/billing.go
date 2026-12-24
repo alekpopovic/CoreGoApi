@@ -7,6 +7,7 @@ import (
 	"github.com/julienschmidt/httprouter"
 	"net/http"
 	"strconv"
+	"time"
 )
 
 func (a *application) billing(w http.ResponseWriter, r *http.Request) {
@@ -57,12 +58,31 @@ func (a *application) billing(w http.ResponseWriter, r *http.Request) {
 		a.respond(w, r, 200, envelope{"history": history}, e)
 		return
 	}
+	if r.URL.Path == "/v1/me/subscription/auto-seats" || r.URL.Path == "/v1/me/subscription/schedule" {
+		var options struct{ Enabled *bool }
+		if r.Method == "PUT" {
+			if err := a.readJSON(w, r, &options); err != nil {
+				a.badRequestResponse(w, r, err)
+				return
+			}
+			if options.Enabled == nil || s.Organization == 0 {
+				a.errorResponse(w, r, 422, "organization and enabled required")
+				return
+			}
+		}
+		if !a.reconfirm(w, r, u, "") {
+			return
+		}
+		a.respond(w, r, 200, envelope{"message": "updated"}, a.models.ChangeOptions(r.Context(), u.ID, s.Organization, options.Enabled))
+		return
+	}
 	preview := r.URL.Path == "/v1/me/subscription/preview"
 	if preview || r.Method == "PUT" || r.URL.Path == "/v1/me/checkout" {
 		var input struct {
 			Plan, Coupon string
 			Seats        *int
-			SkipTrial    bool `json:"skip_trial"`
+			Effective    *time.Time `json:"effective_at"`
+			SkipTrial    bool       `json:"skip_trial"`
 		}
 		if r.ContentLength != 0 {
 			if err := a.readJSON(w, r, &input); err != nil {
@@ -93,6 +113,22 @@ func (a *application) billing(w http.ResponseWriter, r *http.Request) {
 			if s.Seats < 1 || s.Seats > 1000 || !s.ByMember {
 				err = billing.ErrPlan
 			}
+		}
+		if err == nil && input.Effective != nil {
+			if r.Method != "PUT" {
+				a.errorResponse(w, r, 422, "effective_at requires a plan change")
+				return
+			}
+			if !a.reconfirm(w, r, u, "") {
+				return
+			}
+			e := s.Schedule(r.Context(), u, input.Plan, *input.Effective)
+			if errors.Is(e, billing.ErrPlan) || errors.Is(e, billing.ErrSeats) {
+				a.errorResponse(w, r, 422, "invalid date, plan or seat count")
+				return
+			}
+			a.respond(w, r, 200, envelope{"change": "scheduled"}, e)
+			return
 		}
 		if err != nil {
 			a.errorResponse(w, r, 422, err.Error())

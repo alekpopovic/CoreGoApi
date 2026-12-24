@@ -217,6 +217,7 @@ func (s Service) apply(ctx context.Context, e event) error {
 			continue
 		}
 		matched = true
+		plan.Price = item.Price.ID
 		plan.Seats = max(item.Quantity, 1)
 		plan.Currency = item.Price.Unit.Currency
 		plan.Amount = item.Price.Unit.Amount

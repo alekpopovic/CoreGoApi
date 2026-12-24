@@ -808,6 +808,37 @@ paths:
             application/json:
               schema: {type: object, properties: {uncancel: {type: string}}}
         default: {$ref: '#/components/responses/Error'}
+  /v1/me/subscription/schedule:
+    delete:
+      operationId: deletePlanSchedule
+      summary: Remove a queued plan change
+      security: [{Bearer: []}]
+      parameters:
+        - {name: organization, in: query, schema: {type: integer, minimum: 1}}
+        - {name: X-MFA-Code, in: header, schema: {type: string}, description: Required if enrolled}
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: {type: object, properties: {message: {type: string}}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/me/subscription/auto-seats:
+    put:
+      operationId: configureSeatSync
+      summary: Opt into automatic active team seat adjustments with proration
+      security: [{Bearer: []}]
+      parameters:
+        - {name: organization, in: query, schema: {type: integer, minimum: 1}}
+        - {name: X-MFA-Code, in: header, schema: {type: string}, description: Required if enrolled}
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [enabled], properties: {enabled: {type: boolean}}}}}}
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: {type: object, properties: {message: {type: string}}}
+        default: {$ref: '#/components/responses/Error'}
   /v1/me/subscription:
     delete:
       operationId: cancelSubscription
@@ -831,7 +862,7 @@ paths:
       summary: Select monthly, annual, business or enterprise with next-period proration
       description: For team plans seats default to current membership. Counts below membership or above the plan limit are rejected.
       security: [{Bearer: []}]
-      requestBody: {content: {application/json: {schema: {type: object, properties: {plan: {type: string, enum: [monthly, annual, business, enterprise]}, seats: {type: integer, minimum: 1, maximum: 1000}}}}}}
+      requestBody: {content: {application/json: {schema: {type: object, properties: {effective_at: {type: string, format: date-time, description: Schedule within one year}, plan: {type: string, enum: [monthly, annual, business, enterprise]}, seats: {type: integer, minimum: 1, maximum: 1000}}}}}}
       responses:
         '200':
           description: Success
@@ -859,6 +890,8 @@ paths:
                   subscription:
                     type: object
                     properties:
+                      auto_seats: {type: boolean}
+                      scheduled_plan: {type: object, properties: {plan: {type: string}, seats: {type: integer}, state: {type: string}, effective_at: {type: string, format: date-time}, automatic: {type: boolean}}}
                       status: {type: string}
                       tier: {type: string}
                       seats: {type: integer}

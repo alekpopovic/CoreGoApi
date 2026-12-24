@@ -112,6 +112,9 @@ func (s Service) Run(ctx context.Context, logger *slog.Logger) {
 	defer ticks.Stop()
 	for {
 		s.RetryEvents(ctx, logger)
+		if err := s.Dispatch(ctx); err != nil && ctx.Err() == nil {
+			logger.Error("Paddle plan change requires review")
+		}
 		s.Reconcile(ctx, logger)
 		select {
 		case <-ctx.Done():

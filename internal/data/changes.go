@@ -1,0 +1,94 @@
+package data
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"time"
+)
+
+type PlanChange struct {
+	Sub, Plan, Price string
+	Seats            int
+}
+
+func (m Models) Schedule(ctx context.Context, user, org int64, c PlanChange, due time.Time) error {
+	return m.Transaction(ctx, func(tx Models) error {
+		if org != 0 {
+			if e := tx.BillingOwner(ctx, org, user); e != nil {
+				return e
+			}
+		}
+		res, e := tx.Users.DB.ExecContext(ctx, `INSERT INTO plan_changes(subscription_id,plan,price,seats,due)
+ SELECT id,$4::text,$5::text,$6::int,$7::timestamptz FROM subscriptions WHERE user_id=$1 AND organization=$2 AND id=$3
+ AND status IN ('active','trialing') AND valid_until>now()
+ AND ($2=0 OR $6::int>=(SELECT count(*) FROM members WHERE org_id=$2))
+ ON CONFLICT(subscription_id) DO UPDATE SET plan=$4,price=$5,seats=$6,due=$7,state='scheduled',automatic=false
+ WHERE plan_changes.state IN ('scheduled','failed')`, user, org, c.Sub, c.Plan, c.Price, c.Seats, due)
+		return requireChanged(res, e)
+	})
+}
+
+func requireChanged(res sql.Result, e error) error {
+	if e != nil {
+		return e
+	}
+	n, e := res.RowsAffected()
+	if e == nil && n == 0 {
+		return ErrEditConflict
+	}
+	return e
+}
+
+func (m Models) ChangeOptions(ctx context.Context, user, org int64, auto *bool) error {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	if auto == nil {
+		return requireChanged(m.DB.ExecContext(ctx, `DELETE FROM plan_changes c USING subscriptions s WHERE s.id=c.subscription_id AND s.user_id=$1 AND s.organization=$2 AND c.state IN ('scheduled','failed')`, user, org))
+	}
+	return requireChanged(m.DB.ExecContext(ctx, `UPDATE subscriptions SET auto_seats=$3 WHERE user_id=$1 AND organization=$2 AND organization>0 AND tier IN ('business','enterprise') AND status IN ('active','trialing','past_due','paused')`, user, org, *auto))
+}
+
+// Claim a change once. Only a matching provider snapshot can clear a dispatched change.
+func (m Models) DueChange(ctx context.Context) (c PlanChange, err error) {
+	err = m.Transaction(ctx, func(tx Models) error {
+		db := tx.Users.DB
+		var user, org int64
+		var automatic bool
+		var status string
+		e := db.QueryRowContext(ctx, `SELECT id,user_id,organization,status,auto_seats FROM subscriptions s
+ WHERE EXISTS(SELECT FROM plan_changes WHERE subscription_id=s.id AND state='scheduled' AND due<=now())
+ OR (auto_seats AND status='active' AND valid_until>now() AND provider_price IS NOT NULL AND tier IN ('business','enterprise')
+ AND NOT EXISTS(SELECT FROM plan_changes WHERE subscription_id=s.id)
+ AND seats<>(SELECT count(*) FROM members WHERE org_id=s.organization))
+ ORDER BY occurred_at,id LIMIT 1 FOR UPDATE SKIP LOCKED`).Scan(&c.Sub, &user, &org, &status, &automatic)
+		if e != nil {
+			return e
+		}
+		if org != 0 {
+			if e = tx.BillingOwner(ctx, org, user); e != nil {
+				return e
+			}
+		}
+		if automatic && status == "active" {
+			_, e = db.ExecContext(ctx, `INSERT INTO plan_changes(subscription_id,price,plan,seats,due,automatic)
+ SELECT id,provider_price,tier,(SELECT count(*) FROM members WHERE org_id=organization),now(),true FROM subscriptions
+ WHERE id=$1 AND provider_price IS NOT NULL AND tier IN ('business','enterprise') AND
+ (SELECT count(*) FROM members WHERE org_id=organization) BETWEEN 1 AND 1000 ON CONFLICT DO NOTHING`, c.Sub)
+			if e != nil {
+				return e
+			}
+		}
+		return db.QueryRowContext(ctx, `UPDATE plan_changes c SET state=CASE WHEN
+ s.status IN ('active','trialing') AND s.valid_until>now() AND
+ (s.organization=0 OR (c.seats>=(SELECT count(*) FROM members WHERE org_id=s.organization)
+ AND c.seats<=(SELECT members FROM plan_limits WHERE name=c.plan)))
+ THEN 'submitted' ELSE 'failed' END
+ FROM subscriptions s WHERE s.id=$1 AND c.subscription_id=s.id AND c.state='scheduled' AND due<=now()
+ RETURNING c.plan,CASE WHEN c.state='submitted' THEN c.price ELSE '' END,c.seats`, c.Sub).Scan(&c.Plan, &c.Price, &c.Seats)
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return PlanChange{}, nil
+	}
+	return
+}

@@ -13,12 +13,14 @@ import (
 var ErrTrialUsed = errors.New("trial already used for this organization")
 
 type Subscription struct {
-	Grace  *time.Time `json:"grace_until,omitempty"`
-	Tier   string     `json:"tier"`
-	Seats  int        `json:"seats"`
-	Status string     `json:"status"`
-	Until  *time.Time `json:"valid_until,omitempty"`
-	Pro    bool       `json:"pro"`
+	AutoSeats bool            `json:"auto_seats"`
+	Change    json.RawMessage `json:"scheduled_plan,omitempty"`
+	Grace     *time.Time      `json:"grace_until,omitempty"`
+	Tier      string          `json:"tier"`
+	Seats     int             `json:"seats"`
+	Status    string          `json:"status"`
+	Until     *time.Time      `json:"valid_until,omitempty"`
+	Pro       bool            `json:"pro"`
 }
 
 func (m Models) Subscription(ctx context.Context, id int64) (Subscription, error) {
@@ -28,10 +30,12 @@ func (m Models) ScopedSubscription(ctx context.Context, id, org int64) (Subscrip
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	var s Subscription
-	err := m.Users.DB.QueryRowContext(ctx, `SELECT tier,seats,status,valid_until,grace_until,coalesce((status IN ('active','trialing') AND valid_until>now()) OR (status='past_due' AND grace_until>now()),false) AS pro FROM subscriptions WHERE user_id=$1 AND organization=$2 ORDER BY pro DESC,occurred_at DESC LIMIT 1`, id, org).Scan(&s.Tier, &s.Seats, &s.Status, &s.Until, &s.Grace, &s.Pro)
+	var change []byte
+	err := m.Users.DB.QueryRowContext(ctx, `SELECT auto_seats,(SELECT json_build_object('plan',plan,'seats',seats,'effective_at',due,'state',state,'automatic',automatic) FROM plan_changes WHERE subscription_id=subscriptions.id),tier,seats,status,valid_until,grace_until,coalesce((status IN ('active','trialing') AND valid_until>now()) OR (status='past_due' AND grace_until>now()),false) AS pro FROM subscriptions WHERE user_id=$1 AND organization=$2 ORDER BY pro DESC,occurred_at DESC LIMIT 1`, id, org).Scan(&s.AutoSeats, &change, &s.Tier, &s.Seats, &s.Status, &s.Until, &s.Grace, &s.Pro)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Subscription{Status: "free", Tier: "free"}, nil
 	}
+	s.Change = change
 	return s, err
 }
 
@@ -117,6 +121,7 @@ func (m Models) SaveCheckout(ctx context.Context, ref, attempt, link string) err
 }
 
 type Pricing struct {
+	Price                     string
 	Tier, Amount, Currency    string
 	Seats, Periods, GraceDays int
 }
@@ -160,6 +165,12 @@ ON CONFLICT(id) DO UPDATE SET grace_until=CASE WHEN $4='past_due' THEN CASE WHEN
 		}
 		n, err := res.RowsAffected()
 		if err != nil || n == 0 {
+			return err
+		}
+		if _, err = db.ExecContext(ctx, `UPDATE subscriptions SET provider_price=coalesce(nullif($2,''),provider_price) WHERE id=$1`, sub, plan.Price); err != nil {
+			return err
+		}
+		if _, err = db.ExecContext(ctx, `DELETE FROM plan_changes WHERE subscription_id=$1 AND ($2='canceled' OR (state='submitted' AND price=$3 AND seats=$4))`, sub, status, plan.Price, plan.Seats); err != nil {
 			return err
 		}
 		if _, err = db.ExecContext(ctx, "INSERT INTO subscription_history(subscription_id,at_time,status,tier,seats) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING", sub, at, status, plan.Tier, plan.Seats); err != nil {
