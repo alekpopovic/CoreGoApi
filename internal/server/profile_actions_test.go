@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"github.com/pquerna/otp"
 	"github.com/pquerna/otp/totp"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -55,6 +56,7 @@ func TestProfileEmailAndMFA(t *testing.T) {
 	}
 	f.bearer = ""
 	f.request("POST", "/v1/tokens/authentication", fmt.Sprintf(`{"email":%q,"password":"test-password"}`, dest), 401)
+	f.verifyMFAChallenges(dest, reply["recovery_codes"].([]any))
 	// Leave no enrolled user behind for the guarded migration rollback.
 	user, err := f.models.Users.GetByEmail(t.Context(), dest)
 	if err != nil {
@@ -62,6 +64,65 @@ func TestProfileEmailAndMFA(t *testing.T) {
 	}
 	if err = f.models.DeleteAccount(t.Context(), user); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func (f *fixture) verifyMFAChallenges(email string, codes []any) {
+	f.Helper()
+	f.configuration.Features = map[string]bool{"dashboard": true, "billing": true, "api-keys": true}
+	f.configuration.RPID = "localhost"
+	f.configuration.RPOrigin = "http://localhost:4000"
+	f.configuration.Origins = []string{"https://app.example.org"}
+	f.handler = f.routes()
+	u, err := f.models.Users.GetByEmail(f.Context(), email)
+	if err != nil {
+		f.Fatal(err)
+	}
+	if err = f.models.Permissions.AddForUser(f.Context(), u.ID, "users:manage"); err != nil {
+		f.Fatal(err)
+	}
+	result := f.request("POST", "/v1/tokens/authentication", fmt.Sprintf(`{"email":%q,"password":"test-password","code":%q}`, email, codes[0]), 201)
+	f.bearer = result["authentication_token"].(map[string]any)["token"].(string)
+	send := func(method, path, body, code string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest(method, "/v1/"+path, strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+f.bearer)
+		r.Header.Set("Origin", f.configuration.Origins[0])
+		r.Header.Set("X-MFA-Code", code)
+		f.handler.ServeHTTP(w, r)
+		return w
+	}
+	for _, item := range []struct{ method, path, body string }{
+		{"PUT", "admin/users/9999999/status", `{"state":"deleted"}`},
+		{"PUT", "admin/console/review", `{"name":"refund:txn_test"}`},
+		{"PUT", "admin/console/bulk", `{"action":"lock","ids":[9999999]}`},
+		{"PUT", "admin/console/refunds", `{"payment":"txn_test","reason":"duplicate"}`},
+		{"PUT", "admin/console/coupons", `{"enabled":true}`},
+		{"DELETE", "organizations/9999999", ""},
+		{"POST", "me/keys", ""},
+		{"POST", "me/email", `{"password":"test-password","email":"other@example.invalid"}`},
+		{"POST", "me/passkeys", `{"password":"test-password"}`},
+		{"DELETE", "me/passkeys/1", ""},
+		{"DELETE", "me/subscription/schedule", ""},
+		{"POST", "me/subscription/pause", ""},
+		{"PUT", "me/subscription", `{"plan":"monthly","effective_at":"2030-01-01T00:00:00Z"}`},
+		{"DELETE", "me", `{"current_password":"test-password"}`},
+	} {
+		w := send(item.method, item.path, item.body, "")
+		if w.Code != 401 || w.Header().Get("X-MFA-Required") != "true" {
+			f.Errorf("%s %s expected a fresh factor challenge, got %d", item.method, item.path, w.Code)
+		}
+		for _, name := range []string{"X-MFA-Required", "Retry-After"} {
+			if !strings.Contains(w.Header().Get("Access-Control-Expose-Headers"), name) {
+				f.Errorf("browser cannot read %s", name)
+			}
+		}
+	}
+	// Recovery codes used at login or for a prior action cannot authorize a second action.
+	for i, code := range []string{codes[0].(string), codes[1].(string), codes[1].(string)} {
+		if got := send("POST", "me/keys", "", code).Code; got != []int{401, 201, 401}[i] {
+			f.Errorf("attempt %d got %d", i, got)
+		}
 	}
 }
 
