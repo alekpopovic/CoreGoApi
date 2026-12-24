@@ -22,6 +22,7 @@ export FIXTURE=$(openssl rand -hex 13)
 digest=$(printf %s "$FIXTURE"|sha256sum|cut -d' ' -f1)
 docker exec -i "$db" psql -U postgres -q -v ON_ERROR_STOP=1 <<SQL
 INSERT INTO users(name,email,password_hash,activated) VALUES ('Demo','demo@example.org','fixture',true);
+INSERT INTO organizations(name,owner_id) SELECT 'Org '||i,1 FROM generate_series(1,73)i;
 INSERT INTO users_permissions SELECT 1,id FROM permissions WHERE code='users:manage';
 INSERT INTO tokens(hash,user_id,expiry,scope) VALUES(decode('$digest','hex'),1,now()+interval '1 minute','authentication');
 INSERT INTO billing_accounts(user_id,reference) VALUES(1,'demo');

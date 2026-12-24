@@ -13,6 +13,7 @@ const { chromium } = require("playwright-core"),
     await p.waitForSelector("#details meter");
     for (const section of [
       "health",
+      "configuration",
       "security",
       "deliveries",
       "coupons",
@@ -41,6 +42,12 @@ const { chromium } = require("playwright-core"),
       await p.selectOption("#section", section);
       assert.equal((await loaded).status(), 200);
     }
+    await p.selectOption("#section","organizations");
+    await p.waitForSelector("#next:visible");
+    const all=p.waitForEvent("download");
+    await p.click("#export");
+    const orgCSV=require("node:fs").readFileSync(await (await all).path(),"utf8");
+    assert.equal(orgCSV.split("\r\n").length,74);
     await p.selectOption("#section","monthly");
     await p.waitForSelector("#details meter");
     await p.fill("#find","usd");

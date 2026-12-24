@@ -42,10 +42,10 @@ b,p,small,summary,#notice{color:#b8e9e2}.row{border-color:#354657}}
 <section><h2>Failed deliveries</h2><p>Up to 50 recent failures across both queues</p><div id="failures"></div></section>
 <section><h2>Insights and settings</h2>
 <div class="filters"><select aria-label="Section" id="section"><option value="performance">Response time</option><option value="monthly">Monthly payments</option><option value="configuration">Configuration history</option><option value="health">Service health</option><option value="security">Security events</option><option value="coupons">Coupons</option><option value="deliveries">Notification queue</option><option value="endpoints">Endpoint traffic</option><option value="webhooks">Paddle events</option><option value="sessions">Active sessions</option><option value="keys">API keys</option><option value="queue">Mail queue</option><option value="permissions">Role changes</option><option value="errors">Write errors</option><option value="audit">Audit history</option><option value="organizations">Organizations</option><option value="subscriptions">Subscriptions</option><option value="recurring">List-price MRR and ARR</option><option value="churn">30-day subscription churn</option><option value="refunds">Sandbox refunds</option><option value="revenue">Gross payments in minor units</option><option value="plans">Plan limits</option><option value="roles">Roles and permissions</option><option value="features">Feature controls</option></select>
-<button id="export" hidden>Export loaded rows (CSV)</button><button id="coupon" hidden>Add coupon</button>
+<button id="export" hidden>Export all matches (CSV)</button><button id="coupon" hidden>Add coupon</button>
 <button hidden id="create-role">Create role</button></div><div id="filters" hidden><div class="filters"><input id="find" maxlength="120" aria-label="Filter records"><select id="status" aria-label="Status"></select><button id="apply">Apply filters</button></div></div>
 <p id="hint" hidden></p><div id="details" aria-live="polite"></div><button hidden id="next">Next 50</button></section>
-<section><h2>Accounts</h2><div class="filters"><input id="query" aria-label="Search accounts" placeholder="Name or email"><select id="state" aria-label="Account status"><option value="">All states</option><option value="active">active</option><option value="pending">pending</option><option value="locked">locked</option><option value="deleted">deleted</option></select><button id="search">Search</button></div><div class="filters"><button data-action="lock">Lock selected</button><button data-action="unlock">Unlock selected</button><button data-action="revoke">Revoke selected sessions</button></div><div id="users"></div><button id="more">Next 50</button></section></div>
+<section><h2>Accounts</h2><div class="filters"><input id="query" aria-label="Search accounts" placeholder="Name or email"><select id="state" aria-label="Account status"><option value="">All states</option><option value="active">active</option><option value="pending">pending</option><option value="locked">locked</option><option value="deleted">deleted</option></select><button id="search">Search</button><button id="export-users">Export all matches (CSV)</button></div><div class="filters"><button data-action="lock">Lock selected</button><button data-action="unlock">Unlock selected</button><button data-action="revoke">Revoke selected sessions</button></div><div id="users"></div><button id="more">Next 50</button></section></div>
 </main>
 <script nonce="NONCE">
 const el=id=>document.getElementById(id);
@@ -66,7 +66,7 @@ const sr={
  'List-price MRR and ARR':'Mesečni i godišnji prihod po cenovniku','30-day subscription churn':'Otkazane pretplate za 30 dana',
  'Sandbox refunds':'Testni povraćaji','Gross payments in minor units':'Bruto uplate u najmanjim jedinicama','Plan limits':'Ograničenja planova',
  'Roles and permissions':'Uloge i dozvole','Feature controls':'Funkcionalnosti','Create role':'Napravi ulogu','Next 50':'Sledećih 50',
- 'Export loaded rows (CSV)':'Izvezi učitane redove (CSV)','Add coupon':'Dodaj kupon','Apply filters':'Primeni filtere','All states':'Sva stanja','Search':'Pretraži',
+ 'Export all matches (CSV)':'Izvezi sve rezultate (CSV)','Add coupon':'Dodaj kupon','Apply filters':'Primeni filtere','All states':'Sva stanja','Search':'Pretraži',
  'active':'aktivan','pending':'na čekanju','locked':'zaključan','deleted':'obrisan','failed':'neuspešno','retrying':'ponovni pokušaj','canceled':'otkazano','past_due':'kašnjenje','paused':'pauzirano','trialing':'probni period',
  'Retry':'Pokušaj ponovo','No failed deliveries':'Nema neuspelih isporuka','No records':'Nema podataka','Manage':'Upravljaj','Activate':'Aktiviraj',
  'No matching accounts':'Nema odgovarajućih naloga','Unlock':'Otključaj','Suspend 24h':'Suspenduj 24 sata','Lock':'Zaključaj','Set roles':'Dodeli uloge',
@@ -121,15 +121,38 @@ function csvCell(value){
  if(/^[\s]*[=+@-]|^[\t\r\n]/.test(text))text="'"+text;
  return '"'+text.replaceAll('"','""')+'"';
 }
-el('export').onclick=()=>{
- if(!records.length)return;
- const columns=[...new Set(records.flatMap(item=>Object.keys(item)))];
- const lines=[columns,...records.map(item=>columns.map(key=>item[key]))].map(row=>row.map(csvCell).join(','));
+function pageCursor(view,entry){
+ if(view==='refunds')return '0&after_subscription='+encodeURIComponent(entry.id);
+ if(view==='subscriptions')return entry.user_id+'&after_subscription='+encodeURIComponent(entry.id);
+ return entry.id;
+}
+async function exportRows(button,view,params){
+ if(button.disabled)return;
+ button.disabled=true;
+ const session=token,version=revision,rows=[],seen=new Set();
+ let position=0;
+ try{
+ do{
+ const response=await api('console/'+view+'?after='+position+'&'+params);
+ if(session!==token||version!==revision)return;
+ rows.push(...response.rows);
+ if(response.rows.length<50)break;
+ position=pageCursor(view,response.rows.at(-1));
+ if(!position)break;
+ if(seen.has(position))throw Error('Request failed. Check the service and try again.');
+ seen.add(position);
+ }while(true);
+ if(!rows.length){el('notice').textContent=tr('No records');return}
+ const columns=[...new Set(rows.flatMap(item=>Object.keys(item)))];
+ const lines=[columns,...rows.map(item=>columns.map(key=>item[key]))].map(row=>row.map(csvCell).join(','));
  const link=document.createElement('a');
- link.download=el('section').value+'.csv';
+ link.download=view+'.csv';
  link.href=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/csv;charset=utf-8'}));
  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
-};
+ }finally{button.disabled=false}
+}
+el('export').onclick=()=>run(()=>exportRows(el('export'),el('section').value,new URLSearchParams({q:el('find').value.trim(),state:el('status').value})));
+el('export-users').onclick=()=>run(()=>exportRows(el('export-users'),'users',new URLSearchParams({q:el('query').value,state:el('state').value})));
 el('coupon').onclick=()=>run(key=>{
  const code=prompt(tr('Code'));if(!code)return;
  const discount=prompt(tr('Paddle discount ID'));if(!discount)return;
@@ -277,7 +300,7 @@ async function inspect(session,append=false){
  const name=prompt(tr('Organization name'),entry.name);
  if(name)return change(key,'console/organization','PUT',{id:entry.id,name},tr('Rename organization')+' #'+entry.id);
  }));
- cursor=view==='refunds'?'0&after_subscription='+encodeURIComponent(entry.id):view==='subscriptions'?entry.user_id+'&after_subscription='+encodeURIComponent(entry.id):entry.id;
+ cursor=pageCursor(view,entry);
  }
  if(!data.rows.length)row('details',tr('No records'));
  el('next').hidden=data.rows.length<50||!cursor;
