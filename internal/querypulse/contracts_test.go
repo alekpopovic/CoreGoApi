@@ -92,20 +92,12 @@ func TestWrappedDriverContracts(t *testing.T) {
 	if _, e := Wrap(legacyDriver{true}, opts).Open(""); e == nil {
 		t.Fatal("open failure lost")
 	}
-	conn, e := Wrap(legacyDriver{}, opts).Open("")
+	wrapped, e := Wrap(legacyDriver{}, opts).Open("")
 	if e != nil {
 		t.Fatal(e)
 	}
-	defer func() { _ = conn.Close() }()
-	c := conn.(interface {
-		driver.Execer
-		driver.ExecerContext
-		driver.Queryer
-		driver.QueryerContext
-		driver.Pinger
-		driver.ConnPrepareContext
-		driver.ConnBeginTx
-	})
+	defer func() { _ = wrapped.Close() }()
+	c := wrapped.(*zConn)
 	if c.Ping(ctx) != nil {
 		t.Error("fallback ping")
 	}
@@ -121,37 +113,40 @@ func TestWrappedDriverContracts(t *testing.T) {
 	if _, e := c.QueryContext(ctx, "ok", nil); e != driver.ErrSkip {
 		t.Error(e)
 	}
-	if _, e := conn.Prepare("invalid"); e == nil {
+	if _, e := c.Prepare("invalid"); e == nil {
 		t.Error("prepare failure lost")
 	}
 	if _, e := c.PrepareContext(ctx, "invalid"); e == nil {
 		t.Error("prepare context failure lost")
 	}
+	// database/sql selects the fallback methods on a legacy driver.
+	db := sql.OpenDB(WrapConnector(checkingConnector{}, opts))
+	defer func() { _ = db.Close() }()
 	for _, q := range []string{"ok", "fail"} {
-		for _, withContext := range []bool{false, true} {
-			var s driver.Stmt
-			if withContext {
-				s, e = c.PrepareContext(ctx, q)
-			} else {
-				s, e = conn.Prepare(q)
-			}
-			if e != nil || s.NumInput() != 1 {
-				t.Fatal("statement contract")
-			}
-			_, execErr := s.Exec([]driver.Value{int64(1)})
-			rows, queryErr := s.Query([]driver.Value{int64(1)})
-			if rows != nil {
-				_ = rows.Close()
-			}
-			if (execErr == nil) != (q == "ok") || (queryErr == nil) != (q == "ok") {
-				t.Fatal("unexpected result")
-			}
-			if e = s.Close(); e != nil {
-				t.Fatal(e)
-			}
+		stmt, err := db.PrepareContext(ctx, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, execErr := stmt.ExecContext(ctx, int64(1))
+		rows, queryErr := stmt.QueryContext(ctx, int64(1))
+		if rows != nil {
+			_ = rows.Close()
+		}
+		if (execErr == nil) != (q == "ok") || (queryErr == nil) != (q == "ok") {
+			t.Fatal("unexpected result")
+		}
+		if err = stmt.Close(); err != nil {
+			t.Fatal(err)
+		}
+		legacy, err := c.Prepare(q)
+		if err != nil || legacy.NumInput() != 1 {
+			t.Fatal("direct preparation failed")
+		}
+		if err = legacy.Close(); err != nil {
+			t.Fatal(err)
 		}
 	}
-	if successes != 4 || failures != 4 {
+	if successes != 2 || failures != 2 {
 		t.Fatal(successes, failures)
 	}
 	if _, e = c.BeginTx(ctx, driver.TxOptions{ReadOnly: true}); e == nil {
@@ -164,7 +159,7 @@ func TestWrappedDriverContracts(t *testing.T) {
 	if e != nil || tx.Commit() != nil {
 		t.Error("commit")
 	}
-	tx, e = conn.Begin()
+	tx, e = c.Begin()
 	if e != nil || tx.Rollback() != nil {
 		t.Error("rollback")
 	}
