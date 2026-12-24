@@ -66,6 +66,10 @@ func wrapConn(parent driver.Conn, options Options) driver.Conn {
 	panic("unreachable")
 }
 
+// Embedding driver.ColumnConverter by its original name hides the
+// ColumnConverter method from database/sql behind a field of the same name.
+type columnConversion = driver.ColumnConverter
+
 func wrapStmt(stmt driver.Stmt, query string, options Options) driver.Stmt {
 	var (
 		_, hasExeCtx    = stmt.(driver.StmtExecContext)
@@ -99,26 +103,26 @@ func wrapStmt(stmt driver.Stmt, query string, options Options) driver.Stmt {
 	case !hasExeCtx && !hasQryCtx && hasColConv && !hasNamValChk:
 		return struct {
 			driver.Stmt
-			driver.ColumnConverter
+			columnConversion
 		}{s, c}
 	case !hasExeCtx && hasQryCtx && hasColConv && !hasNamValChk:
 		return struct {
 			driver.Stmt
 			driver.StmtQueryContext
-			driver.ColumnConverter
+			columnConversion
 		}{s, s, c}
 	case hasExeCtx && !hasQryCtx && hasColConv && !hasNamValChk:
 		return struct {
 			driver.Stmt
 			driver.StmtExecContext
-			driver.ColumnConverter
+			columnConversion
 		}{s, s, c}
 	case hasExeCtx && hasQryCtx && hasColConv && !hasNamValChk:
 		return struct {
 			driver.Stmt
 			driver.StmtExecContext
 			driver.StmtQueryContext
-			driver.ColumnConverter
+			columnConversion
 		}{s, s, s, c}
 
 	case !hasExeCtx && !hasQryCtx && !hasColConv && hasNamValChk:
@@ -148,21 +152,21 @@ func wrapStmt(stmt driver.Stmt, query string, options Options) driver.Stmt {
 	case !hasExeCtx && !hasQryCtx && hasColConv && hasNamValChk:
 		return struct {
 			driver.Stmt
-			driver.ColumnConverter
+			columnConversion
 			driver.NamedValueChecker
 		}{s, c, n}
 	case !hasExeCtx && hasQryCtx && hasColConv && hasNamValChk:
 		return struct {
 			driver.Stmt
 			driver.StmtQueryContext
-			driver.ColumnConverter
+			columnConversion
 			driver.NamedValueChecker
 		}{s, s, c, n}
 	case hasExeCtx && !hasQryCtx && hasColConv && hasNamValChk:
 		return struct {
 			driver.Stmt
 			driver.StmtExecContext
-			driver.ColumnConverter
+			columnConversion
 			driver.NamedValueChecker
 		}{s, s, c, n}
 	case hasExeCtx && hasQryCtx && hasColConv && hasNamValChk:
@@ -170,7 +174,7 @@ func wrapStmt(stmt driver.Stmt, query string, options Options) driver.Stmt {
 			driver.Stmt
 			driver.StmtExecContext
 			driver.StmtQueryContext
-			driver.ColumnConverter
+			columnConversion
 			driver.NamedValueChecker
 		}{s, s, s, c, n}
 	}
