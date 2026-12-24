@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"golang.org/x/oauth2"
 	"net"
 	"net/http"
@@ -81,6 +82,15 @@ func TestLocalIdentity(t *testing.T) {
 		f.bearer = ""
 		f.register(email)
 		f.login(email)
+		f.request("POST", endpoint, "{}", 401)
+		// Linking state belongs to the authenticated account and is consumed once.
+		linkState := f.request("POST", endpoint, `{"password":"test-password"}`, 200)["state"]
+		callback := fmt.Sprintf(`{"state":%q,"code":"invalid"}`, linkState)
+		bearer := f.bearer
+		f.bearer = ""
+		f.request("POST", endpoint, callback, 401)
+		f.bearer = bearer
+		f.request("POST", endpoint, callback, 401)
 		for _, link := range []bool{true, false} {
 			input := map[string]string{}
 			if link {
