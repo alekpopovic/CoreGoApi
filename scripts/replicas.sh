@@ -6,6 +6,7 @@ image=coregoapi:local
 docker network create --internal "$network" >/dev/null
 ids=()
 cleanup_replicas(){
+  if [[ -n ${paused:-} ]];then docker unpause "$paused" >/dev/null || true;fi
   if (("${#ids[@]}")); then docker stop -t 20 "${ids[@]}" >/dev/null || true; fi
   docker network rm "$network" >/dev/null
 }
@@ -20,10 +21,12 @@ start_replica cache redis:7.4-alpine
 for i in {1..50};do docker exec "$db" pg_isready -h 127.0.0.1 -U postgres >/dev/null && break; sleep 1;done
 opts=(-e GO_API_DB_DSN=postgres://postgres:local_test@db/postgres?sslmode=disable -e SMTP_HOST=mail -e GO_API_ENV=test)
 docker run --rm --network "$network" "${opts[@]}" --entrypoint /app/migrate "$image" up
+cache=${ids[2]}
 for replica in first second;do
   start_replica "$replica" "${opts[@]}" -e GO_API_FEATURES=billing,quotas -e REDIS_URL=redis://cache:6379 \
     -e PADDLE_SANDBOX_API_KEY=fixture -e PADDLE_SANDBOX_WEBHOOK_SECRET=fixture -e PADDLE_SANDBOX_PRICE_ID=pri_fixture \
     -e EXTERNAL_WORKER=true "$image" -limiter-enabled=false
+  if [[ "$replica" == first ]];then primary=${ids[-1]};fi
   docker exec "${ids[-1]}" /app/probe || { sleep 2; docker exec "${ids[-1]}" /app/probe; }
   start_replica "worker-$replica" "${opts[@]}" --no-healthcheck --entrypoint /app/worker "$image" -workers=2
 done
@@ -52,3 +55,26 @@ SQL
 load_accounts login
 for id in "${ids[@]}";do [[ $(docker inspect -f '{{.State.Running}}' "$id") == true ]];done
 echo 'Two APIs, two worker processes, shared PostgreSQL, Redis and Mailpit passed'
+
+# A synthetic write test session on this disposable network.
+export WRITE_SESSION
+WRITE_SESSION=$(openssl rand -hex 13)
+digest=$(printf %s "$WRITE_SESSION"|sha256sum|cut -d' ' -f1)
+docker exec -i "$db" psql -q -U postgres -v ON_ERROR_STOP=1 <<SQL
+INSERT INTO users_permissions SELECT 1,id FROM permissions WHERE code='movies:write' ON CONFLICT DO NOTHING;
+INSERT INTO tokens(hash,user_id,expiry,scope) VALUES(decode('$digest','hex'),1,now()+interval '5 minutes','authentication');
+SQL
+check_writes(){
+ docker run --rm --network "$network" -v "$PWD/tests/load:/load:ro" -e WRITE_SESSION -e PHASE="$1" grafana/k6:1.0.0 run --quiet --log-output=none /load/failover.js
+}
+check_writes failover &
+loadpid=$!
+for i in {1..40}; do
+ [[ $(docker exec "$db" psql -U postgres -Atc 'SELECT count(*) FROM movies') -ge 4 ]] && break
+ sleep 0.25
+done
+docker kill "$primary" >/dev/null
+unset 'ids[3]'
+wait "$loadpid"
+[[ $(docker exec "$db" psql -U postgres -Atc 'SELECT count(*) FROM movies') == 80 ]]
+echo 'Killing one API during active retries preserved 80 unique writes'
