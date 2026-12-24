@@ -85,3 +85,20 @@ func (m Models) RotateKey(ctx context.Context, u *User, id int64) (APIKey, error
 	}
 	return k, err
 }
+
+// RotateManagedKey accepts only a live current digest or a pending digest from
+// an interrupted publication. Manual revocation and account changes take priority.
+func (m Models) RotateManagedKey(ctx context.Context, old, next string) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	current := sha256.Sum256([]byte(old))
+	replacement := sha256.Sum256([]byte(next))
+	var ready bool
+	err := m.DB.QueryRowContext(ctx, `WITH changed AS (
+ UPDATE api_keys k SET digest=$2,expires=now()+interval '30 days' FROM users u
+ WHERE k.digest=$1 AND k.expires>now() AND k.expires<=now()+interval '5 days'
+ AND u.id=k.user_id AND u.version=k.version AND u.activated AND u.deleted_at IS NULL
+ AND (u.suspended_until IS NULL OR u.suspended_until<=now()) RETURNING k.id)
+ SELECT EXISTS(SELECT FROM changed) OR EXISTS(SELECT FROM api_keys WHERE digest=$2 AND expires>now())`, current[:], replacement[:]).Scan(&ready)
+	return ready, err
+}

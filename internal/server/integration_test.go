@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -675,4 +676,36 @@ func TestConsoleMutations(t *testing.T) {
 	f.request("GET", console+"users?after=-1", "", 422)
 	f.configuration.Environment = "production"
 	f.request("GET", console+"users", "", 403)
+}
+
+func TestManagedKeyRotation(t *testing.T) {
+	f := setup(t)
+	f.register("managed@example.org")
+	ctx := t.Context()
+	u, e := f.models.Users.GetByEmail(ctx, "managed@example.org")
+	if e != nil {
+		t.Fatal(e)
+	}
+	k, e := f.models.IssueKey(ctx, u, "list")
+	if e != nil {
+		t.Fatal(e)
+	}
+	next := "cg_" + rand.Text()
+	if ok, e := f.models.RotateManagedKey(ctx, k.Secret, next); ok || e != nil {
+		t.Fatal("early rotation", e)
+	}
+	if _, e = f.models.DB.ExecContext(ctx, "UPDATE api_keys SET expires=now()+interval '1 day' WHERE id=$1", k.ID); e != nil {
+		t.Fatal(e)
+	}
+	for range 2 {
+		if ok, e := f.models.RotateManagedKey(ctx, k.Secret, next); !ok || e != nil {
+			t.Fatal("rotation", e)
+		}
+	}
+	if _, e := f.models.MovieReader(ctx, k.Secret, "list"); e != data.ErrRecordNotFound {
+		t.Fatal("old key still valid")
+	}
+	if _, e := f.models.MovieReader(ctx, next, "list"); e != nil {
+		t.Fatal(e)
+	}
 }
