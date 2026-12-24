@@ -41,6 +41,13 @@ func (m Models) AdminRows(ctx context.Context, section, search, state string, af
 	var q string
 	args := []any{after}
 	switch section {
+	case "review":
+		q = `SELECT * FROM (
+    SELECT 'plan:'||subscription_id AS id,plan AS detail,state,due FROM plan_changes WHERE state IN ('submitted','failed')
+    UNION ALL SELECT 'refund:'||payment,'refund',state,requested_at FROM refund_requests WHERE state IN ('submitted','pending_approval')
+    UNION ALL SELECT 'payment:'||id,currency,status,updated_at FROM payments WHERE status IN ('draft','ready','paid','past_due')
+   ) pending WHERE id>$1 AND due<=now()-interval '30 minutes' ORDER BY id LIMIT 50`
+		args = []any{lastSubscription}
 	case "configuration":
 		q = "SELECT id,actor,source,previous,current_value,created_at FROM configuration_history WHERE ($1::bigint=0 OR id<$1) ORDER BY id DESC LIMIT 50"
 	case "coupons":

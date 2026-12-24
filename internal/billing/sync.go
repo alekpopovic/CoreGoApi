@@ -145,6 +145,10 @@ func (s Service) syncRefund(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	return s.findRefund(ctx, payment, adjustment, ref)
+}
+func (s Service) findRefund(ctx context.Context, payment, adjustment, ref string) error {
+	var err error
 	path := "/adjustments?id=" + url.QueryEscape(adjustment)
 	if adjustment == "" {
 		path = "/adjustments?per_page=50&action=refund&transaction_id=" + url.QueryEscape(payment)

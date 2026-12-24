@@ -98,3 +98,14 @@ func (m Models) ClaimRefundCheck(ctx context.Context) (payment, adjustment, ref 
 	FROM pending WHERE pending.id=r.id RETURNING r.payment,coalesce(r.adjustment,''),coalesce(r.request_ref,'')`).Scan(&payment, &adjustment, &ref)
 	return
 }
+
+func (m Models) PendingRefund(ctx context.Context, payment string) (adjustment, ref string, err error) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	err = m.DB.QueryRowContext(ctx, `SELECT coalesce(adjustment,''),coalesce(request_ref,'') FROM refund_requests
+ WHERE payment=$1 AND state IN ('pending_approval','submitted')`, payment).Scan(&adjustment, &ref)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = ErrRecordNotFound
+	}
+	return
+}

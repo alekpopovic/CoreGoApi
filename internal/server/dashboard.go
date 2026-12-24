@@ -111,6 +111,26 @@ func (a *application) adminSection(w http.ResponseWriter, r *http.Request) {
 		return a.models.Configure(ctx, a.contextGetUser(r).ID, apply)
 	}
 	switch section {
+	case "review":
+		if !a.configuration.Features["billing"] {
+			a.notFoundResponse(w, r)
+			return
+		}
+		if !a.reconfirm(w, r, a.contextGetUser(r), "") {
+			return
+		}
+		s := billing.Service{Models: a.models, Config: a.configuration.Paddle}
+		err := s.Recheck(ctx, input.Name)
+		if err == billing.ErrPlan {
+			a.errorResponse(w, r, 422, "invalid review target")
+			return
+		}
+		if err == billing.ErrProvider {
+			a.errorResponse(w, r, 503, "sandbox unavailable")
+			return
+		}
+		a.respond(w, r, 200, envelope{"message": "checked"}, err)
+		return
 	case "bulk":
 		if len(input.IDs) < 1 || len(input.IDs) > 50 || (input.Action != "lock" && input.Action != "unlock" && input.Action != "revoke") {
 			a.errorResponse(w, r, 422, "expected 1-50 accounts and lock, unlock or revoke")
