@@ -13,4 +13,9 @@
 - Added direct S3 uploads, durable movie cache revisions, an operations panel, browser tests, SDK archives and isolated stress and recovery checks.
 - Added optional Helm and Terraform deployments, ingress, Grafana panels and local Alloy log collection.
 
-Apply migrations through 000041 before deploying the API and worker. Review [deployment instructions](docs/deployment.md) and [optional services](README.md). Rolling back schema changes can discard new records. Back up the database first.
+- Added scoped payments and invoices, plan previews, trial and overdue notices, paid return prices, one-time trial claims, grace periods, seat history and partial refund recovery.
+- Added step-up MFA, security events, managed API key rotation and a development OAuth server with a signed SAML broker.
+- Added monthly financial views, coupon controls, bilingual operations, CSV export, route-level SQL timing and large movie table tests.
+- Added an isolated local development stack with repeatable fixtures, guarded reset and full browser integration checks.
+
+Apply migrations through 000048 before deploying the API and worker. Review [deployment instructions](docs/deployment.md) and [optional services](README.md). Rolling back schema changes can discard new records. Back up the database first.

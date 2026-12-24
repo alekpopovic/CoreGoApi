@@ -2,7 +2,12 @@
 
 ## Release
 
-1. Run `make check`, `make coverage` and `make docker-build smoke`. The smoke test creates a private Docker network, checks an actual registration in Mailpit, and restores a PostgreSQL dump into an empty database.
+Apply migrations through 000048. Migration 000046 takes a movie table write lock while initializing the exact total and installs ordered indexes. Estimate lock duration on a copy of the target database before a large rollout. Check for oversized legacy titles before building the title index. Do not run concurrent imports during this migration.
+
+Migration 000043 separates payment ownership and schedules a transaction rescan. Leave the reconciler running until the transaction and subscription scans complete. Review any payments that still lack an organization scope before exposing financial reports. Keep a backup from before the migration. Rolling back the lifecycle tables discards trial claims, local coupons and refund correlation metadata.
+
+
+1. Run `make check`, `make coverage-target` and `make docker-build smoke`. The smoke test creates a private Docker network, checks an actual registration in Mailpit, and restores a PostgreSQL dump into an empty database.
 2. Tag the tested image with its Git commit. Use that immutable reference or digest for `API_IMAGE` on the target host. The runtime is a read-only scratch image with a numeric user, CA certificates, migration files and statically linked binaries.
 3. Use a separate PostgreSQL 16 instance. Set `GO_API_DB_DSN` to the runtime connection URL. For a remote database use TLS with certificate verification. Set `MIGRATION_DSN` for a separate schema owner able to create citext. Grant the application role access to the application tables and sequences. Back up the database before migrating.
 4. Inject the database URLs, SMTP settings and stable MFA key from the deployment secret store. Supply `SMTP_HOST`, `SMTP_PORT`, `SMTP_SENDER` and any required credentials. Verify mail delivery with the provider. Restrict Docker daemon access. Avoid printing resolved Compose configuration.

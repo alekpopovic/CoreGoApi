@@ -14,6 +14,40 @@ make check
 
 `make check` verifies modules, checks formatting, runs `go vet` and the tests, and builds the API. These checks run without PostgreSQL or SMTP. The race detector requires cgo and a C compiler. See [AGENTS.md](AGENTS.md) for the architecture and Codex workflow.
 
+## Full local environment
+
+Use the dedicated `corego-dev` Compose project for a complete local installation. Stop any stack using the same loopback ports first. The standard `make dev` project keeps its own volumes.
+
+```sh
+make setup
+make doctor
+make dev-full
+make seed
+```
+
+`make doctor` checks the selected Go toolchain, Docker, Compose, Node.js, npm, Python, OpenSSL, curl and configuration. When the development API is running it also checks that container's configuration and readiness. The API applies migrations to the dedicated `corego_local` database.
+
+| Local service | Address or port |
+| --- | --- |
+| API, documentation and panel | [Health](http://localhost:4000/livez), [Swagger UI](http://localhost:4000/docs), [Operations](http://localhost:4000/admin) |
+| Mailpit | [Inbox](http://localhost:8025), SMTP port 1025 |
+| PostgreSQL and Adminer | Port 5433 and [Adminer](http://localhost:8080) |
+| Redis | Port 6379 |
+| MinIO | [S3 endpoint](http://objects.localhost:9000) and [console](http://localhost:9001) |
+| Keycloak | [Local authorization server](http://id.localhost:8180/realms/corego/.well-known/openid-configuration) |
+
+`make seed` adds `admin@example.invalid` and `member@example.invalid` to Demo Studio. Use the generated password in `tmp/dev/password` for the two local accounts. Authenticate with POST `/v1/tokens/authentication` and paste the admin access token into the panel. Rerunning the seed checks the existing admin credentials. It never grants privileges to an existing account. The full stack enables API keys, the dashboard and quotas. Billing is enabled when the sandbox API key is present. Restart with `make dev-full` after editing the environment.
+
+Keep the generated files under `tmp/dev` and `tmp/identity` private. The stack reuses the local MFA encryption key and service credentials across restarts. Use `make stop-dev` to stop services. Run `CONFIRM_RESET=corego-dev make reset-dev` only to discard the dedicated project's containers and volumes. This removes its local database, Keycloak state and uploaded objects. Generated credential files remain on the host.
+
+### Local OAuth and SAML
+
+The local Keycloak server issues OAuth authorization codes using PKCE S256. Its `corego` realm is the OpenID Connect issuer. A second realm named `enterprise` acts as a SAML identity provider. The broker validates signed assertions with the local provider's certificate. CoreGoApi consumes the verified OIDC identity and issues its own API sessions.
+
+Use POST `/v1/tokens/oidc` with `{}` for direct login or `{"provider":"saml"}` to request the preconfigured enterprise broker. Test usernames are `corego` and `enterprise` respectively. Their password is stored in `tmp/identity/password`. Link each identity to an activated API account first, using the account password and a bearer session on the link requests as described below. The local browser callback is `http://localhost:4000/auth/callback`. The client must handle that redirect, verify state and post the returned code and state. The API does not serve a callback UI. Run `make identity-test` to exercise linking, login and replay rejection with an automated Chromium client.
+
+The development HTTP exception requires the exact local issuer and callback. Use HTTPS elsewhere. For an external SAML provider, configure its metadata and signing trust in your broker and set `OIDC_SAML_ALIAS` to its alias. The alias selects a login route. Organization permissions remain enforced by CoreGoApi. The local Keycloak setup is disposable and intended only for development.
+
 ## Run locally
 
 To run PostgreSQL in Docker and the API on your host, start by creating the Compose environment file and starting the database. The example credentials are for local development only.
@@ -119,7 +153,7 @@ Build locally with `make docker-build smoke`. See [deployment and recovery](docs
 
 ## Performance and regression checks
 
-`make coverage` reports both total internal statement coverage and domain coverage for auth, data, movies, users and validator. CI uses `make coverage-ci` with floors of 65% overall, 73% for these domain packages and 74% for the combined auth and billing services. Run `make coverage-target` to measure the longer-term goals of 85%, 90% and 95% respectively. CI also checks Redis and fails local movie load tests above 500 ms p95 or 1 s p99. Integration tests include concurrent refresh attempts, session ownership, role changes, account deletion, mail retry leases and stale mail suppression. To compare handler overhead locally run the following command with the same Go version and machine before and after a change.
+`make coverage` reports both total internal statement coverage and domain coverage for auth, data, movies, users and validator. CI and tagged releases run `make coverage-target` with PostgreSQL 16, Redis, MinIO, Keycloak and Chromium. It requires 85% overall, 90% for the domain packages and 95% for the combined auth and billing services. The smaller `make coverage-ci` command retains the original local integration thresholds of 65%, 73% and 74%. CI also runs `make load-million` and fails above 500 ms p95 or 1 s p99. Integration tests include concurrent refresh attempts, session ownership, role changes, account deletion, mail retry leases and stale mail suppression. To compare handler overhead locally run the following command with the same Go version and machine before and after a change.
 
 ```sh
 mise exec -- go test -run '^$' -bench=BenchmarkHealth -benchmem -count=5 ./internal/server
@@ -183,9 +217,9 @@ For account-specific new-device notifications, configure `GO_API_USER_WEBHOOKS` 
 
 All billing requests use Paddle Sandbox. A public webhook URL is optional for local development.
 
-1. Run `make setup` on a fresh checkout. For an existing local environment, copy the four public price IDs from `.env.example` if using this project's sandbox. Replace them for a different catalog.
+1. Run `make setup` on a fresh checkout. For an existing local environment, copy the six public price IDs from `.env.example` if using this project's sandbox. Replace them for a different catalog.
 2. Enable `billing` in `GO_API_FEATURES`. Add `quotas` for plan enforcement and `dashboard` for the operations panel. Set `PADDLE_SANDBOX_API_KEY` locally. Grant transaction creation and read, subscription read and update, customer read, portal session creation and, for refunds, adjustment read and write access. Configure a default sandbox payment link with Paddle.js.
-3. For `GO_API_ENV=development`, leave `PADDLE_SANDBOX_WEBHOOK_SECRET` blank to disable the incoming route. Run `make dev` and keep the API running for reconciliation. The API checks all subscription pages. Transaction scans use a five-minute overlap after the first pass. Each completed pass schedules another after ten minutes. Pending refunds with a known adjustment ID are checked separately.
+3. For `GO_API_ENV=development`, leave `PADDLE_SANDBOX_WEBHOOK_SECRET` blank to disable the incoming route. Run `make dev` and keep the API running for reconciliation. The API checks all subscription pages. Transaction scans use a five-minute overlap after the first pass. Each completed pass schedules another after ten minutes. Pending refunds are checked separately, including those with a missing adjustment ID.
 4. For signed deliveries, configure the sandbox destination at the public HTTPS path `/v1/webhooks/paddle` and store its secret in `PADDLE_SANDBOX_WEBHOOK_SECRET`. This setting is required outside development when billing is enabled. Subscribe to transaction and subscription events, including trials and failed payments, and to `adjustment.created` and `adjustment.updated`. Keep clocks synchronized. Review [checkout transactions](https://developer.paddle.com/api-reference/transactions/create-transaction/) and [signature verification](https://developer.paddle.com/webhooks/about/signature-verification/).
 
 | Plan | Price ID setting | Sandbox price | Free trial |
@@ -197,13 +231,27 @@ All billing requests use Paddle Sandbox. A public webhook URL is optional for lo
 
 The sandbox team prices require a test payment method. Paddle controls the trial and billing dates. As an activated organization owner, POST `/v1/me/checkout?organization=ID` with `{"plan":"business","seats":3}` and open the returned checkout URL. Omitting seats uses current membership, including the owner. An explicit count below current membership or above the plan limit returns 422. The default limits are 250 for Business and 1,000 for Enterprise. To increase capacity, PUT the plan and seat count to `/v1/me/subscription?organization=ID` before adding members. Seat changes use next-period proration. Membership changes alone never initiate a charge.
 
-Checkout links are reused for 30 minutes for the same selection. A definitive rejection releases the reservation. An ambiguous result keeps it for reconciliation. GET `/v1/me/subscription` with the same organization parameter to check the recorded tier, seats and status. Only recognized active or trialing subscriptions with an unexpired period grant paid access. A past-due account can open the portal to resolve payment issues. Local tests for both team tiers use signed fixtures and a disposable PostgreSQL database. Run `scripts/integration.sh -run 'TestTeamTrial|TestPaddleSubscription|TestReconcileSandbox'`.
+Checkout links are reused for 30 minutes for the same selection. A definitive rejection releases the reservation. Ambiguous results remain reserved for reconciliation. Maintenance clears expired links and removes mappings for confirmed rejections and cancellations after 90 days. It keeps mappings needed for later subscription and payment events.
+
+- An organization can claim one trial. After a trial, checkout returns 409 unless the owner explicitly accepts a paid checkout with `"skip_trial":true`. Configure `PADDLE_SANDBOX_BUSINESS_RENEWAL_PRICE_ID` and `PADDLE_SANDBOX_ENTERPRISE_RENEWAL_PRICE_ID` for the same unit prices without a trial. Plan changes and previews also use these prices.
+- POST `/v1/me/subscription/preview?organization=ID` with the proposed plan and seats to review next-period proration before PUT. GET `/v1/me/subscription/history?organization=ID` returns up to 100 recent snapshots with status, time, tier and seat count. Older records can have missing tier or seat data.
+- GET `/v1/me/subscription` with the same organization parameter to check access. An active or trialing subscription needs a recognized price and an unexpired period. A previously active subscription moving to `past_due` retains access for `GO_API_GRACE_DAYS` days from the first overdue event. The default is 3 and the valid range is 0–30. Set 0 to disable the grace period. Repeated overdue events preserve the original deadline.
+- The worker checks once per minute for trials ending within 72 hours and recent failed or overdue payments. It records deduplicated in-app notices and queues deliveries according to preferences. The billing portal remains available to resolve overdue payments.
+- Personal payments and invoices omit `organization`. Include `?organization=ID` as the owner for team payments, invoice links and usage. Cursors apply within the same scope. Reconciliation resolves older payments whose organization is ambiguous. They stay hidden from account listings until resolved.
+- GET `/v1/me/usage?organization=ID` reports organization usage and seat limits. The paid seat count applies to team membership even when optional quotas are disabled. Existing members and records survive a downgrade.
+- Open checkouts, uncanceled subscriptions, pending refunds and owned organizations block account deletion. Both user and administrator deletion paths check these conditions.
+
+Run `make paddle-test` for a local checkout and subscription lifecycle test with provider fixtures and disposable PostgreSQL. It does not use a live key, send payment requests or verify delivery from an external Paddle destination.
 
 For personal checkout, omit the organization parameter. Set both `PADDLE_SANDBOX_COUPON` and `PADDLE_SANDBOX_DISCOUNT_ID` to accept one configured code. The Pro example uses `{"plan":"annual","coupon":"COREGO10"}` for 10% off the first payment. DELETE `/v1/me/subscription` schedules cancellation at period end. POST `/v1/me/portal` opens customer self-service. GET `/v1/me/payments` lists account payments in minor units. Use the last transaction ID as `before` to continue. GET `/v1/me/payments/{id}` returns an invoice link for a completed payment.
 
 The optional `quotas` switch uses the `plan_limits` table. Free and Pro defaults are 3/30 organizations, 100/1,000 resources, 5/50 members and 100 MiB/1 GiB per account. GET `/v1/me/usage` reports usage. Downgrades preserve existing records. To page resources, pass the returned `next_before` as `before`. Owners can manage invitations, define roles, assign membership permissions and review the organization audit history. Resolve open billing commitments before transferring ownership.
 
 ## Account security and operations
+
+- GET `/v1/me/security` lists the most recent 100 recorded device, failed login and password change events. Password contents are never included. Five unsuccessful password attempts trigger an alert. Repeated alerts are deduplicated in ten-minute windows.
+- For MFA-enrolled accounts, send a new authenticator or unused recovery code in `X-MFA-Code` when issuing or rotating keys, linking identities, adding or deleting passkeys, changing passwords or email, deleting accounts or organizations, transferring ownership, changing or canceling subscriptions, managing coupons or requesting refunds. A missing or invalid code returns 401 with `X-MFA-Required: true`.
+- For a managed API key, store the issued key in a mode 0600 file inside a private mode 0700 directory. Set `COREGO_KEY_FILE` to its absolute path and run `go run ./cmd/rotate-key` with the database environment. Use `COREGO_KEY_WATCH=true` for checks every 12 hours. A valid key within five days of expiry rotates to a fresh 30-day key. A private pending file allows recovery if publication is interrupted. Arrange for the consuming application to reload the file after replacement.
 
 - Set `GO_API_BRAND` consistently on the API and worker to customize the panel, mail templates and issuer for new TOTP registrations. Use up to 60 letters, numbers, spaces, periods, underscores or hyphens, starting with a letter or number. Configure `SMTP_SENDER` separately. The `sr` locale selects Serbian mail.
 - To rotate the MFA key, put the old key in `GO_API_PREVIOUS_MFA_KEY` and the new key in `GO_API_MFA_KEY` across the installation. Successful TOTP verification re-encrypts the secret. Keep the previous key available until all enrolled users have migrated or re-enrolled. Inactive accounts and recovery-code logins can still depend on the old key.
@@ -221,9 +269,18 @@ Enable `dashboard` and open `/admin` over HTTPS. The public page contains only t
 
 The performance view refreshes every 15 seconds while visible. Administrators can inspect endpoint counts, errors, queue state, permission history, subscriptions, plan limits and payment records, revoke individual sessions or keys and replay pending verified events. Successful events retain a deduplication record and clear the stored payload. MRR and ARR are estimates from active subscription prices and quantities in minor units by currency. Churn measures currently canceled subscriptions among those recorded as active 30 days ago.
 
-A full sandbox refund requires a completed payment and a reason. The API records one request per transaction. If the provider response is ambiguous, inspect Paddle adjustments before taking further action. Never resubmit a payment operation automatically.
+The panel supports English and Serbian Latin. The subscription view includes occupied seats and filters by status, tier and ID. The queue views show attempts, deadlines and failure categories. Service health reports database and Redis availability, SMTP TCP reachability and how recently Paddle synchronization completed. The endpoint view and `corego_route_slow_sql_total` report operations lasting at least 500 ms by normalized route. No SQL parameters or request identifiers appear in metric labels.
+
+Monthly payments are grouped by currency and last transaction update month in UTC for the last 12 months. Gross, approved local refunds and net are in minor units. Net excludes processor fees and uses the requested amount for approved partial refunds. Treat these as operational estimates. Exporting CSV includes the loaded rows in the current filter. Load more pages before exporting if needed.
+
+Use the Coupons view or PUT `/v1/admin/console/coupons` with `code`, `discount` and `enabled` to map a local code to an existing Paddle Sandbox discount. Codes are case-insensitive. A disabled local mapping overrides a matching environment coupon. Paddle enforces the discount's terms.
+
+A sandbox refund requires a completed payment and a reason. For a partial refund, include the provider transaction item ID as `item` and a positive integer `amount` in minor units in PUT `/v1/admin/console/refunds`. Omit both for a full refund. One request is permitted per payment. If a provider response is interrupted, the reconciler looks up the adjustment by ID or by payment and the reference embedded in the reason, following result pages as needed. It never repeats the refund POST. Review unresolved requests in Paddle before taking further action.
 
 ## Developer tools
+
+- Run `make test-all` for local checks, race detection, full coverage, SDK generation, browser tests, Docker smoke tests, one million movie rows and the one-hour load profile. Set `SKIP_SOAK=1` to run the shorter suite when endurance testing is scheduled separately. The identity tests reuse or start the local identity service on port 8180.
+- Run `make load-million` for a standalone test with disposable PostgreSQL 16. Both cursor and page reads use eight concurrent workers and 200 requests per mode. The unfiltered page count comes from a transactionally maintained total. Filtered searches keep exact query-specific counts.
 
 - Run `make sdk` with Docker, Node.js, Python and Go to generate Go, Python, JavaScript, Postman and HTML files in `tmp/sdk` and TypeScript in `tmp/client`. Use the development-only `/docs` playground for interactive requests. API routes use `/v1`. Pull requests check the contract against the base branch. Tagged releases attach SDK archives.
 - Run `scripts/corego` for CLI usage. Configure `COREGO_URL` and provide a short-lived `COREGO_TOKEN` through the environment for administrator commands. Use `scripts/corego list queue` to inspect pending work.
