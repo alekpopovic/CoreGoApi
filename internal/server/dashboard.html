@@ -33,6 +33,7 @@ figure{margin:12px 0 24px;padding:18px;background:#f1f8f7;border-radius:12px}
 figcaption{font-weight:650}figure svg{width:100%;display:block;margin-top:8px}
 figure rect{fill:#07816e}figure rect:last-child{fill:#184367}
 figure text{font:14px system-ui;fill:#294963}
+.record{width:100%;padding:16px;background:#f4f8fa;border-radius:12px;font-size:14px}.record p{margin:4px}
 </style>
 <header><nav><strong>CoreGoApi</strong><button id="language" lang="sr-Latn">Srpski</button><button id="refresh" hidden>Refresh</button><button id="lock" hidden>Lock panel</button></nav></header>
 <main>
@@ -56,6 +57,7 @@ figure text{font:14px system-ui;fill:#294963}
 const el=id=>document.getElementById(id);
 let token='',after=0,records=[];
 const sr={
+ 'Account activity':'Aktivnost naloga','Resource usage':'Iskorišćenost resursa','logins':'prijave','activity':'aktivnosti','activated':'aktiviran','Limits':'Ograničenja',
  'Account growth':'Rast broja naloga','registrations':'registracije','New accounts':'Novi nalozi','Gross payments':'Bruto uplate','Minor units':'Najmanje novčane jedinice',
  'Pending billing checks':'Nerešene naplate','Recheck in Paddle':'Proveri u Paddle-u','detail':'detalj',
  'Configuration history':'Istorija podešavanja','previous':'prethodno','current_value':'nova vrednost','source':'izvor','earnings_minor':'zarada','tax_minor':'porez','fee_minor':'naknada','incomplete':'nepotpuni',
@@ -199,6 +201,32 @@ async function change(session,path,method,body,label){
  await api(path,method,body);
  if(session===token)await refresh(session);
 }
+function inspectRecord(item,section,id){
+ const area=document.createElement('div');
+ area.className='record';area.hidden=true;
+ const b=button(section==='account'?'Account activity':'Resource usage',async key=>{
+ if(!area.hidden){area.hidden=true;return}
+ const data=await api('console/'+section+'?q='+id);
+ if(key!==token)return;
+ area.replaceChildren();area.hidden=false;
+ const line=text=>{const p=document.createElement('p');p.textContent=text;area.append(p)};
+ if(data.account){
+ for(const [k,v] of Object.entries(data.account)){
+ if(k==='activity'){for(const a of v)line(a.created_at+' · '+a.method+' '+a.path+' · '+a.status)}
+ else line(tr(k)+' · '+(Array.isArray(v)?v.join(', '):displayValue(k,v)));
+ }
+ }else{
+ const {usage,limits}=data;
+ line(tr('tier')+' · '+limits.name);
+ for(const k of ['members','resources']){
+ line(tr(k)+' · '+usage[k]+' / '+limits[k]);
+ const m=document.createElement('meter');m.max=Math.max(1,limits[k]);m.value=usage[k];m.setAttribute('aria-label',tr(k));area.append(m);
+ }
+ line(tr('seats')+' · '+usage.seats);
+ }
+ });
+ item.append(b,area);
+}
 async function users(session){
  const filter=new URLSearchParams({q:el('query').value,state:el('state').value,after});
  const page=(await api('console/users?'+filter)).rows;
@@ -209,6 +237,7 @@ async function users(session){
  if(u.state!=='deleted'){
  const check=document.createElement('input');check.type='checkbox';check.value=u.id;check.setAttribute('aria-label',u.email);item.prepend(check);
  }
+ inspectRecord(item,'account',u.id);
  const path='users/'+u.id+'/';
  const controls=document.createElement('details'),summary=document.createElement('summary');
  summary.textContent=tr('Manage');controls.append(summary);item.append(controls);
@@ -328,6 +357,7 @@ async function inspect(session,append=false){
  }
  return change(key,'console/plans','PUT',{limits},tr('Update limits for all accounts')+' · '+entry.name);
  }));
+ if(view==='organizations')inspectRecord(item,'capacity',entry.id);
  if(view==='organizations')item.append(button('Rename',key=>{
  const name=prompt(tr('Organization name'),entry.name);
  if(name)return change(key,'console/organization','PUT',{id:entry.id,name},tr('Rename organization')+' #'+entry.id);

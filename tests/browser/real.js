@@ -11,6 +11,8 @@ const { chromium } = require("playwright-core"),
     await p.waitForSelector("#panel");
     assert.equal(await p.textContent("#accounts"), "1");
     await p.waitForSelector("#details meter");
+    await p.getByRole('button',{name:'Account activity'}).first().click();
+    await p.waitForSelector('#users .record:visible');
     for (const section of [
       "health","growth","review",
       "configuration",
@@ -44,6 +46,8 @@ const { chromium } = require("playwright-core"),
     }
     await p.selectOption("#section","organizations");
     await p.waitForSelector("#next:visible");
+    await p.getByRole('button',{name:'Resource usage'}).first().click();
+    await p.waitForSelector('#details .record meter');
     const all=p.waitForEvent("download");
     await p.click("#export");
     const orgCSV=require("node:fs").readFileSync(await (await all).path(),"utf8");

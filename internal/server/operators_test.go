@@ -1,6 +1,9 @@
 package server
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
 
 func TestOperatorAccess(t *testing.T) {
 	f := setup(t)
@@ -31,4 +34,27 @@ func TestOperatorAccess(t *testing.T) {
 	}
 	f.configuration.Environment = "production"
 	f.request("GET", path+"monthly", "", 403)
+}
+
+func TestAdminInsights(t *testing.T) {
+	a := newReviewOrg(t, "insight", 3)
+	a.configuration.Features["dashboard"] = true
+	a.handler = a.routes()
+	const p = "/v1/admin/console/"
+	a.request("GET", p+"account?q=1", "", 403)
+	if e := a.models.Permissions.AddForUser(t.Context(), a.u.ID, "users:manage"); e != nil {
+		t.Fatal(e)
+	}
+	for _, key := range []string{"capacity", "account"} {
+		a.request("GET", p+key+"?q=invalid", "", 422)
+		a.request("GET", p+key+"?q=99999999", "", 404)
+	}
+	ac := a.request("GET", p+"account?q="+fmt.Sprint(a.u.ID), "", 200)["account"].(map[string]any)
+	if ac["activated"] != true || ac["sessions"] == nil || ac["logins"] == nil {
+		t.Fatal("account activity")
+	}
+	details := a.request("GET", p+"capacity?q="+fmt.Sprint(a.org), "", 200)
+	if details["usage"].(map[string]any)["seats"] != float64(3) || details["limits"].(map[string]any)["name"] != "business" {
+		t.Fatal("capacity")
+	}
 }

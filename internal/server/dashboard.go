@@ -41,6 +41,21 @@ func (a *application) adminSection(w http.ResponseWriter, r *http.Request) {
 	section := httprouter.ParamsFromContext(r.Context()).ByName("section")
 	ctx := r.Context()
 	if r.Method == "GET" {
+		if section == "account" || section == "capacity" {
+			id, e := strconv.ParseInt(r.URL.Query().Get("q"), 10, 64)
+			if id < 1 || e != nil {
+				a.errorResponse(w, r, 422, "positive ID required")
+				return
+			}
+			if section == "account" {
+				detail, e := a.models.AccountActivity(ctx, id)
+				a.respond(w, r, 200, envelope{"account": detail}, e)
+			} else {
+				limits, usage, e := a.models.TeamCapacity(ctx, id)
+				a.respond(w, r, 200, envelope{"limits": limits, "usage": usage}, e)
+			}
+			return
+		}
 		if section == "health" {
 			a.serviceStatus(w, r)
 			return
