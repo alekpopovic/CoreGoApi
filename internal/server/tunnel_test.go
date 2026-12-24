@@ -20,12 +20,28 @@ func TestPaddleTunnel(t *testing.T) {
 	}
 	f := setup(t)
 	price := os.Getenv("COREGO_CHECKOUT_PRICE")
+	tier := os.Getenv("COREGO_CHECKOUT_TIER")
+	if tier == "" {
+		tier = "business"
+	}
 	var owner, org int64
 	if price != "" {
 		if !strings.HasPrefix(price, "pri_") {
 			t.Fatal("expected sandbox price")
 		}
-		f.configuration.Paddle.Business = price
+		switch tier {
+		case "business":
+			f.configuration.Paddle.Business = price
+		case "enterprise":
+			f.configuration.Paddle.Enterprise = price
+		case "enterprise_annual":
+			f.configuration.Paddle.EnterpriseAnnual = price
+		case "business_annual":
+			f.configuration.Paddle.BusinessAnnual = price
+		default:
+			t.Fatal("invalid sandbox tier")
+		}
+		tier = strings.TrimSuffix(tier, "_annual")
 		owner = f.register("sandbox-checkout@example.invalid")
 		u, e := f.models.Users.GetByEmail(t.Context(), "sandbox-checkout@example.invalid")
 		if e != nil {
@@ -93,7 +109,7 @@ func TestPaddleTunnel(t *testing.T) {
 			if e != nil {
 				t.Fatal(e)
 			}
-			if !sub.Pro || sub.Tier != "business" || sub.Seats != 1 || sub.Status != "trialing" {
+			if !sub.Pro || sub.Tier != tier || sub.Seats != 1 || sub.Status != "trialing" {
 				continue
 			}
 			payments, e := f.models.Payments(t.Context(), owner, org, "", "")

@@ -50,7 +50,7 @@ done
 echo "Place the sandbox destination secret in $COREGO_SIMULATION_DIR/secret"
 while [[ ! -f "$COREGO_SIMULATION_DIR/ready" ]];do kill -0 "$suite" || exit 1; sleep 1; done
 if [[ -n "${COREGO_CHECKOUT_PRICE:-}" ]];then
-  echo "Create a one-seat Business trial transaction with custom_data from $COREGO_SIMULATION_DIR/scope"
+  echo "Create a one-seat ${COREGO_CHECKOUT_TIER:-business} trial transaction with custom_data from $COREGO_SIMULATION_DIR/scope"
 else
   echo "Send a subscription.created simulation now"
 fi
