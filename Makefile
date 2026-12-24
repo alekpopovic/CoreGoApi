@@ -213,7 +213,7 @@ test-all:
 	$(MAKE) docker-build
 	$(MAKE) smoke
 	tests/browser/check.sh
-	$(MAKE) load-million
+	$(MAKE) load-million load-users
 	scripts/replicas.sh
 	if [ "$(SKIP_SOAK)" != "1" ]; then ISOLATED_LOAD=soak $(MAKE) smoke; fi
 
@@ -243,3 +243,8 @@ paddle-checkout:
 	npm install --prefix tmp/browser --ignore-scripts --no-audit --no-fund playwright-core@1.66.1
 	node tmp/browser/node_modules/playwright-core/cli.js install --only-shell chromium
 	NODE_PATH="$(CURDIR)/tmp/browser/node_modules" node tests/browser/checkout.js
+
+.PHONY: load-users
+## load-users - exercise one million accounts and 250,000 subscriptions on disposable PostgreSQL 16
+load-users:
+	COREGO_ACCOUNT_SCALE=isolated scripts/integration.sh -run '^TestAccountScale$$' -v
