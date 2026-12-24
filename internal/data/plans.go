@@ -46,6 +46,11 @@ func (m Models) StoreUpload(ctx context.Context, u *User, size int64, enforce bo
 				return ErrEditConflict
 			}
 		}
+		if remote {
+			if e := tx.ForgetObject(ctx, key, false); e != nil {
+				return e
+			}
+		}
 		_, err := tx.Users.DB.ExecContext(ctx, "INSERT INTO files(id,owner,public,mime,content,remote,expires,size_bytes) VALUES($1,$2,$3,$4,$5,$6,$7,$8)", key, u.ID, public, mime, content, remote, expiry, size)
 		return err
 	})

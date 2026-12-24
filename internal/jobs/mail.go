@@ -174,6 +174,31 @@ func (w Worker) cleanup(parent context.Context) {
 		return
 	}
 	if claimed {
+		if storage.Configured() {
+			w.cleanupObjects(ctx)
+		}
 		w.cleanupFiles(ctx)
+	}
+}
+
+func (w Worker) cleanupObjects(ctx context.Context) {
+	for range 1000 {
+		o, err := w.Models.ClaimObject(ctx)
+		if errors.Is(err, sql.ErrNoRows) {
+			return
+		}
+		if err != nil {
+			w.Logger.Error("object claim failed")
+			return
+		}
+		if o.Staging {
+			err = storage.DiscardStage(ctx, o.Owner, o.ID)
+		} else {
+			err = storage.Delete(ctx, o.ID)
+		}
+		if err != nil || w.Models.ForgetObject(ctx, o.ID, true) != nil {
+			w.Logger.Error("orphan cleanup failed")
+			return
+		}
 	}
 }

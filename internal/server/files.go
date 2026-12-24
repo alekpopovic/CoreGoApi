@@ -34,6 +34,9 @@ func (a *application) staging(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	if r.Method == "POST" {
 		form, e := storage.Stage(ctx, owner)
+		if e == nil {
+			e = a.models.ReserveObject(ctx, form["ticket"].(string), owner, true)
+		}
 		a.respond(w, r, 200, envelope{"upload": form}, e)
 		return
 	}
@@ -56,6 +59,10 @@ func (a *application) staging(w http.ResponseWriter, r *http.Request) {
 	}
 	if e != nil {
 		a.serverErrorResponse(w, r, e)
+		return
+	}
+	if err := a.models.ConsumeStage(ctx, input.Ticket, owner); err != nil {
+		a.respond(w, r, 0, nil, err)
 		return
 	}
 	a.saveFile(w, r.WithContext(ctx), b)
@@ -101,6 +108,10 @@ func (a *application) saveFile(w http.ResponseWriter, r *http.Request, b []byte)
 	}
 	remote := storage.Configured()
 	if remote {
+		if err = a.models.ReserveObject(r.Context(), id, a.contextGetUser(r).ID, false); err != nil {
+			a.serverErrorResponse(w, r, err)
+			return
+		}
 		if err = storage.Put(r.Context(), id, mime, b); err != nil {
 			a.serverErrorResponse(w, r, err)
 			return
@@ -108,9 +119,7 @@ func (a *application) saveFile(w http.ResponseWriter, r *http.Request, b []byte)
 		b = nil
 	}
 	err = a.models.StoreUpload(r.Context(), a.contextGetUser(r), size, enforce, id, mime, q.Get("public") == "true", remote, b, expiry)
-	if err != nil && remote {
-		_ = storage.Delete(r.Context(), id)
-	}
+	// Leave deletion to the worker if the database commit outcome is unknown.
 	a.respond(w, r, 201, envelope{"id": id}, err)
 }
 func (a *application) download(w http.ResponseWriter, r *http.Request) {

@@ -138,3 +138,35 @@ func TestObjectUploads(t *testing.T) {
 		t.Fatal("delete object")
 	}
 }
+
+func TestUploadReservation(t *testing.T) {
+	f := setup(t)
+	ctx := t.Context()
+	const id = "race-ticket"
+	if err := f.models.ReserveObject(ctx, id, 47, true); err != nil {
+		t.Fatal(err)
+	}
+	if f.models.ConsumeStage(ctx, id, 48) == nil {
+		t.Fatal("wrong owner")
+	}
+	results := make(chan error, 2)
+	for range 2 {
+		go func() { results <- f.models.ConsumeStage(ctx, id, 47) }()
+	}
+	if (<-results == nil) == (<-results == nil) {
+		t.Fatal("expected a single winner")
+	}
+	if _, err := f.models.DB.ExecContext(ctx, "UPDATE upload_reservations SET due=now() WHERE object_id=$1", id); err != nil {
+		t.Fatal(err)
+	}
+	o, err := f.models.ClaimObject(ctx)
+	if err != nil || o.ID != id || !o.Staging {
+		t.Fatal(err)
+	}
+	if f.models.ForgetObject(ctx, id, false) == nil {
+		t.Fatal("published an abandoned object")
+	}
+	if err = f.models.ForgetObject(ctx, id, true); err != nil {
+		t.Fatal(err)
+	}
+}
