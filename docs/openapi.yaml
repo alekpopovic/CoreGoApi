@@ -349,6 +349,14 @@ paths:
                     type: integer
                     format: int64
         default: {$ref: '#/components/responses/Error'}
+  /v1/me/security:
+    get:
+      operationId: accountSecurityEvents
+      summary: View the latest 100 password changes and sign-in alerts
+      security: [{Bearer: []}]
+      responses:
+        '200': {description: Security history, content: {application/json: {schema: {type: object, properties: {events: {type: array, items: {type: object, properties: {id: {type: integer}, event: {type: string}, created_at: {type: string, format: date-time}}}}}}}}}
+        default: {$ref: '#/components/responses/Error'}
   /v1/me/usage:
     get:
       operationId: accountUsage

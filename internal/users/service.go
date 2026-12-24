@@ -25,6 +25,9 @@ func SaveAndRevoke(ctx context.Context, models data.Models, user *data.User, sco
 			return err
 		}
 		if scope == data.ScopePasswordReset {
+			if err := m.SecurityNotice(ctx, user.ID, "password_changed"); err != nil {
+				return err
+			}
 			if err := m.Tokens.RevokeAll(ctx, user.ID); err != nil {
 				return err
 			}

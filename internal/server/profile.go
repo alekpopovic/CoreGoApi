@@ -149,3 +149,9 @@ func (a *application) consents(w http.ResponseWriter, r *http.Request) {
 	events, e := a.models.ConsentHistory(r.Context(), a.contextGetUser(r).ID, before, input)
 	a.respond(w, r, 200, envelope{"consents": events}, e)
 }
+
+func (a *application) securityEvents(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	events, err := a.models.SecurityEvents(r.Context(), a.contextGetUser(r).ID)
+	a.respond(w, r, 200, envelope{"events": events}, err)
+}

@@ -41,6 +41,8 @@ func (m Models) AdminRows(ctx context.Context, section, search, state string, af
 	var q string
 	args := []any{after}
 	switch section {
+	case "security":
+		q = "SELECT id,user_id,event,created_at FROM notices WHERE event IN ('new_device','password_changed','failed_signins') AND ($1::bigint=0 OR id<$1) ORDER BY id DESC LIMIT 50"
 	case "webhooks":
 		q = "SELECT id,kind,received_at,processed_at FROM paddle_inbox WHERE ($1::bigint=0 OR id<$1) ORDER BY id DESC LIMIT 50"
 	case "sessions":

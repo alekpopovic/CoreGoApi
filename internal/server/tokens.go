@@ -61,6 +61,11 @@ func (app *application) createAuthenticationTokenHandler(w http.ResponseWriter, 
 	}
 
 	if !match {
+		if attempts >= 5 {
+			if e := app.models.SecurityNotice(r.Context(), user.ID, "failed_signins"); e != nil {
+				app.logger.Error("security notification failed")
+			}
+		}
 		app.invalidCredentialsResponse(w, r)
 		return
 	}

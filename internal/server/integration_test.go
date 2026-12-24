@@ -263,7 +263,18 @@ func TestPasswordChange(t *testing.T) {
 	f.request("GET", "/v1/me", "", 401)
 	f.bearer = ""
 	f.request("POST", "/v1/tokens/authentication", `{"email":"change@example.org","password":"test-password"}`, 401)
-	f.request("POST", "/v1/tokens/authentication", `{"email":"change@example.org","password":"changed-password"}`, 201)
+	for range 5 {
+		f.request("POST", "/v1/tokens/authentication", `{"email":"change@example.org","password":"wrong-pass"}`, 401)
+	}
+	pair := f.request("POST", "/v1/tokens/authentication", `{"email":"change@example.org","password":"changed-password"}`, 201)
+	f.bearer = pair["authentication_token"].(map[string]any)["token"].(string)
+	kinds := map[string]int{}
+	for _, entry := range f.request("GET", "/v1/me/security", "", 200)["events"].([]any) {
+		kinds[entry.(map[string]any)["event"].(string)]++
+	}
+	if kinds["password_changed"] != 1 || kinds["failed_signins"] != 1 {
+		t.Fatal("security events", kinds)
+	}
 }
 
 type stopOnSend struct{ cancel context.CancelFunc }
