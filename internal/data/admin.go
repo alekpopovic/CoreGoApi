@@ -88,6 +88,14 @@ func (m Models) AdminRows(ctx context.Context, section, search, state string, af
  AND ($3='' OR s.status=$3) AND ($4='' OR s.id ILIKE '%'||$4||'%' OR s.tier ILIKE '%'||$4||'%' OR s.organization::text=$4 OR s.user_id::text=$4)
  ORDER BY s.user_id,s.id LIMIT 50`
 		args = append(args, lastSubscription, state, search)
+	case "growth":
+		q = `WITH period AS (SELECT date_trunc('month',now() AT TIME ZONE 'UTC') AS last_month),
+  registrations AS (SELECT date_trunc('month',created_at AT TIME ZONE 'UTC') AS month,count(*) AS signups
+   FROM users,period WHERE created_at>=(last_month-interval '11 months') AT TIME ZONE 'UTC' AND created_at<=now() GROUP BY 1)
+  SELECT to_char(m,'YYYY-MM') AS month,coalesce(signups,0) AS registrations
+  FROM period CROSS JOIN LATERAL generate_series(last_month-interval '11 months', last_month,interval '1 month') m
+  LEFT JOIN registrations ON month=m ORDER BY m`
+		args = nil
 	case "monthly":
 		q = `WITH totals AS (
  SELECT to_char(p.updated_at AT TIME ZONE 'UTC','YYYY-MM') AS month,p.currency,p.total::numeric AS gross,p.tax_minor,p.fee_minor,p.earnings_minor,

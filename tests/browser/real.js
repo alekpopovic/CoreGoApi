@@ -12,7 +12,7 @@ const { chromium } = require("playwright-core"),
     assert.equal(await p.textContent("#accounts"), "1");
     await p.waitForSelector("#details meter");
     for (const section of [
-      "health",
+      "health","growth","review",
       "configuration",
       "security",
       "deliveries",
@@ -50,6 +50,8 @@ const { chromium } = require("playwright-core"),
     assert.equal(orgCSV.split("\r\n").length,74);
     await p.selectOption("#section","monthly");
     await p.waitForSelector("#details meter");
+    await p.waitForSelector("#details figure svg");
+    assert.equal(await p.locator("#details figure").count(),2);
     await p.fill("#find","usd");
     const loaded=p.waitForResponse(r=>r.url().includes("q=usd"));
     await p.click("#apply");

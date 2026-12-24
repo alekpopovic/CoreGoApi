@@ -8,6 +8,7 @@ func TestOperatorAccess(t *testing.T) {
 	f.handler = f.routes()
 	const path = "/v1/admin/console/"
 	f.request("GET", path+"monthly", "", 401)
+	f.request("GET", path+"growth", "", 401)
 	id := f.register("reports-only@example.org")
 	f.login("reports-only@example.org")
 	for _, tc := range []struct{ code, path string }{{"admin:reports", "monthly"}, {"admin:operations", "performance"}, {"admin:audit", "audit"}} {
@@ -20,6 +21,11 @@ func TestOperatorAccess(t *testing.T) {
 			t.Fatal("operator scope")
 		}
 		f.request("GET", path+tc.path, "", 200)
+		if tc.code == "admin:reports" {
+			if rows := f.request("GET", path+"growth", "", 200)["rows"].([]any); len(rows) != 12 {
+				t.Fatal("missing months")
+			}
+		}
 		f.request("GET", path+"users", "", 403)
 		f.request("PUT", path+"feature", "{}", 403)
 	}

@@ -7,7 +7,7 @@ import (
 )
 
 var readSections = map[string][]string{
-	"admin:reports":    {"monthly", "recurring", "churn", "revenue"},
+	"admin:reports":    {"monthly", "growth", "recurring", "churn", "revenue"},
 	"admin:operations": {"performance", "endpoints", "health", "queue", "deliveries", "webhooks"},
 	"admin:audit":      {"audit", "permissions", "errors", "security", "configuration"},
 }

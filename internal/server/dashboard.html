@@ -29,6 +29,10 @@ details button{margin:4px;font-size:14px}#details{font-size:14px}#details .row{g
 @media(prefers-color-scheme:dark){
 body,select,input{color:#e2f0f5;background:#101b25}article,section{background:#172938;border-color:#354657;color:#e2f0f5}
 b,p,small,summary,#notice{color:#b8e9e2}.row{border-color:#354657}}
+figure{margin:12px 0 24px;padding:18px;background:#f1f8f7;border-radius:12px}
+figcaption{font-weight:650}figure svg{width:100%;display:block;margin-top:8px}
+figure rect{fill:#07816e}figure rect:last-child{fill:#184367}
+figure text{font:14px system-ui;fill:#294963}
 </style>
 <header><nav><strong>CoreGoApi</strong><button id="language" lang="sr-Latn">Srpski</button><button id="refresh" hidden>Refresh</button><button id="lock" hidden>Lock panel</button></nav></header>
 <main>
@@ -42,7 +46,7 @@ b,p,small,summary,#notice{color:#b8e9e2}.row{border-color:#354657}}
 <div class="stats"><article>Accounts<b id="accounts"></b></article><article>Organizations<b id="organizations"></b></article><article>Active subscriptions<b id="active"></b></article><article>Trials<b id="trialing"></b></article><article>Pending jobs<b id="pending"></b></article></div>
 <section><h2>Failed deliveries</h2><p>Up to 50 recent failures across both queues</p><div id="failures"></div></section>
 <section><h2>Insights and settings</h2>
-<div class="filters"><select aria-label="Section" id="section"><option value="performance">Response time</option><option value="monthly">Monthly payments</option><option value="configuration">Configuration history</option><option value="health">Service health</option><option value="security">Security events</option><option value="coupons">Coupons</option><option value="deliveries">Notification queue</option><option value="endpoints">Endpoint traffic</option><option value="review">Pending billing checks</option><option value="webhooks">Paddle events</option><option value="sessions">Active sessions</option><option value="keys">API keys</option><option value="queue">Mail queue</option><option value="permissions">Role changes</option><option value="errors">Write errors</option><option value="audit">Audit history</option><option value="organizations">Organizations</option><option value="subscriptions">Subscriptions</option><option value="recurring">List-price MRR and ARR</option><option value="churn">30-day subscription churn</option><option value="refunds">Sandbox refunds</option><option value="revenue">Gross payments in minor units</option><option value="plans">Plan limits</option><option value="roles">Roles and permissions</option><option value="features">Feature controls</option></select>
+<div class="filters"><select aria-label="Section" id="section"><option value="performance">Response time</option><option value="monthly">Monthly payments</option><option value="growth">Account growth</option><option value="configuration">Configuration history</option><option value="health">Service health</option><option value="security">Security events</option><option value="coupons">Coupons</option><option value="deliveries">Notification queue</option><option value="endpoints">Endpoint traffic</option><option value="review">Pending billing checks</option><option value="webhooks">Paddle events</option><option value="sessions">Active sessions</option><option value="keys">API keys</option><option value="queue">Mail queue</option><option value="permissions">Role changes</option><option value="errors">Write errors</option><option value="audit">Audit history</option><option value="organizations">Organizations</option><option value="subscriptions">Subscriptions</option><option value="recurring">List-price MRR and ARR</option><option value="churn">30-day subscription churn</option><option value="refunds">Sandbox refunds</option><option value="revenue">Gross payments in minor units</option><option value="plans">Plan limits</option><option value="roles">Roles and permissions</option><option value="features">Feature controls</option></select>
 <button id="export" hidden>Export all matches (CSV)</button><button id="coupon" hidden>Add coupon</button>
 <button hidden id="create-role">Create role</button></div><div id="filters" hidden><div class="filters"><input id="find" maxlength="120" aria-label="Filter records"><select id="status" aria-label="Status"></select><button id="apply">Apply filters</button></div></div>
 <p id="hint" hidden></p><div id="details" aria-live="polite"></div><button hidden id="next">Next 50</button></section>
@@ -52,6 +56,7 @@ b,p,small,summary,#notice{color:#b8e9e2}.row{border-color:#354657}}
 const el=id=>document.getElementById(id);
 let token='',after=0,records=[];
 const sr={
+ 'Account growth':'Rast broja naloga','registrations':'registracije','New accounts':'Novi nalozi','Gross payments':'Bruto uplate','Minor units':'Najmanje novčane jedinice',
  'Pending billing checks':'Nerešene naplate','Recheck in Paddle':'Proveri u Paddle-u','detail':'detalj',
  'Configuration history':'Istorija podešavanja','previous':'prethodno','current_value':'nova vrednost','source':'izvor','earnings_minor':'zarada','tax_minor':'porez','fee_minor':'naknada','incomplete':'nepotpuni',
  'Lock selected':'Zaključaj izabrane','Unlock selected':'Otključaj izabrane','Revoke selected sessions':'Opozovi izabrane sesije','Select 1 to 50 accounts':'Izaberite od 1 do 50 naloga',
@@ -227,6 +232,29 @@ function displayValue(key,value){
  if(['state','status','event','reason'].includes(key))return tr(value);
  return value;
 }
+function trends(rows,view){
+ const growth=view==='growth',ns='http://www.w3.org/2000/svg';
+ const node=(name,attrs={})=>{
+ const e=document.createElementNS(ns,name);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);return e;
+ };
+ for(const currency of new Set(rows.map(r=>r.currency||''))){
+ const values=new Map(rows.filter(r=>(r.currency||'')===currency).map(r=>[r.month,Number(growth?r.registrations:r.gross_minor)]));
+ const now=new Date(),months=Array.from({length:12},(_,i)=>new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()+i-11,1)).toISOString().slice(0,7));
+ const max=Math.max(...values.values(),1),figure=document.createElement('figure'),caption=document.createElement('figcaption');
+ const title=growth?tr('New accounts'):tr('Gross payments')+' · '+currency+' · '+tr('Minor units');
+ caption.textContent=title+' · '+months[0]+' – '+months.at(-1);
+ const chart=node('svg',{viewBox:'0 0 480 158',role:'img','aria-label':caption.textContent});
+ chart.append(node('path',{d:'M0 128H480',stroke:'#b7c9ca'}));
+ months.forEach((m,i)=>{
+ const n=values.get(m)||0,h=120*n/max;
+ const bar=node('rect',{x:40*i+5,y:128-h,width:30,height:h,rx:4}),tip=node('title');
+ tip.textContent=m+' · '+n;bar.append(tip);
+ const label=node('text',{x:40*i+20,y:150,'text-anchor':'middle'});
+ label.textContent=m.slice(-2);chart.append(label,bar);
+ });
+ figure.append(caption,chart);el('details').append(figure);
+ }
+}
 async function inspect(session,append=false){
  const generation=++revision,view=el('section').value;
  if(!append){el('export').hidden=true;el('coupon').hidden=true;records=[]}
@@ -266,6 +294,7 @@ async function inspect(session,append=false){
  });
  return;
  }
+ if(!append&&['monthly','growth'].includes(view))trends(data.rows,view);
  records.push(...data.rows);
  el('export').hidden=!records.length;
  for(const entry of data.rows){

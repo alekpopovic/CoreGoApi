@@ -10,7 +10,10 @@ const assert=require('node:assert/strict');
   await page.click('form button');
   await page.waitForSelector('#details meter');
   assert.equal(await page.inputValue('#section'),'monthly');
-  assert.equal(await page.locator('#section option:not([hidden])').count(),4);
+  assert.equal(await page.locator('#section option:not([hidden])').count(),5);
+  await page.selectOption('#section','growth');
+  await page.waitForSelector('#details figure svg');
+  assert.equal(await page.locator('#details rect').count(),12);
   for(const selector of ['.stats','#failures','#users','#coupon','#create-role']){
    assert.equal(await page.isVisible(selector),false);
   }
