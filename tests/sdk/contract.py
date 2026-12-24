@@ -1,4 +1,5 @@
-"""Send identical requests through every generated SDK to a loopback fixture."""
+"""Check generated subscription clients and operator permissions against a loopback fixture."""
+import json
 import os
 import pathlib
 import shutil
@@ -16,14 +17,30 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
-        if self.path != "/v1/me/subscription?organization=17" or self.headers.get("Authorization") != "Bearer fixture":
+        if self.path == "/v1/admin/console/access":
+            self.reply({"administrator": False, "sections": ["monthly"]})
+        elif self.path == "/v1/me/subscription?organization=17":
+            self.reply({"subscription": {"tier": "business", "status": "active", "seats": 3, "pro": True, "auto_seats": True}})
+        else:
+            self.send_error(404)
+
+    def do_PUT(self):
+        if (self.path != "/v1/me/subscription/auto-seats?organization=17"
+                or self.headers.get("X-MFA-Code") != "fixture"
+                or json.loads(self.rfile.read(int(self.headers["Content-Length"]))) != {"enabled": False}):
             self.send_error(400)
+            return
+        self.reply({"message": "updated"})
+
+    def reply(self, payload):
+        if self.headers.get("Authorization") != "Bearer fixture":
+            self.send_error(401)
             return
         Handler.successes += 1
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
-        self.wfile.write(b'{"subscription":{"tier":"business","status":"active","seats":3,"pro":true,"auto_seats":true}}')
+        self.wfile.write(json.dumps(payload).encode())
 
 
 with HTTPServer(("127.0.0.1", 0), Handler) as server:
@@ -39,6 +56,6 @@ with HTTPServer(("127.0.0.1", 0), Handler) as server:
     shutil.copy("tests/sdk/client.go.txt", src)
     subprocess.run(["go", "run", str(src)], cwd="tmp/sdk/go", check=True, timeout=90)
     subprocess.run(["node", "tmp/compat/client.cjs"], check=True, timeout=30)
-    assert Handler.successes == 4
+    assert Handler.successes == 6
     server.shutdown()
 print("Go, Python, JavaScript and TypeScript subscription clients passed")
