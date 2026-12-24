@@ -28,7 +28,7 @@ func TestRecoverRefund(t *testing.T) {
 		t.Fatal(e)
 	}
 	var reason string
-	calls := 0
+	calls, pages := 0, 0
 	s := billing.Service{Models: f.models, Transport: sandboxTransport(func(r *http.Request) (*http.Response, error) {
 		if r.Method == "POST" {
 			calls++
@@ -48,7 +48,14 @@ func TestRecoverRefund(t *testing.T) {
 		if r.URL.Query().Get("transaction_id") != "txn_recover" {
 			t.Fatal("wrong filter")
 		}
-		body := fmt.Sprintf(`{"data":[{"action":"refund","id":"adj_other","transaction_id":"txn_recover","updated_at":"2026-01-01T00:00:00Z","status":"rejected"},{"action":"refund","id":"adj_match","transaction_id":"txn_recover","reason":%q,"updated_at":"2026-01-02T00:00:00Z","status":"approved"}]}`, reason)
+		pages++
+		body := `{"data":[{},{"action":"refund","id":"adj_other","transaction_id":"txn_recover","updated_at":"2026-01-01T00:00:00Z","status":"rejected"}],"meta":{"pagination":{"has_more":true}}}`
+		if pages == 2 {
+			if r.URL.Query().Get("after") != "adj_other" {
+				t.Fatal("missing adjustment cursor")
+			}
+			body = fmt.Sprintf(`{"data":[{"action":"refund","id":"adj_match","transaction_id":"txn_recover","reason":%q,"updated_at":"2026-01-02T00:00:00Z","status":"approved"}]}`, reason)
+		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
 	})}
 	if e = s.RefundItem(ctx, "txn_recover", "test refund", u.ID, "txnitm_test", 100); e != billing.ErrProvider {
@@ -59,7 +66,7 @@ func TestRecoverRefund(t *testing.T) {
 		t.Fatal(e)
 	}
 	var matched bool
-	if e = f.models.DB.QueryRowContext(ctx, "SELECT adjustment='adj_match' AND state='approved' FROM refund_requests WHERE payment='txn_recover'").Scan(&matched); e != nil || !matched || calls != 1 {
+	if e = f.models.DB.QueryRowContext(ctx, "SELECT adjustment='adj_match' AND state='approved' FROM refund_requests WHERE payment='txn_recover'").Scan(&matched); e != nil || !matched || calls != 1 || pages != 2 {
 		t.Fatal("reconciliation", e)
 	}
 }

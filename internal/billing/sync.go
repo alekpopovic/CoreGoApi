@@ -139,18 +139,42 @@ func (s Service) syncRefund(ctx context.Context) error {
 	if adjustment == "" {
 		path = "/adjustments?per_page=50&action=refund&transaction_id=" + url.QueryEscape(payment)
 	}
-	var page struct{ Data []providerRecord }
-	if err = s.call(ctx, "GET", path, nil, &page); err != nil {
-		return err
-	}
-	for _, item := range page.Data {
-		if item.Transaction != payment || item.Action != "refund" || item.ID == "" || item.Status == "" || item.Updated.IsZero() {
-			continue
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	cursor := ""
+	for {
+		requestPath := path
+		if cursor != "" {
+			requestPath += "&after=" + url.QueryEscape(cursor)
 		}
-		if adjustment != "" && item.ID != adjustment || adjustment == "" && !strings.HasSuffix(item.Reason, "["+ref+"]") {
-			continue
+		var page struct {
+			Data []providerRecord
+			Meta struct {
+				Pagination struct {
+					More bool `json:"has_more"`
+				}
+			}
 		}
-		return s.Models.RefundStatus(ctx, payment, item.ID, item.Status, item.Updated, item.Reason)
+		if err = s.call(ctx, "GET", requestPath, nil, &page); err != nil {
+			return err
+		}
+		for _, item := range page.Data {
+			if item.Transaction != payment || item.Action != "refund" || item.ID == "" || item.Status == "" || item.Updated.IsZero() {
+				continue
+			}
+			if adjustment != "" && item.ID != adjustment || adjustment == "" && !strings.HasSuffix(item.Reason, "["+ref+"]") {
+				continue
+			}
+			return s.Models.RefundStatus(ctx, payment, item.ID, item.Status, item.Updated, item.Reason)
+		}
+		if adjustment != "" || !page.Meta.Pagination.More || len(page.Data) == 0 {
+			break
+		}
+		next := page.Data[len(page.Data)-1].ID
+		if next == "" || next == cursor || ctx.Err() != nil {
+			break
+		}
+		cursor = next
 	}
 	return ErrProvider
 }
