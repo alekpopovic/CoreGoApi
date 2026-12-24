@@ -30,6 +30,8 @@ func (m Models) Cleanup(ctx context.Context, days int) (bool, error) {
 			}
 		}
 		_, err = db.ExecContext(ctx, `DELETE FROM paddle_inbox WHERE processed_at<now()-interval '90 days';
+ UPDATE billing_accounts SET checkout_url=NULL,selection=NULL,attempt=NULL,reserved_until=NULL WHERE reserved_until<=now();
+ DELETE FROM checkout_scopes WHERE attempt IN (SELECT attempt FROM checkout_scopes WHERE retired_at<now()-interval '90 days' ORDER BY retired_at LIMIT 10000) AND retired_at<now()-interval '90 days';
  DELETE FROM exports WHERE expires<=now();
 DELETE FROM invitations WHERE expiry<=now();
 DELETE FROM email_changes WHERE expires<=now();

@@ -562,6 +562,36 @@ func TestDeliveryRetry(t *testing.T) {
 
 func TestMaintenanceWindow(t *testing.T) {
 	f := setup(t)
+	ctx := t.Context()
+	email := "maintenance@example.org"
+	f.register(email)
+	u, err := f.models.Users.GetByEmail(ctx, email)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref, _, old, err := f.models.ReserveCheckout(ctx, u, "rejected", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = f.models.ReleaseRejected(ctx, ref, old); err != nil {
+		t.Fatal(err)
+	}
+	_, _, current, err := f.models.ReserveCheckout(ctx, u, "expired", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.models.DB.ExecContext(ctx, "UPDATE checkout_scopes SET retired_at=retired_at-interval '91 days' WHERE attempt=$1", old); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.models.DB.ExecContext(ctx, "UPDATE billing_accounts SET reserved_until=now()-interval '1 hour' WHERE reference=$1", ref); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		var preserved bool
+		if e := f.models.DB.QueryRow("SELECT b.attempt IS NULL AND c.attempt=$2 FROM billing_accounts b JOIN checkout_scopes c USING(reference) WHERE b.reference=$1 ORDER BY c.created_at LIMIT 1", ref, current).Scan(&preserved); e != nil || !preserved {
+			t.Error("retention", e)
+		}
+	})
 	if _, err := f.models.DB.ExecContext(t.Context(), "INSERT INTO org_events(action,created_at) VALUES('expired',now()-interval '3 days'),('recent',now())"); err != nil {
 		t.Fatal(err)
 	}

@@ -82,7 +82,7 @@ func (m Models) ReserveCheckout(ctx context.Context, u *User, selection string, 
 		link = ""
 		_, e = db.ExecContext(ctx, "UPDATE billing_accounts SET attempt=$2,selection=$3,checkout_url=NULL,reserved_until=now()+interval '30 minutes' WHERE user_id=$1", u.ID, attempt, selection)
 		if e == nil {
-			_, e = db.ExecContext(ctx, "INSERT INTO checkout_scopes(attempt,reference,organization) VALUES($1,$2,$3)", attempt, ref, org)
+			_, e = db.ExecContext(ctx, "INSERT INTO checkout_scopes(attempt,reference,organization,requested_trial) VALUES($1,$2,$3,$4)", attempt, ref, org, len(trial) > 0 && trial[0])
 		}
 		return e
 	})
@@ -119,8 +119,9 @@ func (m Models) ApplySubscription(ctx context.Context, ref, sub, event, status, 
 			return err
 		}
 		var org int64
+		var requestedTrial bool
 		if attempt != "" {
-			err = db.QueryRowContext(ctx, "SELECT organization FROM checkout_scopes WHERE reference=$1 AND attempt=$2", ref, attempt).Scan(&org)
+			err = db.QueryRowContext(ctx, "UPDATE checkout_scopes SET retired_at=NULL WHERE reference=$1 AND attempt=$2 RETURNING organization,requested_trial", ref, attempt).Scan(&org, &requestedTrial)
 			if errors.Is(err, sql.ErrNoRows) {
 				return nil
 			}
@@ -128,13 +129,13 @@ func (m Models) ApplySubscription(ctx context.Context, ref, sub, event, status, 
 				return err
 			}
 		}
-		if status == "trialing" && org != 0 {
+		if (status == "trialing" || (requestedTrial && status == "active")) && org != 0 {
 			var claimed string
 			err = db.QueryRowContext(ctx, `INSERT INTO trial_claims VALUES($1,$2,$3) ON CONFLICT(organization) DO UPDATE SET started=least(trial_claims.started,excluded.started) RETURNING subscription_id`, org, sub, at).Scan(&claimed)
 			if err != nil {
 				return err
 			}
-			if claimed != sub {
+			if claimed != sub && status == "trialing" {
 				status = "duplicate_trial"
 			}
 		}
@@ -179,7 +180,8 @@ ON CONFLICT(id) DO UPDATE SET organization=coalesce(payments.organization,exclud
 		if (status == "draft" || status == "ready") && strings.HasPrefix(link, "https://") && attempt != "" {
 			_, err = db.ExecContext(ctx, "UPDATE billing_accounts SET checkout_url=$3 WHERE reference=$1 AND attempt=$2 AND checkout_url IS NULL AND reserved_until>now()", ref, attempt, link)
 		} else if status == "canceled" {
-			_, err = db.ExecContext(ctx, "UPDATE billing_accounts SET checkout_url=NULL,attempt=NULL,selection=NULL,reserved_until=NULL WHERE reference=$1 AND attempt=$2", ref, attempt)
+			_, err = db.ExecContext(ctx, `WITH retired AS (UPDATE billing_accounts SET checkout_url=NULL,attempt=NULL,selection=NULL,reserved_until=NULL WHERE reference=$1 AND attempt=$2 RETURNING reference)
+ UPDATE checkout_scopes SET retired_at=now() WHERE reference IN (SELECT reference FROM retired) AND attempt=$2`, ref, attempt)
 		} else if status == "completed" || status == "paid" {
 			_, err = db.ExecContext(ctx, "UPDATE billing_accounts SET checkout_url=NULL WHERE reference=$1 AND attempt=$2", ref, attempt)
 		}
@@ -201,7 +203,8 @@ func (m Models) FinishSync(ctx context.Context, name, cursor string) error {
 func (m Models) ReleaseRejected(ctx context.Context, ref, attempt string) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 	defer cancel()
-	_, err := m.DB.ExecContext(ctx, "UPDATE billing_accounts SET reserved_until=NULL,attempt=NULL WHERE reference=$1 AND attempt=$2 AND checkout_url IS NULL", ref, attempt)
+	_, err := m.DB.ExecContext(ctx, `WITH retired AS (UPDATE billing_accounts SET reserved_until=NULL,attempt=NULL,selection=NULL WHERE reference=$1 AND attempt=$2 AND checkout_url IS NULL RETURNING reference)
+ UPDATE checkout_scopes SET retired_at=now() WHERE reference IN (SELECT reference FROM retired) AND attempt=$2`, ref, attempt)
 	return err
 }
 
