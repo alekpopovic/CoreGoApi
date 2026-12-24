@@ -81,17 +81,22 @@ func (m Models) AdminRows(ctx context.Context, section, search, state string, af
 		args = append(args, lastSubscription, state, search)
 	case "monthly":
 		q = `WITH totals AS (
- SELECT to_char(p.updated_at AT TIME ZONE 'UTC','YYYY-MM') AS month,p.currency,p.total::numeric AS gross,
- coalesce((SELECT sum(coalesce(amount_minor,p.total::numeric)) FROM refund_requests WHERE payment=p.id AND state='approved'),0) AS refunded
+ SELECT to_char(p.updated_at AT TIME ZONE 'UTC','YYYY-MM') AS month,p.currency,p.total::numeric AS gross,p.tax_minor,p.fee_minor,p.earnings_minor,
+ coalesce((SELECT sum(coalesce(actual_minor,amount_minor,p.total::numeric)) FROM refund_requests WHERE payment=p.id AND state='approved'),0) AS refunded
  FROM payments p
  WHERE p.status='completed' AND p.total ~ '^[0-9]+$'
  AND p.updated_at >= (date_trunc('month',now() AT TIME ZONE 'UTC')-interval '11 months') AT TIME ZONE 'UTC'
  AND p.updated_at <= now() AND ($1='' OR p.currency=upper($1)))
  SELECT month,currency,count(*) AS payments,sum(gross)::text AS gross_minor,sum(refunded)::text AS refunded_minor,
- sum(gross-refunded)::text AS net_minor FROM totals GROUP BY month,currency ORDER BY currency,month`
+ sum(gross-refunded)::text AS net_minor,
+ CASE WHEN count(tax_minor)=count(*) THEN sum(tax_minor)::text END AS tax_minor,
+ CASE WHEN count(fee_minor)=count(*) THEN sum(fee_minor)::text END AS fee_minor,
+ CASE WHEN count(earnings_minor)=count(*) THEN sum(earnings_minor)::text END AS earnings_minor,
+ count(*) FILTER(WHERE fee_minor IS NULL OR tax_minor IS NULL OR earnings_minor IS NULL) AS incomplete
+ FROM totals GROUP BY month,currency ORDER BY currency,month`
 		args = []any{search}
 	case "refunds":
-		q = "SELECT p.id,p.total,p.currency,r.state,r.adjustment,coalesce((SELECT sum(coalesce(amount_minor,p.total::numeric)) FROM refund_requests WHERE payment=p.id AND state='approved'),0)::text AS refunded_minor FROM payments p LEFT JOIN LATERAL (SELECT state,adjustment FROM refund_requests WHERE payment=p.id ORDER BY id DESC LIMIT 1) r ON true WHERE p.status='completed' AND ($1='' OR p.id<$1) ORDER BY p.id DESC LIMIT 50"
+		q = "SELECT p.id,p.total,p.currency,r.state,r.adjustment,coalesce((SELECT sum(coalesce(actual_minor,amount_minor,p.total::numeric)) FROM refund_requests WHERE payment=p.id AND state='approved'),0)::text AS refunded_minor FROM payments p LEFT JOIN LATERAL (SELECT state,adjustment FROM refund_requests WHERE payment=p.id ORDER BY id DESC LIMIT 1) r ON true WHERE p.status='completed' AND ($1='' OR p.id<$1) ORDER BY p.id DESC LIMIT 50"
 		args = []any{lastSubscription}
 	case "recurring":
 		q = `SELECT currency,round(sum(annual_minor)/12,2) AS mrr_minor,sum(annual_minor) AS arr_minor,count(*) AS active

@@ -47,7 +47,7 @@ func (m Models) ReserveAdjustment(ctx context.Context, id string, actor int64, r
 		}
 		var used int64
 		var busy bool
-		err = db.QueryRowContext(ctx, `SELECT coalesce(sum(coalesce(amount_minor,$2::bigint)) FILTER(WHERE state='approved'),0),
+		err = db.QueryRowContext(ctx, `SELECT coalesce(sum(coalesce(actual_minor,amount_minor,$2::bigint)) FILTER(WHERE state='approved'),0),
  coalesce(bool_or(state NOT IN ('approved','rejected','rejected_request')),false) FROM refund_requests WHERE payment=$1`, id, total).Scan(&used, &busy)
 		if err != nil {
 			return err
@@ -74,10 +74,14 @@ func (m Models) RejectAdjustment(ctx context.Context, ref string) error {
 	_, err := m.DB.ExecContext(ctx, "UPDATE refund_requests SET state='rejected_request',updated_at=now() WHERE request_ref=$1 AND adjustment IS NULL AND state='submitted'", ref)
 	return err
 }
-func (m Models) RefundStatus(ctx context.Context, id, adj, state string, at time.Time, reason string) error {
+func (m Models) RefundStatus(ctx context.Context, id, adj, state string, at time.Time, reason string, actual ...string) error {
+	amount := ""
+	if len(actual) > 0 {
+		amount = actual[0]
+	}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	_, err := m.DB.ExecContext(ctx, "UPDATE refund_requests SET adjustment=$2,state=$3,updated_at=$4 WHERE payment=$1 AND ((adjustment IS NULL AND (request_ref IS NULL OR right($5,length(request_ref)+2)='['||request_ref||']')) OR adjustment=$2) AND (updated_at IS NULL OR updated_at<$4)", id, adj, state, at, reason)
+	_, err := m.DB.ExecContext(ctx, "UPDATE refund_requests SET actual_minor=coalesce(nullif($6,'')::numeric,actual_minor),adjustment=$2,state=$3,updated_at=$4 WHERE payment=$1 AND ((adjustment IS NULL AND (request_ref IS NULL OR right($5,length(request_ref)+2)='['||request_ref||']')) OR adjustment=$2) AND (updated_at IS NULL OR updated_at<$4)", id, adj, state, at, reason, amount)
 	return err
 }
 

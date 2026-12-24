@@ -112,7 +112,8 @@ type providerRecord struct {
 	Currency       string    `json:"currency_code"`
 	Updated        time.Time `json:"updated_at"`
 	Checkout       struct{ URL string }
-	Details        struct{ Totals struct{ Total string } }
+	Details        struct{ Totals data.PaymentTotals }
+	Totals         struct{ Total string }
 	Custom         struct {
 		Attempt   string `json:"attempt"`
 		Reference string `json:"corego_ref"`
@@ -180,13 +181,13 @@ func (s Service) apply(ctx context.Context, e event) error {
 		if e.Data.Action != "refund" || e.Data.Transaction == "" || e.Data.ID == "" || e.At.IsZero() {
 			return nil
 		}
-		return s.Models.RefundStatus(ctx, e.Data.Transaction, e.Data.ID, e.Data.Status, e.At, e.Data.Reason)
+		return s.Models.RefundStatus(ctx, e.Data.Transaction, e.Data.ID, e.Data.Status, e.At, e.Data.Reason, e.Data.Totals.Total)
 	case "transaction.created", "transaction.updated", "transaction.completed", "transaction.canceled", "transaction.paid", "transaction.payment_failed":
 		d := e.Data
 		if d.Custom.Reference == "" || d.ID == "" || e.At.IsZero() {
 			return nil
 		}
-		return s.Models.Payment(ctx, d.Custom.Reference, d.Custom.Attempt, d.ID, d.Status, d.Currency, d.Details.Totals.Total, d.Checkout.URL, e.At)
+		return s.Models.RecordPayment(ctx, d.Custom.Reference, d.Custom.Attempt, d.ID, d.Status, d.Currency, d.Details.Totals, d.Checkout.URL, e.At)
 	case "subscription.created", "subscription.updated", "subscription.activated", "subscription.canceled", "subscription.paused", "subscription.resumed", "subscription.past_due", "subscription.trialing":
 	default:
 		return nil

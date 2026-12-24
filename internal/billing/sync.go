@@ -172,7 +172,7 @@ func (s Service) syncRefund(ctx context.Context) error {
 			if adjustment != "" && item.ID != adjustment || adjustment == "" && !strings.HasSuffix(item.Reason, "["+ref+"]") {
 				continue
 			}
-			return s.Models.RefundStatus(ctx, payment, item.ID, item.Status, item.Updated, item.Reason)
+			return s.Models.RefundStatus(ctx, payment, item.ID, item.Status, item.Updated, item.Reason, item.Totals.Total)
 		}
 		if adjustment != "" || !page.Meta.Pagination.More || len(page.Data) == 0 {
 			break

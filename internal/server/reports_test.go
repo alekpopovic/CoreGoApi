@@ -1,6 +1,7 @@
 package server
 
 import (
+	"api.codepop.co.rs/internal/data"
 	"net"
 	"strings"
 	"testing"
@@ -35,7 +36,7 @@ func TestOperationsReports(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if e = f.models.Payment(ctx, ref, attempt, "txn_report", "completed", "NZD", "2099", "", time.Now()); e != nil {
+	if e = f.models.RecordPayment(ctx, ref, attempt, "txn_report", "completed", "NZD", data.PaymentTotals{Total: "2099", Tax: "100", Fee: "30", Earnings: "1969"}, "", time.Now()); e != nil {
 		t.Fatal(e)
 	}
 	if e = f.models.ReserveRefund(ctx, "txn_report", id, "report", "txnitm_report", 199); e != nil {
@@ -45,7 +46,7 @@ func TestOperationsReports(t *testing.T) {
 		t.Fatal(e)
 	}
 	rows := f.request("GET", path+"monthly?q=nzd", "", 200)["rows"].([]any)
-	if len(rows) != 1 || rows[0].(map[string]any)["net_minor"] != "1900" {
+	if len(rows) != 1 || rows[0].(map[string]any)["fee_minor"] != "30" || rows[0].(map[string]any)["earnings_minor"] != "1969" || rows[0].(map[string]any)["net_minor"] != "1900" {
 		t.Error("monthly totals")
 	}
 	for _, s := range []string{"organizations?q=sample", "security", "queue?state=failed", "deliveries?state=retrying", "subscriptions?q=enterprise&state=active", "endpoints", "performance", "monthly"} {

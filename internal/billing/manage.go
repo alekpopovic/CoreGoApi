@@ -211,5 +211,5 @@ func (s Service) Adjust(ctx context.Context, id, reason string, actor int64, ite
 	if out.Data.ID == "" || out.Data.Status == "" {
 		return ErrProvider
 	}
-	return s.Models.RefundStatus(context.WithoutCancel(ctx), id, out.Data.ID, out.Data.Status, out.Data.Updated, reason)
+	return s.Models.RefundStatus(context.WithoutCancel(ctx), id, out.Data.ID, out.Data.Status, out.Data.Updated, reason, out.Data.Totals.Total)
 }

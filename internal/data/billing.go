@@ -170,21 +170,30 @@ ON CONFLICT(id) DO UPDATE SET grace_until=CASE WHEN $4='past_due' THEN CASE WHEN
 	})
 }
 
+type PaymentTotals struct{ Total, Tax, Fee, Earnings string }
+
 func (m Models) Payment(ctx context.Context, ref, attempt, id, status, currency, total, link string, at time.Time) error {
+	return m.RecordPayment(ctx, ref, attempt, id, status, currency, PaymentTotals{Total: total}, link, at)
+}
+func (m Models) RecordPayment(ctx context.Context, ref, attempt, id, status, currency string, t PaymentTotals, link string, at time.Time) error {
+	total := t.Total
 	return m.Transaction(ctx, func(tx Models) error {
 		db := tx.Users.DB
 		var current bool
-		err := db.QueryRowContext(ctx, `INSERT INTO payments(id,reference,status,currency,total,updated_at,organization)
- SELECT $1,b.reference,$3,$4,$5,$6,CASE WHEN $7='' THEN 0 ELSE c.organization END FROM billing_accounts b
+		err := db.QueryRowContext(ctx, `INSERT INTO payments(id,reference,status,currency,total,updated_at,tax_minor,fee_minor,earnings_minor,organization)
+ SELECT $1,b.reference,$3,$4,$5,$6,nullif($8,'')::numeric,nullif($9,'')::numeric,nullif($10,'')::numeric,CASE WHEN $7='' THEN 0 ELSE c.organization END FROM billing_accounts b
  LEFT JOIN checkout_scopes c ON c.reference=b.reference AND c.attempt=$7
  WHERE b.reference=$2 AND ($7='' OR c.attempt IS NOT NULL)
 ON CONFLICT(id) DO UPDATE SET organization=coalesce(payments.organization,excluded.organization),
+ tax_minor=CASE WHEN payments.updated_at<=$6 THEN coalesce(excluded.tax_minor,payments.tax_minor) ELSE payments.tax_minor END,
+ fee_minor=CASE WHEN payments.updated_at<=$6 THEN coalesce(excluded.fee_minor,payments.fee_minor) ELSE payments.fee_minor END,
+ earnings_minor=CASE WHEN payments.updated_at<=$6 THEN coalesce(excluded.earnings_minor,payments.earnings_minor) ELSE payments.earnings_minor END,
  status=CASE WHEN payments.updated_at<$6 THEN $3 ELSE payments.status END,
  total=CASE WHEN payments.updated_at<$6 THEN $5 ELSE payments.total END,
  currency=CASE WHEN payments.updated_at<$6 THEN $4 ELSE payments.currency END,updated_at=greatest(payments.updated_at,$6)
- WHERE (payments.updated_at<$6 OR payments.organization IS NULL) AND payments.reference=$2
+ WHERE (payments.updated_at<$6 OR payments.organization IS NULL OR (payments.updated_at=$6 AND payments.fee_minor IS NULL AND excluded.fee_minor IS NOT NULL)) AND payments.reference=$2
  AND (payments.organization IS NULL OR payments.organization=excluded.organization)
- RETURNING updated_at=$6`, id, ref, status, currency, total, at, attempt).Scan(&current)
+ RETURNING updated_at=$6`, id, ref, status, currency, total, at, attempt, t.Tax, t.Fee, t.Earnings).Scan(&current)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
