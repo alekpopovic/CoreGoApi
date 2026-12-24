@@ -3,54 +3,11 @@ package billing
 import (
 	"api.codepop.co.rs/internal/data"
 	"context"
-	"crypto/rand"
 	"errors"
 	"net/url"
-	"strconv"
 	"strings"
 )
 
-var ErrRefundRejected = errors.New("refund rejected by sandbox")
-var ErrSeats = errors.New("seat count must cover current members and fit the plan limit")
-var ErrPlan = errors.New("unsupported plan or coupon")
-
-func (s Service) Select(plan, coupon string) (Service, error) {
-	switch plan {
-	case "", "monthly":
-	case "business", "enterprise":
-		if s.Organization == 0 {
-			return s, ErrPlan
-		}
-		s.Config.Price = s.Config.Business
-		if s.SkipTrial {
-			s.Config.Price = s.Config.BusinessRenewal
-		}
-		if plan == "enterprise" {
-			s.Config.Price = s.Config.Enterprise
-			if s.SkipTrial {
-				s.Config.Price = s.Config.EnterpriseRenewal
-			}
-		}
-		if s.Config.Price == "" {
-			return s, ErrPlan
-		}
-		s.ByMember = true
-	case "annual":
-		if s.Config.Annual == "" {
-			return s, ErrPlan
-		}
-		s.Config.Price = s.Config.Annual
-	default:
-		return s, ErrPlan
-	}
-	if coupon != "" {
-		if s.Config.Discount == "" || !strings.EqualFold(coupon, s.Config.Coupon) {
-			return s, ErrPlan
-		}
-		s.Discount = s.Config.Discount
-	}
-	return s, nil
-}
 func (s Service) Manage(ctx context.Context, u *data.User, action, id string) (any, error) {
 	if action == "payments" {
 		return s.Models.Payments(ctx, u.ID, s.Organization, "", id)
@@ -169,64 +126,4 @@ func (s Service) Manage(ctx context.Context, u *data.User, action, id string) (a
 		return nil, ErrProvider
 	}
 	return "submitted", err
-}
-
-func (s *Service) countSeats(ctx context.Context, u *data.User) error {
-	if !s.ByMember {
-		return nil
-	}
-	tier := "business"
-	if s.Config.Price == s.Config.Enterprise || s.Config.Price == s.Config.EnterpriseRenewal {
-		tier = "enterprise"
-	}
-	n, limit, e := s.Models.BillableMembers(ctx, u.ID, s.Organization, tier)
-	if e != nil {
-		return e
-	}
-	if s.Seats == 0 {
-		s.Seats = n
-	}
-	if s.Seats < n || s.Seats > min(limit, 1000) {
-		return ErrSeats
-	}
-	return nil
-}
-
-// Refund records the intent before calling Paddle. Ambiguous outcomes require reconciliation.
-func (s Service) Refund(ctx context.Context, id, reason string, actor int64) error {
-	return s.RefundItem(ctx, id, reason, actor, "", 0)
-}
-
-func (s Service) RefundItem(ctx context.Context, id, reason string, actor int64, item string, amount int64) error {
-	return s.Adjust(ctx, id, reason, actor, item, amount, "")
-}
-
-func (s Service) Adjust(ctx context.Context, id, reason string, actor int64, item string, amount int64, key string) error {
-	if len(key) > 128 || (item == "" && amount != 0) || (item != "" && (!strings.HasPrefix(item, "txnitm_") || amount <= 0)) {
-		return ErrPlan
-	}
-	ref := rand.Text()
-	if err := s.Models.ReserveAdjustment(ctx, id, actor, ref, item, amount, key); err != nil {
-		return err
-	}
-	var out struct{ Data providerRecord }
-	reason += " [" + ref + "]"
-	payload := map[string]any{"action": "refund", "type": "full", "transaction_id": id, "reason": reason}
-	if item != "" {
-		payload["type"] = "partial"
-		payload["items"] = []map[string]string{{"item_id": item, "type": "partial", "amount": strconv.FormatInt(amount, 10)}}
-	}
-	if err := s.call(ctx, "POST", "/adjustments", payload, &out); err != nil {
-		if errors.Is(err, errRejected) {
-			if e := s.Models.RejectAdjustment(context.WithoutCancel(ctx), ref); e != nil {
-				return e
-			}
-			return ErrRefundRejected
-		}
-		return err
-	}
-	if out.Data.ID == "" || out.Data.Status == "" {
-		return ErrProvider
-	}
-	return s.Models.RefundStatus(context.WithoutCancel(ctx), id, out.Data.ID, out.Data.Status, out.Data.Updated, reason, out.Data.Totals.Total)
 }
