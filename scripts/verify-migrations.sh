@@ -48,3 +48,20 @@ for ((i=${#down[@]}-1;i>=base;i--));do sql <"${down[i]}";done
 [[ $(snapshot postgres) == "$before" ]]
 upgrade
 echo 'Migration pairs preserved the pre-upgrade schema and data through rollback and reapplication'
+
+# Exercise the same archive and restore commands shipped to operators.
+sql <<'SQL'
+INSERT INTO admin_filters(user_id,label,section,query,state,start_day,end_day)
+ VALUES(1,'Team','subscriptions','business','active','','');
+UPDATE invitations SET seat_requested=true WHERE org_id=1;
+UPDATE plan_changes SET state='submitted';
+SQL
+expected=$(snapshot postgres)
+docker exec -i -e PGDATABASE=postgres -e PGUSER=postgres -e BACKUP_DIR=/tmp/check "$db" sh -s < scripts/backup.sh
+archive=$(docker exec "$db" sh -ec 'ls /tmp/check/*.dump')
+docker exec -i -e PGUSER=postgres "$db" sh -s -- "$archive" recovered < scripts/restore.sh
+[[ $(snapshot recovered) == "$expected" ]]
+[[ $(sql recovered <<<"SELECT required_seats(1)") == 2 ]]
+sql recovered <<<"UPDATE plan_changes SET state='failed'"
+[[ $(sql recovered <<<"SELECT count(*) FROM change_history WHERE state='failed'") == 1 ]]
+echo 'Restored schema, data, sequences, seat reservations and audit trigger verified'
