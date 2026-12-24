@@ -782,6 +782,36 @@ paths:
         '409': {description: Active subscription or checkout in progress}
         '503': {description: Sandbox unavailable}
         default: {$ref: '#/components/responses/Error'}
+  /v1/me/subscription/changes:
+    get:
+      operationId: listPlanChanges
+      summary: Read 100 plan request events in descending ID order
+      security: [{Bearer: []}]
+      parameters:
+        - {name: organization, in: query, schema: {type: integer, minimum: 1}}
+        - {name: before, in: query, schema: {type: integer, minimum: 1}}
+      responses:
+        '200':
+          description: Requested, submitted and resolved changes starting with migration 58
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  changes:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: {type: integer, format: int64}
+                        subscription_id: {type: string}
+                        plan: {type: string}
+                        seats: {type: integer}
+                        effective_at: {type: string, format: date-time}
+                        recorded_at: {type: string, format: date-time}
+                        state: {type: string}
+                        automatic: {type: boolean}
+        default: {$ref: '#/components/responses/Error'}
   /v1/me/subscription/history:
     get:
       operationId: subscriptionHistory

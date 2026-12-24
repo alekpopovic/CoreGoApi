@@ -106,3 +106,35 @@ func TestSubmittedPlanConflict(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestChangeHistory(t *testing.T) {
+	a := newReviewOrg(t, "historyteam", 2)
+	ctx := t.Context()
+	path := fmt.Sprintf("/v1/me/subscription/changes?organization=%d", a.org)
+	a.request("GET", path+"&before=oops", "", 422)
+	if err := a.models.Schedule(ctx, a.u.ID, a.org, data.PlanChange{Sub: a.sub, Plan: "business", Price: a.svc.Config.Price, Seats: 1}, a.now.Add(-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.models.DueChange(ctx); err != nil {
+		t.Fatal(err)
+	}
+	a.applyNow("confirm", "active", 1, 2)
+	events := a.request("GET", path, "", 200)["changes"].([]any)
+	if len(events) != 3 {
+		t.Fatal(len(events))
+	}
+	for i, want := range []string{"confirmed", "submitted", "scheduled"} {
+		if events[i].(map[string]any)["state"] != want {
+			t.Fatal(want)
+		}
+	}
+	cursor := int64(events[1].(map[string]any)["id"].(float64))
+	if n := len(a.request("GET", fmt.Sprintf("%s&before=%d", path, cursor), "", 200)["changes"].([]any)); n != 1 {
+		t.Fatal(n)
+	}
+	a.bearer = ""
+	a.request("GET", path, "", 401)
+	a.register("history-other@example.invalid")
+	a.login("history-other@example.invalid")
+	a.request("GET", path, "", 404)
+}

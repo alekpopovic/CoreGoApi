@@ -3,6 +3,7 @@ package data
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"time"
 )
@@ -119,4 +120,16 @@ func (m Models) SubmitChange(ctx context.Context, user, org int64, c PlanChange)
  ON CONFLICT(subscription_id) DO UPDATE SET plan=excluded.plan, price=excluded.price, seats=excluded.seats,
  due=excluded.due, state='submitted', automatic=false WHERE plan_changes.state='failed'`, user, org, c.Sub, c.Plan, c.Price, c.Seats))
 	})
+}
+
+func (m Models) ChangeHistory(ctx context.Context, user, org, before int64) (json.RawMessage, error) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	var out json.RawMessage
+	err := m.DB.QueryRowContext(ctx, `SELECT coalesce(json_agg(row),'[]') FROM
+ (SELECT c.id,c.subscription_id,c.plan,c.seats,c.due AS effective_at,c.state,c.automatic,c.recorded_at
+ FROM change_history c JOIN subscriptions s ON c.subscription_id=s.id
+ WHERE s.user_id=$1 AND s.organization=$2 AND ($3::bigint=0 OR c.id<$3)
+ ORDER BY c.id DESC LIMIT 100) row`, user, org, before).Scan(&out)
+	return out, err
 }

@@ -47,7 +47,7 @@ func (app *application) routes() http.Handler {
 		}
 	}
 	if app.configuration.Features["billing"] {
-		for _, route := range []struct{ method, path string }{{"GET", "subscription/history"}, {"POST", "subscription/preview"}, {"POST", "subscription/pause"}, {"POST", "subscription/resume"}, {"POST", "subscription/uncancel"}, {"DELETE", "subscription/schedule"}, {"PUT", "subscription/auto-seats"}, {"GET", "payments"}, {"GET", "payments/:invoice"}, {"POST", "portal"}, {"PUT", "subscription"}, {"DELETE", "subscription"}} {
+		for _, route := range []struct{ method, path string }{{"GET", "subscription/changes"}, {"GET", "subscription/history"}, {"POST", "subscription/preview"}, {"POST", "subscription/pause"}, {"POST", "subscription/resume"}, {"POST", "subscription/uncancel"}, {"DELETE", "subscription/schedule"}, {"PUT", "subscription/auto-seats"}, {"GET", "payments"}, {"GET", "payments/:invoice"}, {"POST", "portal"}, {"PUT", "subscription"}, {"DELETE", "subscription"}} {
 			router.HandlerFunc(route.method, "/v1/me/"+route.path, app.requireActivatedUser(app.billing))
 		}
 		router.HandlerFunc("POST", "/v1/me/checkout", app.requireActivatedUser(app.billing))

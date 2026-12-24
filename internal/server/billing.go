@@ -53,6 +53,20 @@ func (a *application) billing(w http.ResponseWriter, r *http.Request) {
 		a.respond(w, r, 200, envelope{"subscription": sub}, err)
 		return
 	}
+	if r.URL.Path == "/v1/me/subscription/changes" {
+		var before int64
+		if v := r.URL.Query().Get("before"); v != "" {
+			n, e := strconv.ParseInt(v, 10, 64)
+			if e != nil || n < 1 {
+				a.errorResponse(w, r, 422, "invalid cursor")
+				return
+			}
+			before = n
+		}
+		list, e := a.models.ChangeHistory(r.Context(), u.ID, s.Organization, before)
+		a.respond(w, r, 200, envelope{"changes": list}, e)
+		return
+	}
 	if r.URL.Path == "/v1/me/subscription/history" {
 		history, e := a.models.SubscriptionHistory(r.Context(), u.ID, s.Organization)
 		a.respond(w, r, 200, envelope{"history": history}, e)
