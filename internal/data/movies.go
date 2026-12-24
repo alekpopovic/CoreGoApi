@@ -156,6 +156,9 @@ func (m MovieModel) GetAll(ctx context.Context, title string, genres []string, f
 	if filters.Cursor {
 		total = "0"
 		limit++
+	} else if title == "" && len(genres) == 0 && filters.After <= 1000 {
+		// Exact count from the same snapshot. Bound the prefix scan for legacy after+page requests.
+		total = "(SELECT total - (SELECT count(*) FROM movies WHERE id <= $5) FROM movie_revision)"
 	}
 	query := fmt.Sprintf(`
         SELECT %s, id, created_at, title, year, genres, version

@@ -164,3 +164,8 @@ sdk: client
 ## browser - exercise the admin dashboard and passkey login in temporary containers and Chromium
 browser: docker-build
 	tests/browser/check.sh
+
+## load-million - verify page and cursor queries with one million movies
+.PHONY: load-million
+load-million:
+	COREGO_MILLION=1 $(MAKE) load-local

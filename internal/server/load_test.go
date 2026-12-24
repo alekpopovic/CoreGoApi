@@ -20,9 +20,18 @@ func TestMovieLoad(t *testing.T) {
 	f := setup(t)
 	f.register("load@example.org")
 	f.login("load@example.org")
-	_, err := f.models.DB.ExecContext(t.Context(), `INSERT INTO movies(title,year,genres) SELECT 'Sample '||i,2020,ARRAY['drama'] FROM generate_series(1,100000) i`)
+	rows := 100000
+	if os.Getenv("COREGO_MILLION") == "1" {
+		rows = 1000000
+	}
+	_, err := f.models.DB.ExecContext(t.Context(), `INSERT INTO movies(title,year,genres) SELECT 'Sample '||i,2020,ARRAY['drama'] FROM generate_series(1,$1::integer) i`, rows)
 	if err != nil {
 		t.Fatal(err)
+	}
+	filters := data.Filters{Page: 1, PageSize: 20, Sort: "id", SortSafelist: []string{"id"}}
+	_, meta, err := f.models.Movies.GetAll(t.Context(), "", []string{}, filters)
+	if err != nil || meta.TotalRecords != rows {
+		t.Fatalf("expected %d rows, got %d, error %v", rows, meta.TotalRecords, err)
 	}
 	for _, cursor := range []bool{false, true} {
 		var wg sync.WaitGroup
@@ -75,5 +84,30 @@ func BenchmarkMoviePage(b *testing.B) {
 				}
 			}
 		})
+	}
+}
+
+func TestMovieCountsAcrossStatements(t *testing.T) {
+	f := setup(t)
+	ctx := t.Context()
+	tx, err := f.models.DB.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	for _, q := range []string{
+		"INSERT INTO movies(title,year,genres) SELECT 'Count test',2020,ARRAY['drama'] FROM generate_series(1,20)",
+		"UPDATE movies SET year=2021 WHERE title='Count test'",
+		"DELETE FROM movies WHERE title='Count test'",
+		"DELETE FROM movies WHERE false",
+		"TRUNCATE movies CASCADE",
+	} {
+		if _, err = tx.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+		var ok bool
+		if err = tx.QueryRowContext(ctx, "SELECT total=(SELECT count(*) FROM movies) FROM movie_revision").Scan(&ok); err != nil || !ok {
+			t.Fatal("count mismatch", err)
+		}
 	}
 }
