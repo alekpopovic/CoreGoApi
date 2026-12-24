@@ -801,6 +801,21 @@ paths:
       responses:
         '200': {description: Sandbox estimate, content: {application/json: {schema: {type: object, properties: {preview: {type: object, properties: {currency_code: {type: string}, next_transaction: {type: object, nullable: true}, recurring_transaction_details: {type: object, nullable: true}}}}}}}}
         default: {$ref: '#/components/responses/Error'}
+  /v1/me/subscription/pause:
+    post:
+      operationId: pauseSubscription
+      summary: Schedule an active subscription to pause at the end of its current billing period.
+      security: [{Bearer: []}]
+      parameters:
+        - {name: organization, in: query, schema: {type: integer, minimum: 1}}
+        - {name: X-MFA-Code, in: header, schema: {type: string}, description: Required if enrolled}
+      responses:
+        '200':
+          description: Submitted to Paddle
+          content:
+            application/json:
+              schema: {type: object, properties: {pause: {type: string}}}
+        default: {$ref: '#/components/responses/Error'}
   /v1/me/subscription/resume:
     post:
       operationId: resumeSubscription

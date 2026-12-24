@@ -15,6 +15,7 @@ func TestPaddlePaused(t *testing.T) {
 	ctx := t.Context()
 	f.configuration.Features = map[string]bool{"billing": true}
 	f.handler = f.routes()
+	f.request("POST", "/v1/me/subscription/pause", "", 401)
 	f.request("POST", "/v1/me/subscription/resume", "", 401)
 	f.register("paused@example.org")
 	f.login("paused@example.org")
@@ -40,6 +41,10 @@ func TestPaddlePaused(t *testing.T) {
 			if strings.TrimSpace(string(b)) != `{"effective_from":"immediately"}` {
 				t.Fatal("timing")
 			}
+		case "POST /subscriptions/sub_paused/pause":
+			if strings.TrimSpace(string(b)) != `{"effective_from":"next_billing_period"}` {
+				t.Fatal("pause timing")
+			}
 		case "GET /subscriptions/sub_paused":
 			out = `{"data":{"scheduled_change":{"action":"` + change + `"}}}`
 		case "PATCH /subscriptions/sub_paused":
@@ -56,6 +61,7 @@ func TestPaddlePaused(t *testing.T) {
 			t.Fatal(err)
 		}
 		if i == 0 {
+			f.request("POST", "/v1/me/subscription/pause", "", 409)
 			for _, action := range []string{"portal", "resume", "cancel"} {
 				if v, e := svc.Manage(ctx, u, action, ""); e != nil || v == "" {
 					t.Fatal(action, e)
@@ -63,6 +69,9 @@ func TestPaddlePaused(t *testing.T) {
 			}
 			f.request("POST", "/v1/me/checkout", "{}", 409)
 		} else {
+			if _, e := svc.Manage(ctx, u, "pause", ""); e != nil {
+				t.Fatal(e)
+			}
 			f.request("POST", "/v1/me/subscription/resume", "", 409)
 			if _, e := svc.Manage(ctx, u, "uncancel", ""); e != data.ErrEditConflict {
 				t.Fatal(e)

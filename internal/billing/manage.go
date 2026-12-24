@@ -50,6 +50,11 @@ func (s Service) Manage(ctx context.Context, u *data.User, action, id string) (a
 		}
 		err = s.call(ctx, "POST", base+"/portal-sessions", map[string]any{"subscription_ids": []string{sub}}, &response)
 		return response.Data.URLs.General.Overview, err
+	case "pause":
+		if status != "active" {
+			return nil, data.ErrEditConflict
+		}
+		err = s.call(ctx, "POST", path+"/pause", map[string]string{"effective_from": "next_billing_period"}, nil)
 	case "resume":
 		if status != "paused" {
 			return nil, data.ErrEditConflict

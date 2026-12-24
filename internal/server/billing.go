@@ -135,15 +135,18 @@ func (a *application) billing(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	pause := r.URL.Path == "/v1/me/subscription/pause"
 	resume := r.URL.Path == "/v1/me/subscription/resume"
 	uncancel := r.URL.Path == "/v1/me/subscription/uncancel"
-	if (resume || uncancel || r.Method == "PUT" || r.Method == "DELETE") && !a.reconfirm(w, r, u, "") {
+	if (pause || resume || uncancel || r.Method == "PUT" || r.Method == "DELETE") && !a.reconfirm(w, r, u, "") {
 		return
 	}
 	if r.URL.Path != "/v1/me/checkout" {
 		action := "payments"
 		invoice := httprouter.ParamsFromContext(r.Context()).ByName("invoice")
 		switch {
+		case pause:
+			action = "pause"
 		case resume:
 			action = "resume"
 		case uncancel:
