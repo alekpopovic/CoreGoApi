@@ -297,7 +297,25 @@ Use the read-only permissions `admin:reports`, `admin:operations` and `admin:aud
 
 The panel supports English and Serbian Latin. Select 1–50 other accounts to lock, unlock or revoke sessions in one transaction. PUT `/v1/admin/console/bulk` accepts `ids` and `action` set to `lock`, `unlock` or `revoke`. Duplicate, missing or deleted targets roll back the entire operation. GET `/v1/admin/console/configuration` shows plan limits, coupons and feature changes with actor and previous values. Audit retention applies to this history. The subscription view includes occupied seats and filters by status, tier and ID. The queue views show attempts, deadlines and failure categories. Service health reports database and Redis availability, SMTP TCP reachability and how recently Paddle synchronization completed. The endpoint view and `corego_route_slow_sql_total` report operations lasting at least 500 ms by normalized route. No SQL parameters or request identifiers appear in metric labels.
 
-Monthly payments are grouped by currency and last transaction update month in UTC for the last 12 months. Gross, approved local refunds and net are in minor units. Net excludes processor fees. Approved refunds use the actual adjustment total when provided, with the original requested amount as a fallback. Tax, fees and original provider earnings are reported separately. Missing totals yield null fields and an incomplete count. Treat these as operational estimates. CSV export follows every page of the selected filter and escapes spreadsheet formulas. Records can change during an export.
+The Growth chart shows monthly registrations over the current and previous eleven UTC months. The Monthly payments view charts gross payments separately for each currency. The monthly and subscription views accept inclusive UTC dates in `from` and `to` as `YYYY-MM-DD`. Subscription dates refer to the latest provider event. Each administrator can save up to 20 private filters by label. Reusing a label replaces its settings. GET `/v1/admin/console/filters` lists them. PUT to the same route with `action` set to `save` or `remove` and a `filter` object containing the label. For example, to save a view of active Business subscriptions, send the following body.
+
+```json
+{
+  "action": "save",
+  "filter": {
+    "label": "Active Business",
+    "section": "subscriptions",
+    "state": "active",
+    "q": "business"
+  }
+}
+```
+
+Open account details to review roles, active session count, ten recent login times and up to twenty recent audit events. Organization details show resource usage and limits for the selected team. These views require full administrator access. They are also available through GET `/v1/admin/console/account?q=USER_ID` and GET `/v1/admin/console/capacity?q=ORG_ID`.
+
+Monthly payments are grouped by currency and last transaction update month in UTC for the last 12 months. Gross, approved local refunds and net are in minor units. Net excludes processor fees. Approved refunds use the actual adjustment total when provided, with the original requested amount as a fallback. Tax, fees and original provider earnings are reported separately. Missing totals yield null fields and an incomplete count. Treat these as operational estimates.
+
+CSV export follows all pages of the selected filter. A browser worker formats rows and escapes spreadsheet formulas while the panel displays progress. Keep the tab open until the download starts. Cancel the export to discard the pending file. Data can change as pages are retrieved.
 
 Use the Coupons view or PUT `/v1/admin/console/coupons` with `code`, `discount` and `enabled` to map a local code to an existing Paddle Sandbox discount. Codes are case-insensitive. A disabled local mapping overrides a matching environment coupon. Paddle enforces the discount's terms.
 
@@ -309,11 +327,12 @@ The API retries pending verified Paddle events up to eight times with exponentia
 
 ## Developer tools
 
-- Run `make test-all` for local checks, race detection, full coverage, SDK generation, browser tests, Docker smoke tests, one million movie rows and the one-hour load profile. Set `SKIP_SOAK=1` to run the shorter suite when endurance testing is scheduled separately. The identity tests reuse or start the local identity service on port 8180.
+- Run `make test-all` for local checks, race detection, full coverage, SDK generation, browser tests, Docker smoke tests, the movie and account scale checks, service interruptions and the one-hour load profile. Set `SKIP_SOAK=1` to run the shorter suite when endurance testing is scheduled separately. The identity tests reuse or start the local identity service on port 8180.
 - Run `make load-million` for a standalone test with disposable PostgreSQL 16. Both cursor and page reads use eight concurrent workers and 200 requests per mode. The unfiltered page count comes from a transactionally maintained total. Filtered searches keep exact query-specific counts.
-
-- Run `make load-accounts` for isolated registration and login traffic on two API replicas with two worker processes, PostgreSQL, Redis and Mailpit. This test uses local subscription fixtures on a network without external access.
-- Run `make sdk-test` for an authenticated subscription request against a loopback fixture in Go, Python, JavaScript and TypeScript. It requires Python venv support. CI and release builds run this check.
+- Run `make verify-migrations` to check migration file pairs, upgrade a populated version 56 database, roll it back and upgrade it again. This also restores a backup to a second disposable database, compares schema, data and sequences, then exercises the seat count function and plan history trigger.
+- Run `make load-users` to create one million accounts and 250,000 subscriptions on isolated PostgreSQL 16. Eight workers share 200 account page reads and 200 subscription page reads. Results report p95 and p99 of dashboard model reads, excluding HTTP and network overhead to the API.
+- Run `make load-accounts` for isolated registration and login traffic on two API replicas with two worker processes, PostgreSQL, Redis and Mailpit. This test uses local subscription fixtures on a network without external access. It stops one API during writes, interrupts Redis and PostgreSQL separately, retries with the same idempotency keys and verifies the final row count.
+- Run `make sdk-test` for generated Go, Python, JavaScript and TypeScript clients against a loopback fixture. The suite checks authenticated checkout, previews, immediate and scheduled changes, seat updates, pause, resume, cancellation, plan history, payments and portal access. It requires Python venv support. CI and release builds run this check.
 - Run `make sdk` with Docker, Node.js, Python and Go to generate Go, Python, JavaScript, Postman and HTML files in `tmp/sdk` and TypeScript in `tmp/client`. Use the development-only `/docs` playground for interactive requests. API routes use `/v1`. Pull requests check the contract against the base branch. Tagged releases attach SDK archives.
 - Run `scripts/corego` for CLI usage. Configure `COREGO_URL` and provide a short-lived `COREGO_TOKEN` through the environment for administrator commands. Use `scripts/corego list queue` to inspect pending work.
 - Run `make browser` to exercise the panel and passkey authentication in Chromium. Run `ISOLATED_LOAD=smoke make docker-build smoke` for a temporary API, PostgreSQL, Mailpit, backup restore and authenticated k6 requests. Other profiles are `load`, `stress` and `soak` (one hour). Only the isolated load container disables rate limiting. The manual GitHub workflow runs the same profiles.
