@@ -41,6 +41,11 @@ func (a *application) adminSection(w http.ResponseWriter, r *http.Request) {
 	section := httprouter.ParamsFromContext(r.Context()).ByName("section")
 	ctx := r.Context()
 	if r.Method == "GET" {
+		if section == "filters" {
+			rows, e := a.models.Filters(ctx, a.contextGetUser(r).ID)
+			a.respond(w, r, 200, envelope{"rows": rows}, e)
+			return
+		}
 		if section == "account" || section == "capacity" {
 			id, e := strconv.ParseInt(r.URL.Query().Get("q"), 10, 64)
 			if id < 1 || e != nil {
@@ -88,7 +93,8 @@ func (a *application) adminSection(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		qs := r.URL.Query()
-		if len(qs.Get("q")) > 120 || len(qs.Get("state")) > 32 || len(qs.Get("after_subscription")) > 128 {
+		filter := data.AdminFilter{Query: qs.Get("q"), State: qs.Get("state"), From: qs.Get("from"), To: qs.Get("to")}
+		if !filter.Valid() || len(qs.Get("after_subscription")) > 128 {
 			a.errorResponse(w, r, 422, "filter is too long")
 			return
 		}
@@ -101,11 +107,12 @@ func (a *application) adminSection(w http.ResponseWriter, r *http.Request) {
 			}
 			after = n
 		}
-		rows, e := a.models.AdminRows(ctx, section, qs.Get("q"), qs.Get("state"), after, qs.Get("after_subscription"))
+		rows, e := a.models.AdminRows(ctx, section, qs.Get("q"), qs.Get("state"), after, qs.Get("after_subscription"), filter)
 		a.respond(w, r, 200, envelope{"rows": rows}, e)
 		return
 	}
 	var input struct {
+		Filter          data.AdminFilter
 		IDs             []int64
 		Action          string
 		Code, Discount  string
@@ -126,6 +133,22 @@ func (a *application) adminSection(w http.ResponseWriter, r *http.Request) {
 		return a.models.Configure(ctx, a.contextGetUser(r).ID, apply)
 	}
 	switch section {
+	case "filters":
+		f := input.Filter
+		if !f.Valid() || strings.TrimSpace(f.Label) == "" || (input.Action != "save" && input.Action != "remove") {
+			a.errorResponse(w, r, 422, "invalid filter")
+			return
+		}
+		if input.Action == "save" {
+			switch f.Section {
+			case "subscriptions", "monthly", "organizations", "queue", "deliveries", "coupons", "users":
+			default:
+				a.errorResponse(w, r, 422, "unsupported filter")
+				return
+			}
+		}
+		a.respond(w, r, 200, envelope{"message": "updated"}, a.models.SaveFilter(ctx, a.contextGetUser(r).ID, f, input.Action == "remove"))
+		return
 	case "review":
 		if !a.configuration.Features["billing"] {
 			a.notFoundResponse(w, r)

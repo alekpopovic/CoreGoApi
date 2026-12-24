@@ -35,7 +35,7 @@ func (m Models) Control(ctx context.Context, action, name string, id int64, enab
 	}
 	return e
 }
-func (m Models) AdminRows(ctx context.Context, section, search, state string, after int64, lastSubscription string) (json.RawMessage, error) {
+func (m Models) AdminRows(ctx context.Context, section, search, state string, after int64, lastSubscription string, f AdminFilter) (json.RawMessage, error) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	var q string
@@ -85,9 +85,11 @@ func (m Models) AdminRows(ctx context.Context, section, search, state string, af
 		q = `SELECT s.id,s.user_id,s.organization,s.status,s.tier,s.valid_until,s.grace_until,s.seats,
  CASE WHEN s.organization=0 THEN 1 ELSE (SELECT count(*) FROM members WHERE org_id=s.organization) END AS used_seats
  FROM subscriptions s WHERE (s.user_id>$1 OR ($2::text<>'' AND s.user_id=$1 AND s.id>$2))
+ AND (nullif($5,'')::date IS NULL OR s.occurred_at>=nullif($5,'')::date::timestamp AT TIME ZONE 'UTC')
+ AND (nullif($6,'')::date IS NULL OR s.occurred_at<(nullif($6,'')::date+1)::timestamp AT TIME ZONE 'UTC')
  AND ($3='' OR s.status=$3) AND ($4='' OR s.id ILIKE '%'||$4||'%' OR s.tier ILIKE '%'||$4||'%' OR s.organization::text=$4 OR s.user_id::text=$4)
  ORDER BY s.user_id,s.id LIMIT 50`
-		args = append(args, lastSubscription, state, search)
+		args = append(args, lastSubscription, state, search, f.From, f.To)
 	case "growth":
 		q = `WITH period AS (SELECT date_trunc('month',now() AT TIME ZONE 'UTC') AS last_month),
   registrations AS (SELECT date_trunc('month',created_at AT TIME ZONE 'UTC') AS month,count(*) AS signups
@@ -103,6 +105,8 @@ func (m Models) AdminRows(ctx context.Context, section, search, state string, af
  FROM payments p
  WHERE p.status='completed' AND p.total ~ '^[0-9]+$'
  AND p.updated_at >= (date_trunc('month',now() AT TIME ZONE 'UTC')-interval '11 months') AT TIME ZONE 'UTC'
+ AND (nullif($2,'')::date IS NULL OR p.updated_at>=nullif($2,'')::date::timestamp AT TIME ZONE 'UTC')
+ AND (nullif($3,'')::date IS NULL OR p.updated_at<(nullif($3,'')::date+1)::timestamp AT TIME ZONE 'UTC')
  AND p.updated_at <= now() AND ($1='' OR p.currency=upper($1)))
  SELECT month,currency,count(*) AS payments,sum(gross)::text AS gross_minor,sum(refunded)::text AS refunded_minor,
  sum(gross-refunded)::text AS net_minor,
@@ -111,7 +115,7 @@ func (m Models) AdminRows(ctx context.Context, section, search, state string, af
  CASE WHEN count(earnings_minor)=count(*) THEN sum(earnings_minor)::text END AS earnings_minor,
  count(*) FILTER(WHERE fee_minor IS NULL OR tax_minor IS NULL OR earnings_minor IS NULL) AS incomplete
  FROM totals GROUP BY month,currency ORDER BY currency,month`
-		args = []any{search}
+		args = []any{search, f.From, f.To}
 	case "refunds":
 		q = "SELECT p.id,p.total,p.currency,r.state,r.adjustment,coalesce((SELECT sum(coalesce(actual_minor,amount_minor,p.total::numeric)) FROM refund_requests WHERE payment=p.id AND state='approved'),0)::text AS refunded_minor FROM payments p LEFT JOIN LATERAL (SELECT state,adjustment FROM refund_requests WHERE payment=p.id ORDER BY id DESC LIMIT 1) r ON true WHERE p.status='completed' AND ($1='' OR p.id<$1) ORDER BY p.id DESC LIMIT 50"
 		args = []any{lastSubscription}

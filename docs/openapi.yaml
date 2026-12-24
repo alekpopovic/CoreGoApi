@@ -144,7 +144,7 @@ paths:
   /v1/admin/console/{section}:
     put:
       operationId: consoleUpdate
-      description: Use review with name from the review queue to recheck a payment, refund or plan through Paddle without resubmitting a mutation. Use bulk with ids (1 to 50 unique account IDs excluding self) and action lock, unlock or revoke. Changes are atomic and revoke sessions. Save a local sandbox coupon mapping in coupons using code, discount (Paddle discount ID) and enabled. Only one pending refund per payment. Use a new Idempotency-Key for each additional partial refund. Pass a Paddle transaction item ID in item and a positive integer in amount to request a partial refund.
+      description: Use filters with action save or remove and a filter object containing label, section, q, state, from and to. Labels are private to the administrator. Use review with name from the review queue to recheck a payment, refund or plan through Paddle without resubmitting a mutation. Use bulk with ids (1 to 50 unique account IDs excluding self) and action lock, unlock or revoke. Changes are atomic and revoke sessions. Save a local sandbox coupon mapping in coupons using code, discount (Paddle discount ID) and enabled. Only one pending refund per payment. Use a new Idempotency-Key for each additional partial refund. Pass a Paddle transaction item ID in item and a positive integer in amount to request a partial refund.
       summary: Request a sandbox refund with payment and reason (add item and amount in minor units for a partial refund), retry a pending Paddle event by ID, activate a user, update a feature, organization or plan limits, or revoke a session or key by owner and ID
       security: [{Bearer: []}]
       parameters:
@@ -165,13 +165,15 @@ paths:
         default: {$ref: '#/components/responses/Error'}
     get:
       operationId: consoleView
-      description: For administrators, account and capacity take a positive user or organization ID in q and return recent account activity or scoped resource usage. The growth section returns monthly registration counts for the last 12 UTC months including the current month. The review section lists outstanding payments, plan changes and refund requests after 30 minutes. Page using after_subscription. The access section returns administrator and sections for the current operator. Read-only roles may grant admin:reports, admin:operations or admin:audit for selected sections. Monthly reports group completed payments by last update month in UTC and currency. Amounts are minor units. Net subtracts approved refunds and excludes fees. Tax, fees and original earnings are null for incomplete months. Filter monthly by currency, subscriptions by tier or ID and queues by kind with q. The health section reports SMTP TCP reachability and Paddle sync freshness.
+      description: The filters section lists up to 20 saved filters for the current administrator. Monthly and subscriptions accept an inclusive UTC date range. For administrators, account and capacity take a positive user or organization ID in q and return recent account activity or scoped resource usage. The growth section returns monthly registration counts for the last 12 UTC months including the current month. The review section lists outstanding payments, plan changes and refund requests after 30 minutes. Page using after_subscription. The access section returns administrator and sections for the current operator. Read-only roles may grant admin:reports, admin:operations or admin:audit for selected sections. Monthly reports group completed payments by last update month in UTC and currency. Amounts are minor units. Net subtracts approved refunds and excludes fees. Tax, fees and original earnings are null for incomplete months. Filter monthly by currency, subscriptions by tier or ID and queues by kind with q. The health section reports SMTP TCP reachability and Paddle sync freshness.
       summary: Inspect configuration history, monthly, health, deliveries, coupons, security events, endpoints, recurring revenue, churn, refunds, webhooks, users, sessions, keys, queue, permissions, errors, organizations, audit, roles, subscriptions, revenue, plans, performance or features
       security: [{Bearer: []}]
       parameters:
       - {name: after, in: query, schema: {type: integer, minimum: 0}}
       - {name: q, in: query, schema: {type: string}}
       - {name: state, in: query, schema: {type: string, enum: [active, pending, locked, deleted, trialing, canceled, past_due, paused, failed, retrying, duplicate_trial]}}
+      - {name: from, in: query, schema: {type: string, format: date}}
+      - {name: to, in: query, schema: {type: string, format: date}}
       - {name: after_subscription, in: query, description: Last subscription ID paired with the user ID in after, schema: {type: string}}
       - {name: section, in: path, required: true, schema: {type: string}}
       responses:
