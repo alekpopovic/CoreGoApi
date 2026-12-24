@@ -14,7 +14,12 @@ func (m Models) QueueReminders(ctx context.Context) error {
  SELECT user_id,'trial_ending' AS kind,'trial:'||id||':'||extract(epoch FROM valid_until)::text AS marker,
  'Your trial ends within 72 hours. Review your subscription before renewal.' AS en,
  'Probni period ističe u naredna 72 sata. Proverite pretplatu pre obnove.' AS sr
- FROM subscriptions WHERE status='trialing' AND valid_until>now() AND valid_until<=now()+interval '72 hours'
+ FROM subscriptions WHERE status='trialing' AND valid_until>now() AND valid_until<=now()+interval '72 hours' AND valid_until>now()+interval '24 hours'
+ UNION ALL SELECT s.user_id,'trial_ending','trial24:'||s.id||':'||extract(epoch FROM s.valid_until)::text,
+ 'Your '||s.tier||' trial ends at '||to_char(s.valid_until AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI')||' UTC. Review renewal in the billing portal.',
+ 'Proba za '||s.tier||' ističe '||to_char(s.valid_until AT TIME ZONE 'UTC','DD.MM.YYYY HH24:MI')||' UTC. Proverite obnovu na portalu.'
+ FROM subscriptions s WHERE status='trialing' AND valid_until>now() AND valid_until<=now()+interval '24 hours'
+ AND NOT EXISTS(SELECT FROM notices WHERE dedup='trial:'||s.id||':'||extract(epoch FROM s.valid_until)::text AND created_at>now()-interval '12 hours')
  UNION ALL SELECT b.user_id,'payment_failed','failed:'||p.id,
  'Payment failed. Check your payment method in the billing portal.',
  'Uplata nije uspela. Proverite način plaćanja na portalu.'
