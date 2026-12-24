@@ -76,6 +76,17 @@ func (a *application) billing(w http.ResponseWriter, r *http.Request) {
 		}
 		var err error
 		s.SkipTrial = preview || input.SkipTrial || r.Method == "PUT"
+		if input.Coupon != "" {
+			discount, found, e := a.models.Coupon(r.Context(), input.Coupon)
+			if e != nil {
+				a.serverErrorResponse(w, r, e)
+				return
+			}
+			if found {
+				s.Config.Coupon = input.Coupon
+				s.Config.Discount = discount
+			}
+		}
 		s, err = s.Select(input.Plan, input.Coupon)
 		if input.Seats != nil {
 			s.Seats = *input.Seats

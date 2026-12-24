@@ -82,6 +82,7 @@ func (a *application) adminSection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input struct {
+		Code, Discount  string
 		Payment, Reason string
 		Item            string
 		Amount          int64
@@ -96,6 +97,25 @@ func (a *application) adminSection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch section {
+	case "coupons":
+		if !a.configuration.Features["billing"] {
+			a.notFoundResponse(w, r)
+			return
+		}
+		if input.Enabled == nil {
+			a.errorResponse(w, r, 422, "enabled required")
+			return
+		}
+		if !a.reconfirm(w, r, a.contextGetUser(r), "") {
+			return
+		}
+		err := a.models.SaveCoupon(ctx, input.Code, input.Discount, *input.Enabled)
+		if err == data.ErrCoupon {
+			a.errorResponse(w, r, 422, err.Error())
+			return
+		}
+		a.respond(w, r, 200, envelope{"message": "saved"}, err)
+		return
 	case "refunds":
 		if !a.configuration.Features["billing"] {
 			a.notFoundResponse(w, r)
