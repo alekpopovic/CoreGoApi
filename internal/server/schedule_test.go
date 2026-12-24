@@ -86,4 +86,28 @@ func TestPaddlePlanScheduling(t *testing.T) {
 		t.Fatal("duplicate sync", err)
 	}
 	f.request("PUT", base+"/auto-seats"+q, `{"enabled":false}`, 200)
+
+	f.request("PUT", base+q, body, 200)
+	if _, err := f.models.DB.ExecContext(ctx, "UPDATE plan_changes SET due=now() WHERE subscription_id='sub_schedule'"); err != nil {
+		t.Fatal(err)
+	}
+	svc.Transport = sandboxTransport(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 422, Body: http.NoBody}, nil
+	})
+	if err := svc.Dispatch(ctx); err != billing.ErrProvider {
+		t.Fatal("rejected change", err)
+	}
+	f.request("DELETE", base+"/schedule"+q, "", 200)
+	svc.Organization = org
+	svc.ByMember = true
+	svc.Config.Price = "pri_business"
+	svc.Seats = 9999
+	if err := svc.Schedule(ctx, u, "business", now.Add(time.Hour)); err != billing.ErrSeats {
+		t.Fatal("over capacity", err)
+	}
+	svc.ByMember = false
+	svc.Organization = 0
+	if err := svc.Schedule(ctx, u, "monthly", now.Add(time.Hour)); err != data.ErrRecordNotFound {
+		t.Fatal("no subscription", err)
+	}
 }

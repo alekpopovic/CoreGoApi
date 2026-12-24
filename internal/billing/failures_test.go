@@ -130,3 +130,19 @@ func TestProviderRequestValidation(t *testing.T) {
 		t.Fatal("redirect followed on write")
 	}
 }
+
+func TestInboxUnavailable(t *testing.T) {
+	db, err := sql.Open("postgres", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s := Service{Models: data.NewModels(db)}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	s.RetryEvents(t.Context(), log)
+	if err := s.Dispatch(t.Context()); err == nil {
+		t.Fatal("expected database failure")
+	}
+}

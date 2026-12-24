@@ -151,6 +151,9 @@ func (s Service) Manage(ctx context.Context, u *data.User, action, id string) (a
 	default:
 		return nil, ErrPlan
 	}
+	if errors.Is(err, errRejected) {
+		return nil, ErrProvider
+	}
 	return "submitted", err
 }
 

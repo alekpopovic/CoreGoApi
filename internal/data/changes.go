@@ -92,3 +92,12 @@ func (m Models) DueChange(ctx context.Context) (c PlanChange, err error) {
 	}
 	return
 }
+
+// RejectChange only marks a definite provider rejection. Unknown outcomes stay
+// submitted so a timeout cannot cause an automatic second billing request.
+func (m Models) RejectChange(ctx context.Context, c PlanChange) error {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	_, e := m.DB.ExecContext(ctx, "UPDATE plan_changes SET state='failed' WHERE subscription_id=$1 AND state='submitted' AND price=$2 AND seats=$3", c.Sub, c.Price, c.Seats)
+	return e
+}

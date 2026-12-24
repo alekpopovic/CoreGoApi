@@ -44,7 +44,7 @@ func (s Service) once(ctx context.Context, method, path string, input, out any) 
 	if method == "GET" && res.StatusCode >= 500 {
 		return errTransient
 	}
-	if path == "/adjustments" && method == "POST" {
+	if (path == "/adjustments" && method == "POST") || (method == "PATCH" && strings.HasPrefix(path, "/subscriptions/") && !strings.HasSuffix(path, "/preview")) {
 		switch res.StatusCode {
 		case 400, 401, 403, 404, 422:
 			return errRejected
