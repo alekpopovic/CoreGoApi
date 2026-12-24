@@ -18,7 +18,9 @@ export TEST_DB_DSN="postgres://postgres:local_test@$(docker port "$db" 5432/tcp)
 # Keep background workers away from the HTTP tests' queue fixtures.
 docker exec "$db" createdb -U postgres worker_tests
 export TEST_WORKER_DSN="${TEST_DB_DSN%/postgres\?*}/worker_tests?sslmode=disable"
-go test -count=1 -race "$@" ./...
+# Full race and coverage instrumentation with real password hashing can
+# exceed Go's ten-minute package timeout on shared CI runners.
+go test -count=1 -race -timeout=18m "$@" ./...
 for ((i=${#files[@]}-1; i>=0; i--)); do apply_sql "${files[i]}"; done
 export GO_API_DB_DSN="$TEST_DB_DSN" GO_API_HOME="$PWD"
 go run ./cmd/migrate up
