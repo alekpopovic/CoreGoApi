@@ -78,3 +78,26 @@ unset 'ids[3]'
 wait "$loadpid"
 [[ $(docker exec "$db" psql -U postgres -Atc 'SELECT count(*) FROM movies') == 80 ]]
 echo 'Killing one API during active retries preserved 80 unique writes'
+
+# With mandatory Redis rate limiting, the API must decline writes during an outage.
+start_replica guarded "${opts[@]}" -e REDIS_URL=redis://cache:6379 -e EXTERNAL_WORKER=true "$image" -limiter-rps=50 -limiter-burst=100
+guarded=${ids[-1]}
+wait_ready(){
+ for i in {1..25};do
+  if docker exec "$guarded" /app/probe >/dev/null 2>&1;then return;fi
+  sleep 1
+ done
+ return 1
+}
+wait_ready
+for service in redis postgres; do
+ if [[ "$service" == redis ]];then paused=$cache;else paused=$db;fi
+ docker pause "$paused" >/dev/null
+ check_writes "$service-down"
+ docker unpause "$paused" >/dev/null
+ paused=
+ wait_ready
+ check_writes "$service-up"
+done
+[[ $(docker exec "$db" psql -U postgres -Atc 'SELECT count(*) FROM movies') == 82 ]]
+echo 'Redis and PostgreSQL outages recovered without duplicate movies'

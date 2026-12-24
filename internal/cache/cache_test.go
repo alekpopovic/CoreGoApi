@@ -3,6 +3,7 @@ package cache
 import (
 	"api.codepop.co.rs/internal/data"
 	"crypto/rand"
+	"net"
 	"os"
 	"testing"
 	"time"
@@ -54,5 +55,17 @@ func TestInvalidation(t *testing.T) {
 	_ = s.Close()
 	if _, k := s.MoviePage(ctx, query); k != "" {
 		t.Fatal("cache outage")
+	}
+}
+
+func TestUnresponsiveCache(t *testing.T) {
+	l, e := net.Listen("tcp", "127.0.0.1:0")
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer func() { _ = l.Close() }()
+	start := time.Now()
+	if _, err := Open("redis://" + l.Addr().String()); err == nil || time.Since(start) > 4*time.Second {
+		t.Fatal("redis handshake did not respect deadline")
 	}
 }

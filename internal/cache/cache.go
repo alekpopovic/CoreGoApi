@@ -13,6 +13,18 @@ func Open(url string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Bound socket I/O even if a peer accepts connections but stops responding.
+	opts.ContextTimeoutEnabled = true
+	opts.MaxRetries = -1
+	if opts.ReadTimeout <= 0 || opts.ReadTimeout > time.Second {
+		opts.ReadTimeout = time.Second
+	}
+	if opts.WriteTimeout <= 0 || opts.WriteTimeout > time.Second {
+		opts.WriteTimeout = time.Second
+	}
+	if opts.DialTimeout <= 0 || opts.DialTimeout > time.Second {
+		opts.DialTimeout = time.Second
+	}
 	c := redis.NewClient(opts)
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
@@ -30,6 +42,8 @@ return n
 `)
 
 func (s *Store) Allow(ctx context.Context, key string, max int, window time.Duration) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
 	n, err := limit.Run(ctx, s, []string{"corego:limit:" + key}, window.Milliseconds()).Int()
 	return n <= max, err
 }
