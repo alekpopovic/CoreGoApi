@@ -2682,7 +2682,7 @@ paths:
       responses:
         '200': {description: Empty response body}
         '503':
-          description: Database unavailable
+          description: Database or required Redis rate limiter unavailable
       operationId: getReadyz
   /metrics:
     get:

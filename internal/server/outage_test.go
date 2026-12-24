@@ -50,3 +50,25 @@ func TestRedisOutageFailsClosed(t *testing.T) {
 		t.Error(w.Code)
 	}
 }
+func TestRedisReadiness(t *testing.T) {
+	f := setup(t)
+	f.cache = &cache.Store{Client: redis.NewClient(&redis.Options{})}
+	_ = f.cache.Close()
+	f.configuration.Limiter.Enabled = true
+	f.configuration.Limiter.RPS = 2
+	f.configuration.Limiter.Burst = 10
+	h := f.routes()
+	for p, code := range map[string]int{"/readyz": 503, "/livez": 200, "/v1/movies": 503} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", p, nil))
+		if w.Code != code {
+			t.Fatal(p, w.Code)
+		}
+	}
+	f.configuration.Limiter.Enabled = false
+	w := httptest.NewRecorder()
+	f.routes().ServeHTTP(w, httptest.NewRequest("GET", "/readyz", nil))
+	if w.Code != 200 {
+		t.Fatal("optional cache affected readiness")
+	}
+}

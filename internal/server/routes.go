@@ -117,7 +117,8 @@ func (app *application) routes() http.Handler {
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), time.Second)
 		defer cancel()
-		if app.models.DB == nil || app.models.DB.PingContext(ctx) != nil {
+		if app.models.DB == nil || app.models.DB.PingContext(ctx) != nil ||
+			(app.configuration.Limiter.Enabled && app.cache != nil && app.cache.Ping(ctx).Err() != nil) {
 			w.WriteHeader(503)
 			return
 		}

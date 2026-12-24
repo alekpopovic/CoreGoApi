@@ -131,7 +131,7 @@ Provide a stable, randomly generated 32-byte key encoded as standard base64 in `
 
 ## Operations
 
-- Probe `GET /livez` for process liveness and `GET /readyz` for a PostgreSQL ping with a one-second deadline.
+- Probe `GET /livez` for process liveness and `GET /readyz` for PostgreSQL and, when used for rate limiting, Redis with a shared one-second deadline.
 - Set `GO_API_METRICS_TOKEN` to enable Prometheus scraping at `/metrics`. Supply it as a bearer token and restrict access at the network boundary.
 - The API emits JSON request and audit logs to stdout with request IDs. Queries over 500 ms are logged without SQL text or arguments.
 - PostgreSQL stores mail jobs with a two-minute lease. A worker sends up to five attempts per job, each with up to three SMTP attempts. Delivery is at least once and duplicates are possible. Tokens are generated at delivery time. Superseded jobs are discarded. Monitor logs for exhausted attempts. Expired tokens are removed hourly.
