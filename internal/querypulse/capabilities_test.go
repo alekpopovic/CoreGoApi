@@ -113,7 +113,7 @@ func TestStatementCapabilities(t *testing.T) {
 	flags := func(s driver.Stmt) [4]bool {
 		_, e := s.(exec)
 		_, q := s.(query)
-		_, c := s.(driver.ColumnConverter)
+		_, c := s.(columnConversion)
 		_, n := s.(check)
 		return [4]bool{e, q, c, n}
 	}
@@ -188,7 +188,7 @@ func TestStatementCapabilities(t *testing.T) {
 		}{},
 	} {
 		w := wrapStmt(s, "test", Options{})
-		if converter, ok := w.(driver.ColumnConverter); ok && converter.ColumnConverter(0) != driver.Bool {
+		if converter, ok := w.(columnConversion); ok && converter.ColumnConverter(0) != driver.Bool {
 			t.Error("column conversion not delegated")
 		}
 		if flags(s) != flags(w) || w.NumInput() != 1 {
