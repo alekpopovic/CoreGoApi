@@ -217,7 +217,7 @@ async function users(session){
  if(!after)row('users',tr('No matching accounts'));
  el('more').hidden=page.length<50;
 }
-let cursor=0,revision=0;
+let cursor=0,revision=0,administrator=false;
 function displayValue(key,value){
  if(value==null)return '—';
  if(typeof value==='object')return JSON.stringify(value);
@@ -285,7 +285,7 @@ async function inspect(session,append=false){
  if(view==='refunds'&&(!entry.state||['rejected_request','rejected'].includes(entry.state))&&Number(entry.refunded_minor)===0)item.append(button('Full refund',key=>{
  const reason=prompt(tr('Refund reason'));if(reason)return change(key,'console/refunds','PUT',{payment:entry.id,reason},tr('Request a full sandbox refund for')+' '+entry.id);
  }));
- if(view==='webhooks'&&!entry.processed_at)item.append(button(tr('Retry'),key=>change(key,'console/webhooks','PUT',{id:entry.id},tr('Retry event')+' #'+entry.id)));
+ if(administrator&&view==='webhooks'&&!entry.processed_at)item.append(button(tr('Retry'),key=>change(key,'console/webhooks','PUT',{id:entry.id},tr('Retry event')+' #'+entry.id)));
  if(['sessions','keys'].includes(view))item.append(button('Revoke',key=>change(key,'console/'+view,'PUT',{owner:entry.user_id,id:entry.id},tr('Revoke')+' '+tr(view)+' #'+entry.id)));
  if(view==='plans')item.append(button('Edit limits',key=>{
  const limits={...entry};
@@ -318,7 +318,23 @@ for(const button of document.querySelectorAll('[data-action]'))button.onclick=()
  return change(key,'console/bulk','PUT',{ids,action:button.dataset.action},button.textContent+' · '+ids.join(', '));
 });
 el('search').onclick=()=>{after=0;run(users)};
+async function openPanel(session){
+ const access=await api('console/access');
+ if(session!==token)return;
+ administrator=access.administrator;
+ const menu=el('section');
+ for(const option of menu.options)option.hidden=!administrator&&!access.sections.includes(option.value);
+ menu.value=Array.from(menu.options).find(o=>!o.hidden).value;
+ filters();
+ for(const item of [document.querySelector('.stats'),el('failures').closest('section'),el('users').closest('section')])item.hidden=!administrator;
+ await refresh(session);
+}
 async function refresh(session){
+ if(!administrator){
+ await inspect(session);if(session!==token)return;
+ el('login').hidden=true;for(const id of ['panel','lock','refresh'])el(id).hidden=false;
+ el('stamp').textContent=tr('Updated')+' '+new Date().toLocaleTimeString(document.documentElement.lang);return
+ }
  const s=(await api('overview')).summary;
  if(session!==token)return;
  for(const k of ['accounts','organizations','pending','active','trialing'])el(k).textContent=s[k];
@@ -333,7 +349,7 @@ async function refresh(session){
  el('stamp').textContent=tr('Updated')+' '+new Date().toLocaleTimeString(document.documentElement.lang);
  el('login').hidden=true;for(const id of ['panel','lock','refresh'])el(id).hidden=false;
 }
-el('login').onsubmit=e=>{e.preventDefault();token=el('access').value.trim();el('access').value='';run(refresh)};
+el('login').onsubmit=e=>{e.preventDefault();token=el('access').value.trim();el('access').value='';run(openPanel)};
 el('lock').onclick=lock;el('refresh').onclick=()=>run(refresh);el('more').onclick=()=>run(users);
 setInterval(()=>{if(token&&!document.hidden&&!el('panel').hidden&&el('section').value==='performance')run(inspect)},15000);
 window.addEventListener('pagehide',lock);

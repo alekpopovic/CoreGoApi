@@ -15,6 +15,10 @@ func TestOperatorAccess(t *testing.T) {
 		if e := f.models.Permissions.AddForUser(t.Context(), id, tc.code); e != nil {
 			t.Fatal(e)
 		}
+		access := f.request("GET", path+"access", "", 200)
+		if access["administrator"] != false || len(access["sections"].([]any)) < 4 {
+			t.Fatal("operator scope")
+		}
 		f.request("GET", path+tc.path, "", 200)
 		f.request("GET", path+"users", "", 403)
 		f.request("PUT", path+"feature", "{}", 403)
