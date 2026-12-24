@@ -37,6 +37,10 @@ func (m Models) ScopedSubscription(ctx context.Context, id, org int64) (Subscrip
 
 // Reserve one checkout per account. Provider calls run outside the transaction.
 func (m Models) ReserveCheckout(ctx context.Context, u *User, selection string, org int64, trial ...bool) (ref, link, attempt string, err error) {
+	return m.ReserveSeats(ctx, u, selection, org, 0, len(trial) > 0 && trial[0])
+}
+
+func (m Models) ReserveSeats(ctx context.Context, u *User, selection string, org int64, seats int, trial bool) (ref, link, attempt string, err error) {
 	err = m.Transaction(ctx, func(tx Models) error {
 		if e := tx.Users.Lock(ctx, u); e != nil {
 			return e
@@ -60,13 +64,23 @@ func (m Models) ReserveCheckout(ctx context.Context, u *User, selection string, 
 		if e != nil {
 			return e
 		}
-		if len(trial) > 0 && trial[0] {
+		if trial {
 			var used bool
 			if e = db.QueryRowContext(ctx, "SELECT EXISTS(SELECT FROM trial_claims WHERE organization=$1)", org).Scan(&used); e != nil {
 				return e
 			}
 			if used {
 				return ErrTrialUsed
+			}
+		}
+		// Recheck under the same organization lock used by invite acceptance.
+		if seats > 0 {
+			var count int
+			if e = db.QueryRowContext(ctx, "SELECT count(*) FROM members WHERE org_id=$1", org).Scan(&count); e != nil {
+				return e
+			}
+			if count > seats {
+				return ErrEditConflict
 			}
 		}
 		if s.Pro || s.Status == "past_due" || s.Status == "paused" {
@@ -82,7 +96,7 @@ func (m Models) ReserveCheckout(ctx context.Context, u *User, selection string, 
 		link = ""
 		_, e = db.ExecContext(ctx, "UPDATE billing_accounts SET attempt=$2,selection=$3,checkout_url=NULL,reserved_until=now()+interval '30 minutes' WHERE user_id=$1", u.ID, attempt, selection)
 		if e == nil {
-			_, e = db.ExecContext(ctx, "INSERT INTO checkout_scopes(attempt,reference,organization,requested_trial) VALUES($1,$2,$3,$4)", attempt, ref, org, len(trial) > 0 && trial[0])
+			_, e = db.ExecContext(ctx, "INSERT INTO checkout_scopes(attempt,reference,organization,requested_trial,seats) VALUES($1,$2,$3,$4,nullif($5::int,0))", attempt, ref, org, trial, seats)
 		}
 		return e
 	})

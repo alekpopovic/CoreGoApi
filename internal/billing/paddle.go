@@ -40,7 +40,7 @@ func (s Service) Checkout(ctx context.Context, user *data.User) (string, error) 
 	if s.ByMember {
 		suffix = ":" + strconv.Itoa(s.Seats)
 	}
-	ref, link, attempt, err := s.Models.ReserveCheckout(ctx, user, s.Config.Price+":"+s.Discount+":"+strconv.FormatInt(s.Organization, 10)+suffix, s.Organization, s.ByMember && !s.SkipTrial)
+	ref, link, attempt, err := s.Models.ReserveSeats(ctx, user, s.Config.Price+":"+s.Discount+":"+strconv.FormatInt(s.Organization, 10)+suffix, s.Organization, s.Seats, s.ByMember && !s.SkipTrial)
 	if err != nil || link != "" {
 		return link, err
 	}

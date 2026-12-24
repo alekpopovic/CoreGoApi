@@ -59,7 +59,12 @@ func (m Models) MemberCapacity(ctx context.Context, id int64, enforce bool) erro
 	if e != nil {
 		return e
 	}
-	if !enforce && l.Name != "business" && l.Name != "enterprise" {
+	var reserved int
+	if e = m.Users.DB.QueryRowContext(ctx, `SELECT coalesce(min(c.seats),0) FROM checkout_scopes c
+ JOIN billing_accounts b ON b.attempt=c.attempt WHERE c.organization=$1 AND b.reserved_until>now()`, id).Scan(&reserved); e != nil {
+		return e
+	}
+	if reserved == 0 && !enforce && l.Name != "business" && l.Name != "enterprise" {
 		return nil
 	}
 	var n int
@@ -72,6 +77,12 @@ func (m Models) MemberCapacity(ctx context.Context, id int64, enforce bool) erro
 			return e
 		}
 		l.Members = min(l.Members, sub.Seats)
+	}
+	if reserved > 0 && n >= reserved {
+		return ErrEditConflict
+	}
+	if !enforce && l.Name != "business" && l.Name != "enterprise" {
+		return nil
 	}
 	if n >= l.Members {
 		return ErrEditConflict
