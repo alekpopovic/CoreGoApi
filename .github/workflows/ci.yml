@@ -22,7 +22,7 @@ jobs:
           go-version-file: go.mod
           cache: true
       - run: docker run --rm -v "$PWD:/src:ro" zricethezav/gitleaks:v8.24.2 dir --redact /src
-      - run: make check
+      - run: make check verify-migrations
       - run: npx --yes @redocly/cli@2.98.0 lint --extends=minimal docs/openapi.yaml
       - name: Check compatibility against the pull request base
         if: github.event_name == 'pull_request'

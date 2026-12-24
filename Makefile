@@ -204,7 +204,7 @@ coverage-full:
 	scripts/full-test.sh
 ## test-all - run checks, full integration coverage, browser, release and load tests
 test-all:
-	$(MAKE) doctor check
+	$(MAKE) doctor check verify-migrations
 	@test -x tmp/tools/golangci-lint && test -x tmp/tools/govulncheck || $(MAKE) tools
 	$(MAKE) lint vuln
 	.codex/check.sh -race
@@ -248,3 +248,8 @@ paddle-checkout:
 ## load-users - exercise one million accounts and 250,000 subscriptions on disposable PostgreSQL 16
 load-users:
 	COREGO_ACCOUNT_SCALE=isolated scripts/integration.sh -run '^TestAccountScale$$' -v
+
+.PHONY: verify-migrations
+## verify-migrations - check migration pairing and data compatibility from schema version 56
+verify-migrations:
+	scripts/verify-migrations.sh
