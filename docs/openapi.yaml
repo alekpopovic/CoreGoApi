@@ -190,6 +190,7 @@ paths:
       summary: Get an owned completed transaction invoice link
       security: [{Bearer: []}]
       parameters:
+      - {name: organization, in: query, schema: {type: integer, minimum: 1}}
       - {name: invoice, in: path, required: true, schema: {type: string}}
       responses:
         '200': {description: Success}
@@ -198,6 +199,7 @@ paths:
     get:
       operationId: payments
       parameters:
+        - {name: organization, in: query, schema: {type: integer, minimum: 1}}
         - {in: query, name: before, description: Last ID from the preceding page, schema: {type: string}}
       summary: List the last 100 payments in minor currency units
       security: [{Bearer: []}]

@@ -135,13 +135,22 @@ ON CONFLICT(id) DO UPDATE SET tier=excluded.tier,seats=excluded.seats,currency=e
 func (m Models) Payment(ctx context.Context, ref, attempt, id, status, currency, total, link string, at time.Time) error {
 	return m.Transaction(ctx, func(tx Models) error {
 		db := tx.Users.DB
-		res, err := db.ExecContext(ctx, `INSERT INTO payments SELECT $1,reference,$3,$4,$5,$6 FROM billing_accounts WHERE reference=$2
-ON CONFLICT(id) DO UPDATE SET status=$3,total=$4,currency=$5,updated_at=$6 WHERE payments.updated_at<$6 AND payments.reference=$2`, id, ref, status, total, currency, at)
-		if err != nil {
-			return err
+		var current bool
+		err := db.QueryRowContext(ctx, `INSERT INTO payments(id,reference,status,currency,total,updated_at,organization)
+ SELECT $1,b.reference,$3,$4,$5,$6,CASE WHEN $7='' THEN 0 ELSE c.organization END FROM billing_accounts b
+ LEFT JOIN checkout_scopes c ON c.reference=b.reference AND c.attempt=$7
+ WHERE b.reference=$2 AND ($7='' OR c.attempt IS NOT NULL)
+ON CONFLICT(id) DO UPDATE SET organization=coalesce(payments.organization,excluded.organization),
+ status=CASE WHEN payments.updated_at<$6 THEN $3 ELSE payments.status END,
+ total=CASE WHEN payments.updated_at<$6 THEN $5 ELSE payments.total END,
+ currency=CASE WHEN payments.updated_at<$6 THEN $4 ELSE payments.currency END,updated_at=greatest(payments.updated_at,$6)
+ WHERE (payments.updated_at<$6 OR payments.organization IS NULL) AND payments.reference=$2
+ AND (payments.organization IS NULL OR payments.organization=excluded.organization)
+ RETURNING updated_at=$6`, id, ref, status, currency, total, at, attempt).Scan(&current)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
 		}
-		n, err := res.RowsAffected()
-		if err != nil || n == 0 {
+		if err != nil || !current {
 			return err
 		}
 		if (status == "draft" || status == "ready") && strings.HasPrefix(link, "https://") && attempt != "" {

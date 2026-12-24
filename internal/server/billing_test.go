@@ -271,6 +271,14 @@ func TestTeamTrial(t *testing.T) {
 		if _, err = selected.Checkout(ctx, user); err != nil {
 			t.Fatal(err)
 		}
+		txn := "txn_" + tc.tier
+		if err = f.models.Payment(ctx, ref, attempt, txn, "completed", "USD", tc.amount, "", time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		if len(f.request("GET", "/v1/me/payments"+query, "", 200)["payments"].([]any)) != 1 || len(f.request("GET", "/v1/me/payments", "", 200)["payments"].([]any)) != 0 {
+			t.Fatal("payment scope")
+		}
+		f.request("GET", "/v1/me/payments/"+txn, "", 404)
 		for i, status := range []string{"trialing", "active", "past_due"} {
 			now := time.Now().UTC()
 			body := fmt.Sprintf(`{"event_id":"evt_%s_%d","event_type":"subscription.%s","occurred_at":%q,"data":{"id":"sub_%s","status":%q,"custom_data":{"corego_ref":%q,"attempt":%q},"items":[{"quantity":%d,"price":{"id":"pri_%s","unit_price":{"amount":%q,"currency_code":"USD"}}}],"current_billing_period":{"ends_at":%q}}}`, tc.tier, i, []string{"trialing", "activated", "past_due"}[i], now.Add(time.Duration(i)*time.Second).Format(time.RFC3339Nano), tc.tier, status, ref, attempt, tc.seats, tc.tier, tc.amount, now.AddDate(0, 0, 14).Format(time.RFC3339))
