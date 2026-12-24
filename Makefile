@@ -236,3 +236,10 @@ demo:
 ## sdk-test - execute four generated subscription clients against a loopback contract fixture
 sdk-test: sdk
 	tests/sdk/check.sh
+
+.PHONY: paddle-checkout
+## paddle-checkout - complete a one-seat Sandbox trial in Chromium while paddle-tunnel runs
+paddle-checkout:
+	npm install --prefix tmp/browser --ignore-scripts --no-audit --no-fund playwright-core@1.66.1
+	node tmp/browser/node_modules/playwright-core/cli.js install --only-shell chromium
+	NODE_PATH="$(CURDIR)/tmp/browser/node_modules" node tests/browser/checkout.js

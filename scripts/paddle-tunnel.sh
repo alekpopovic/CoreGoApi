@@ -47,9 +47,13 @@ PY
   sleep 1
 done
 [[ "$found" == 1 ]] || exit 1
-echo "Place the simulation destination secret in $COREGO_SIMULATION_DIR/secret"
+echo "Place the sandbox destination secret in $COREGO_SIMULATION_DIR/secret"
 while [[ ! -f "$COREGO_SIMULATION_DIR/ready" ]];do kill -0 "$suite" || exit 1; sleep 1; done
-echo "Send a subscription.created simulation now"
+if [[ -n "${COREGO_CHECKOUT_PRICE:-}" ]];then
+  echo "Create a one-seat Business trial transaction with custom_data from $COREGO_SIMULATION_DIR/scope"
+else
+  echo "Send a subscription.created simulation now"
+fi
 wait "$suite"
 suite=''
 echo "Paddle signature and durable processing verified"
