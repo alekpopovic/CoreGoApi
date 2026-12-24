@@ -32,6 +32,7 @@ jobs:
           git show "$BASE:docs/openapi.yaml" > "$RUNNER_TEMP/base.yaml"
           go run github.com/oasdiff/oasdiff@v1.11.7 breaking "$RUNNER_TEMP/base.yaml" docs/openapi.yaml
       - run: make tools lint vuln
+      - run: make sdk-test
       - run: make coverage-target
       - run: make load-million
       - uses: actions/upload-artifact@v4

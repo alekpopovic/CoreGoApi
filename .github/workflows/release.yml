@@ -22,7 +22,7 @@ jobs:
         with: {go-version-file: go.mod}
       - run: |
           [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          make check tools lint vuln coverage-target docker-build smoke sdk VERSION="$GITHUB_REF_NAME"
+          make check tools lint vuln coverage-target docker-build smoke sdk-test VERSION="$GITHUB_REF_NAME"
           tar -C tmp/sdk -czf sdk.tar.gz go python javascript html2 postman-collection
           tar -C tmp/client -czf typescript.tar.gz client.ts schema.ts
       - uses: aquasecurity/trivy-action@0.33.1

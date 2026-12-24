@@ -1,0 +1,17 @@
+package main
+
+import (
+	api "api.codepop.co.rs/sdk"
+	"context"
+	"os"
+)
+
+func main() {
+	cfg := api.NewConfiguration()
+	cfg.Servers[0].URL = os.Getenv("FIXTURE_URL")
+	ctx := context.WithValue(context.Background(), api.ContextAccessToken, "fixture")
+	result, _, err := api.NewAPIClient(cfg).DefaultAPI.GetSubscription(ctx).Organization(17).Execute()
+	if err != nil || result.Subscription == nil || result.Subscription.GetSeats() != 3 || !result.Subscription.GetAutoSeats() {
+		panic("Go subscription contract changed")
+	}
+}

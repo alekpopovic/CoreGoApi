@@ -209,7 +209,7 @@ test-all:
 	$(MAKE) lint vuln
 	.codex/check.sh -race
 	$(MAKE) coverage-target
-	$(MAKE) sdk
+	$(MAKE) sdk-test
 	$(MAKE) docker-build
 	$(MAKE) smoke
 	tests/browser/check.sh
@@ -231,3 +231,8 @@ load-accounts: docker-build
 ## demo - seed the isolated dev stack with plans, teams and fixtures (DEMO_ROWS=100)
 demo:
 	scripts/dev.sh demo
+
+.PHONY: sdk-test
+## sdk-test - execute four generated subscription clients against a loopback contract fixture
+sdk-test: sdk
+	tests/sdk/check.sh
