@@ -50,6 +50,7 @@ func (a *application) billing(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == "GET" && r.URL.Path == "/v1/me/subscription" {
 		sub, err := a.models.ScopedSubscription(r.Context(), u.ID, s.Organization)
+		sub.Plan = s.PlanName(sub.Price)
 		a.respond(w, r, 200, envelope{"subscription": sub}, err)
 		return
 	}

@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"time"
+
+	"github.com/lib/pq"
 )
 
 type PlanChange struct {
@@ -51,7 +53,7 @@ func (m Models) ChangeOptions(ctx context.Context, user, org int64, auto *bool) 
 }
 
 // Claim a change once. Only a matching provider snapshot can clear a dispatched change.
-func (m Models) DueChange(ctx context.Context) (c PlanChange, err error) {
+func (m Models) DueChange(ctx context.Context, annualTeamPrices ...string) (c PlanChange, err error) {
 	err = m.Transaction(ctx, func(tx Models) error {
 		db := tx.Users.DB
 		var user, org int64
@@ -73,9 +75,10 @@ func (m Models) DueChange(ctx context.Context) (c PlanChange, err error) {
 		}
 		if automatic && status == "active" {
 			_, e = db.ExecContext(ctx, `INSERT INTO plan_changes(subscription_id,price,plan,seats,due,automatic)
- SELECT id,provider_price,tier,required_seats(organization),now(),true FROM subscriptions
+ SELECT id,provider_price,CASE WHEN provider_price=ANY($2::text[]) THEN tier||'_annual' ELSE tier END,
+ required_seats(organization),now(),true FROM subscriptions
  WHERE id=$1 AND provider_price IS NOT NULL AND tier IN ('business','enterprise') AND
- required_seats(organization)<>seats AND required_seats(organization) BETWEEN 1 AND 1000 ON CONFLICT DO NOTHING`, c.Sub)
+ required_seats(organization)<>seats AND required_seats(organization) BETWEEN 1 AND 1000 ON CONFLICT DO NOTHING`, c.Sub, pq.Array(annualTeamPrices))
 			if e != nil {
 				return e
 			}
@@ -83,7 +86,7 @@ func (m Models) DueChange(ctx context.Context) (c PlanChange, err error) {
 		return db.QueryRowContext(ctx, `UPDATE plan_changes c SET state=CASE WHEN
  s.status IN ('active','trialing') AND s.valid_until>now() AND
  (s.organization=0 OR (c.seats>=required_seats(s.organization)
- AND c.seats<=(SELECT members FROM plan_limits WHERE name=c.plan)))
+ AND c.seats<=(SELECT members FROM plan_limits WHERE name=split_part(c.plan,'_',1))))
  THEN 'submitted' ELSE 'failed' END
  FROM subscriptions s WHERE s.id=$1 AND c.subscription_id=s.id AND c.state='scheduled' AND due<=now()
  RETURNING c.plan,CASE WHEN c.state='submitted' THEN c.price ELSE '' END,c.seats`, c.Sub).Scan(&c.Plan, &c.Price, &c.Seats)
@@ -116,7 +119,7 @@ func (m Models) SubmitChange(ctx context.Context, user, org int64, c PlanChange)
  SELECT id,$4::text,$5::text,$6::int,now(),'submitted' FROM subscriptions
  WHERE user_id=$1 AND organization=$2 AND id=$3 AND status IN ('active','trialing','past_due')
  AND ($2=0 OR ($6::int >= required_seats($2) AND
- $6::int <= (SELECT members FROM plan_limits WHERE name=$4)))
+ $6::int <= (SELECT members FROM plan_limits WHERE name=split_part($4,'_',1))))
  ON CONFLICT(subscription_id) DO UPDATE SET plan=excluded.plan, price=excluded.price, seats=excluded.seats,
  due=excluded.due, state='submitted', automatic=false WHERE plan_changes.state='failed'`, user, org, c.Sub, c.Plan, c.Price, c.Seats))
 	})

@@ -13,6 +13,8 @@ import (
 var ErrTrialUsed = errors.New("trial already used for this organization")
 
 type Subscription struct {
+	Price     string          `json:"-"`
+	Plan      string          `json:"plan,omitempty"`
 	AutoSeats bool            `json:"auto_seats"`
 	Change    json.RawMessage `json:"scheduled_plan,omitempty"`
 	Grace     *time.Time      `json:"grace_until,omitempty"`
@@ -31,7 +33,7 @@ func (m Models) ScopedSubscription(ctx context.Context, id, org int64) (Subscrip
 	defer cancel()
 	var s Subscription
 	var change []byte
-	err := m.Users.DB.QueryRowContext(ctx, `SELECT auto_seats,(SELECT json_build_object('plan',plan,'seats',seats,'effective_at',due,'state',state,'automatic',automatic) FROM plan_changes WHERE subscription_id=subscriptions.id),tier,seats,status,valid_until,grace_until,coalesce((status IN ('active','trialing') AND valid_until>now()) OR (status='past_due' AND grace_until>now()),false) AS pro FROM subscriptions WHERE user_id=$1 AND organization=$2 ORDER BY pro DESC,occurred_at DESC LIMIT 1`, id, org).Scan(&s.AutoSeats, &change, &s.Tier, &s.Seats, &s.Status, &s.Until, &s.Grace, &s.Pro)
+	err := m.Users.DB.QueryRowContext(ctx, `SELECT coalesce(provider_price,''),auto_seats,(SELECT json_build_object('plan',plan,'seats',seats,'effective_at',due,'state',state,'automatic',automatic) FROM plan_changes WHERE subscription_id=subscriptions.id),tier,seats,status,valid_until,grace_until,coalesce((status IN ('active','trialing') AND valid_until>now()) OR (status='past_due' AND grace_until>now()),false) AS pro FROM subscriptions WHERE user_id=$1 AND organization=$2 ORDER BY pro DESC,occurred_at DESC LIMIT 1`, id, org).Scan(&s.Price, &s.AutoSeats, &change, &s.Tier, &s.Seats, &s.Status, &s.Until, &s.Grace, &s.Pro)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Subscription{Status: "free", Tier: "free"}, nil
 	}

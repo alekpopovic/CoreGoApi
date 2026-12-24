@@ -109,12 +109,9 @@ func (s Service) Manage(ctx context.Context, u *data.User, action, id string) (a
 			}
 			return result.Data, nil
 		}
-		plan := "monthly"
-		if s.Config.Price != "" && s.Config.Price == s.Config.Annual {
-			plan = "annual"
-		}
-		if s.ByMember {
-			plan = s.teamTier()
+		plan := s.PlanName(s.Config.Price)
+		if plan == "" {
+			return nil, ErrPlan
 		}
 		c := data.PlanChange{Sub: sub, Plan: plan, Price: s.Config.Price, Seats: max(s.Seats, 1)}
 		if e := s.Models.SubmitChange(ctx, u.ID, s.Organization, c); e != nil {

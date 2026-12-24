@@ -75,3 +75,26 @@ func (s Service) teamTier() string {
 	}
 	return "business"
 }
+
+// PlanName distinguishes the billing interval from the tier used for member limits.
+// Unknown historical prices have no reliable mapping to a catalog plan.
+func (s Service) PlanName(price string) string {
+	p := s.Config
+	switch price {
+	case "":
+		return ""
+	case p.BusinessAnnual, p.BusinessAnnualRenewal:
+		return "business_annual"
+	case p.EnterpriseAnnual, p.EnterpriseAnnualRenewal:
+		return "enterprise_annual"
+	case p.Business, p.BusinessRenewal:
+		return "business"
+	case p.Enterprise, p.EnterpriseRenewal:
+		return "enterprise"
+	case p.Annual:
+		return "annual"
+	case p.Price:
+		return "monthly"
+	}
+	return ""
+}

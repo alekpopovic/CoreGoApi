@@ -121,3 +121,20 @@ func TestTeamCatalog(t *testing.T) {
 		t.Fatal("seat price selection")
 	}
 }
+
+func TestCatalogNames(t *testing.T) {
+	s := Service{Config: config.Paddle{
+		Price: "monthly-id", Annual: "yearly-id",
+		Business: "b", BusinessRenewal: "br", Enterprise: "e", EnterpriseRenewal: "er",
+		BusinessAnnual: "ba", BusinessAnnualRenewal: "bar", EnterpriseAnnual: "ea", EnterpriseAnnualRenewal: "ear",
+	}}
+	for price, want := range map[string]string{
+		"": "", "retired": "", "monthly-id": "monthly", "yearly-id": "annual",
+		"b": "business", "br": "business", "e": "enterprise", "er": "enterprise",
+		"ba": "business_annual", "bar": "business_annual", "ea": "enterprise_annual", "ear": "enterprise_annual",
+	} {
+		if got := s.PlanName(price); got != want {
+			t.Errorf("mapped %q to %q, want %q", price, got, want)
+		}
+	}
+}

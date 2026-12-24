@@ -19,12 +19,13 @@ func (s Service) Schedule(ctx context.Context, u *data.User, plan string, due ti
 		return e
 	}
 	if s.ByMember {
-		plan = s.teamTier()
+		plan = s.PlanName(s.Config.Price)
 	}
 	return s.Models.Schedule(ctx, u.ID, s.Organization, data.PlanChange{Sub: sub, Plan: plan, Price: s.Config.Price, Seats: max(s.Seats, 1)}, due)
 }
 func (s Service) Dispatch(ctx context.Context) error {
-	c, e := s.Models.DueChange(ctx)
+	p := s.Config
+	c, e := s.Models.DueChange(ctx, p.BusinessAnnual, p.BusinessAnnualRenewal, p.EnterpriseAnnual, p.EnterpriseAnnualRenewal)
 	if e != nil || c.Price == "" {
 		return e
 	}

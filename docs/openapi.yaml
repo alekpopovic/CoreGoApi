@@ -972,6 +972,7 @@ paths:
                       scheduled_plan: {type: object, properties: {plan: {type: string}, seats: {type: integer}, state: {type: string}, effective_at: {type: string, format: date-time}, automatic: {type: boolean}}}
                       status: {type: string}
                       tier: {type: string}
+                      plan: {type: string, description: Catalog name including the payment interval when the price is recognized}
                       seats: {type: integer}
                       grace_until: {type: string, format: date-time}
                       pro: {type: boolean}
