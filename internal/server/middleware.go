@@ -45,7 +45,7 @@ func (app *application) enableCORS(next http.Handler) http.Handler {
 			h.Set("Access-Control-Expose-Headers", "ETag, Location, X-Request-Id")
 			if r.Method == "OPTIONS" && r.Header.Get("Access-Control-Request-Method") != "" {
 				h.Set("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, DELETE")
-				h.Set("Access-Control-Allow-Headers", "Authorization, X-API-Key, Content-Type, X-Expected-Version, If-Match, Idempotency-Key")
+				h.Set("Access-Control-Allow-Headers", "Authorization, X-API-Key, X-MFA-Code, Content-Type, X-Expected-Version, If-Match, Idempotency-Key")
 				w.WriteHeader(http.StatusNoContent)
 				return
 			}

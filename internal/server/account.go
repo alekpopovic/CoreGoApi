@@ -142,6 +142,9 @@ func (app *application) sensitive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	if r.URL.Path != "/v1/me/mfa" && !app.reconfirm(w, r, u, input.Code) {
+		return
+	}
 	switch r.URL.Path {
 	case "/v1/me/password":
 		v := validator.New()
@@ -257,4 +260,20 @@ func (app *application) retryJob(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	app.respond(w, r, 200, envelope{"message": "queued"}, err)
+}
+
+func (a *application) reconfirm(w http.ResponseWriter, r *http.Request, u *data.User, code string) bool {
+	if code == "" {
+		code = r.Header.Get("X-MFA-Code")
+	}
+	if err := a.authService().Reconfirm(r.Context(), u, code); err != nil {
+		if errors.Is(err, auth.ErrInvalid) {
+			w.Header().Set("X-MFA-Required", "true")
+			a.errorResponse(w, r, 401, "fresh MFA code required")
+		} else {
+			a.serverErrorResponse(w, r, err)
+		}
+		return false
+	}
+	return true
 }

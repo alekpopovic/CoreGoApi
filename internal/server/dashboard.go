@@ -105,6 +105,9 @@ func (a *application) adminSection(w http.ResponseWriter, r *http.Request) {
 			a.errorResponse(w, r, 422, "invalid refund")
 			return
 		}
+		if !a.reconfirm(w, r, a.contextGetUser(r), "") {
+			return
+		}
 		s := billing.Service{Models: a.models, Config: a.configuration.Paddle}
 		e := s.RefundItem(ctx, input.Payment, input.Reason, a.contextGetUser(r).ID, input.Item, input.Amount)
 		if e == billing.ErrPlan {

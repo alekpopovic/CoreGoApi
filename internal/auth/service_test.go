@@ -62,6 +62,15 @@ func TestMFA(t *testing.T) {
 	if len(codes) != 8 {
 		t.Fatal("missing recovery codes")
 	}
+	if e := s.Reconfirm(ctx, u, ""); !errors.Is(e, ErrInvalid) {
+		t.Fatal("missing step-up accepted", e)
+	}
+	if e := s.Reconfirm(ctx, u, codes[1]); e != nil {
+		t.Fatal(e)
+	}
+	if e := s.Reconfirm(ctx, u, codes[1]); !errors.Is(e, ErrInvalid) {
+		t.Fatal("reused step-up")
+	}
 	if _, err = s.Login(ctx, u, codes[0]); err != nil {
 		t.Fatal(err)
 	}

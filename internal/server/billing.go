@@ -88,6 +88,9 @@ func (a *application) billing(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if (r.Method == "PUT" || r.Method == "DELETE") && !a.reconfirm(w, r, u, "") {
+		return
+	}
 	if r.URL.Path != "/v1/me/checkout" {
 		action := "payments"
 		invoice := httprouter.ParamsFromContext(r.Context()).ByName("invoice")

@@ -43,6 +43,9 @@ func (a *application) profile(w http.ResponseWriter, r *http.Request) {
 		a.invalidCredentialsResponse(w, r)
 		return
 	}
+	if !a.reconfirm(w, r, u, "") {
+		return
+	}
 	if r.Method == "POST" {
 		v := validator.New()
 		data.ValidateEmail(v, input.Email)

@@ -10,6 +10,9 @@ var movieReadPath = regexp.MustCompile(`^/v1/movies(/[0-9]+)?$`)
 func (a *application) keys(w http.ResponseWriter, r *http.Request) {
 	u := a.contextGetUser(r)
 	w.Header().Set("Cache-Control", "no-store")
+	if (r.Method == "POST" || r.Method == "PUT") && !a.reconfirm(w, r, u, "") {
+		return
+	}
 	switch r.Method {
 	case "POST":
 		enabled, e := a.models.Enabled(r.Context(), "api-keys")

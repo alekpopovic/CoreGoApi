@@ -53,8 +53,12 @@ function lock(){
  for(const id of ['panel','lock','refresh'])el(id).hidden=true;
  for(const id of ['details','users','failures','accounts','organizations','pending','notice'])el(id).replaceChildren();
 }
-async function api(path,method='GET',body){
- const response=await fetch('/v1/admin/'+path,{method,body:JSON.stringify(body),headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},cache:'no-store',redirect:'error'});
+async function api(path,method='GET',body,code=''){
+ const response=await fetch('/v1/admin/'+path,{method,body:JSON.stringify(body),headers:{...(code?{'X-MFA-Code':code}:{}),'Content-Type':'application/json',Authorization:'Bearer '+token},cache:'no-store',redirect:'error'});
+ if(!code && response.headers.get('X-MFA-Required')==='true'){
+ const fresh=prompt('Enter a fresh authenticator or recovery code');
+ if(fresh)return api(path,method,body,fresh);
+ }
  if(!response.ok)throw Error(response.status===403?'Administrator permission required.':response.status===401?'Access token expired or invalid.':'Request failed. Check the service and try again.');
  return response.json();
 }

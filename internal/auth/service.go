@@ -43,32 +43,10 @@ func (s Service) locked(ctx context.Context, u *data.User, fn func(data.Models) 
 func (s Service) Login(ctx context.Context, u *data.User, code string) (*data.Credentials, error) {
 	var pair *data.Credentials
 	err := s.locked(ctx, u, func(tx data.Models) error {
-		secret, last, err := tx.Users.Authenticator(ctx, u.ID, true)
-		if err == nil {
-			if len(code) > 10 {
-				hash := sha256.Sum256([]byte(code))
-				err = tx.Users.ConsumeRecovery(ctx, u.ID, hash[:])
-				if errors.Is(err, sql.ErrNoRows) {
-					return ErrInvalid
-				}
-				if err != nil {
-					return err
-				}
-			} else {
-				step, err := s.verify(ctx, tx, u.ID, secret, code)
-				if err != nil {
-					return err
-				}
-				if step <= last {
-					return ErrInvalid
-				}
-				if err = tx.Users.AcceptStep(ctx, u.ID, step); err != nil {
-					return err
-				}
-			}
-		} else if !errors.Is(err, sql.ErrNoRows) {
+		if err := s.checkFactor(ctx, tx, u, code); err != nil {
 			return err
 		}
+		var err error
 		pair, err = tx.Tokens.Issue(ctx, u.ID)
 		return err
 	})
@@ -214,4 +192,38 @@ func (s Service) SetMFA(ctx context.Context, u *data.User, code string, enable b
 		}
 		return tx.Tokens.RevokeAll(ctx, u.ID)
 	})
+}
+
+// Reconfirm consumes a fresh factor without issuing another session.
+func (s Service) Reconfirm(ctx context.Context, u *data.User, code string) error {
+	return s.locked(ctx, u, func(tx data.Models) error { return s.checkFactor(ctx, tx, u, code) })
+}
+func (s Service) checkFactor(ctx context.Context, tx data.Models, u *data.User, code string) error {
+	secret, last, err := tx.Users.Authenticator(ctx, u.ID, true)
+	if err == nil {
+		if len(code) > 10 {
+			hash := sha256.Sum256([]byte(code))
+			err = tx.Users.ConsumeRecovery(ctx, u.ID, hash[:])
+			if errors.Is(err, sql.ErrNoRows) {
+				return ErrInvalid
+			}
+			if err != nil {
+				return err
+			}
+		} else {
+			step, err := s.verify(ctx, tx, u.ID, secret, code)
+			if err != nil {
+				return err
+			}
+			if step <= last {
+				return ErrInvalid
+			}
+			if err = tx.Users.AcceptStep(ctx, u.ID, step); err != nil {
+				return err
+			}
+		}
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	return nil
 }

@@ -76,6 +76,9 @@ func (a *application) organization(w http.ResponseWriter, r *http.Request) {
 	case strings.Count(path, "/") == 4:
 		action = path[strings.LastIndex(path, "/")+1:]
 	}
+	if (action == "transfer" || action == "delete") && !a.reconfirm(w, r, u, "") {
+		return
+	}
 	enforce := a.configuration.Features["quotas"]
 	if enforce {
 		var e error
