@@ -43,12 +43,18 @@ type Worker struct {
 func (w Worker) Run(ctx context.Context) {
 	poll := time.NewTicker(time.Second)
 	cleanup := time.NewTicker(time.Hour)
+	reminders := time.NewTicker(time.Minute)
+	defer reminders.Stop()
 	defer poll.Stop()
 	defer cleanup.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-reminders.C:
+			if !w.SkipCleanup && w.Models.QueueReminders(ctx) != nil && ctx.Err() == nil {
+				w.Logger.Error("billing reminder scheduling failed")
+			}
 		case <-cleanup.C:
 			if w.SkipCleanup {
 				continue

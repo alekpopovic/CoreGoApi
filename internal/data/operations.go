@@ -43,7 +43,7 @@ func (m Models) SaveSettings(ctx context.Context, id int64, settings string) (sq
 func (m Models) Notices(ctx context.Context, id, before int64, records *json.RawMessage) error {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	return m.Users.DB.QueryRowContext(ctx, `SELECT coalesce(jsonb_agg(item ORDER BY item.id DESC),'[]') FROM (SELECT id,message,created_at FROM notices WHERE user_id=$1 AND ($2::bigint=0 OR id<$2) ORDER BY id DESC LIMIT 100) item`, id, before).Scan(records)
+	return m.Users.DB.QueryRowContext(ctx, `SELECT coalesce(jsonb_agg(item ORDER BY item.id DESC),'[]') FROM (SELECT id,event,message,created_at FROM notices WHERE user_id=$1 AND ($2::bigint=0 OR id<$2) ORDER BY id DESC LIMIT 100) item`, id, before).Scan(records)
 }
 func (m Models) SavePreferences(ctx context.Context, id int64, email bool, push any, webhook *bool) (sql.Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)

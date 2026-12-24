@@ -74,11 +74,11 @@ func (m Models) DeleteExpiredFile(ctx context.Context, id string) error {
 }
 
 type NoticeDelivery struct {
-	ID, UserID                      int64
-	Channel, Message, Email, Locale string
-	Push                            []byte
-	EmailEnabled, WebhookEnabled    bool
-	Attempt                         int
+	ID, UserID                             int64
+	Channel, Message, Email, Locale, Event string
+	Push                                   []byte
+	EmailEnabled, WebhookEnabled           bool
+	Attempt                                int
 }
 
 func (m Models) ClaimNotice(ctx context.Context) (d NoticeDelivery, err error) {
@@ -88,7 +88,7 @@ func (m Models) ClaimNotice(ctx context.Context) (d NoticeDelivery, err error) {
  UPDATE deliveries SET due=now()+interval '2 minutes'*power(2,attempts)*(1+random()*0.2),attempts=attempts+1
  WHERE id=(SELECT id FROM deliveries WHERE sent IS NULL AND failed_at IS NULL AND due<=now() ORDER BY due,id LIMIT 1 FOR UPDATE SKIP LOCKED)
  RETURNING *)
- SELECT j.attempts,j.id,n.user_id,j.channel,n.message,u.email,p.push,coalesce(p.email,true),coalesce(u.settings->>'locale',''),coalesce(p.webhook,false) FROM job j JOIN notices n ON n.id=j.notice_id JOIN users u ON u.id=n.user_id LEFT JOIN notification_prefs p ON p.user_id=u.id`).Scan(&d.Attempt, &d.ID, &d.UserID, &d.Channel, &d.Message, &d.Email, &d.Push, &d.EmailEnabled, &d.Locale, &d.WebhookEnabled)
+ SELECT j.attempts,j.id,n.user_id,j.channel,n.event,n.message,u.email,p.push,coalesce(p.email,true),coalesce(u.settings->>'locale',''),coalesce(p.webhook,false) FROM job j JOIN notices n ON n.id=j.notice_id JOIN users u ON u.id=n.user_id LEFT JOIN notification_prefs p ON p.user_id=u.id`).Scan(&d.Attempt, &d.ID, &d.UserID, &d.Channel, &d.Event, &d.Message, &d.Email, &d.Push, &d.EmailEnabled, &d.Locale, &d.WebhookEnabled)
 	return
 }
 

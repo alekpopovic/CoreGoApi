@@ -32,9 +32,20 @@ func TestGraceAndTrial(t *testing.T) {
 		if e != nil || s.Pro != (status != "canceled") {
 			t.Fatal(s, e)
 		}
+		if status == "trialing" || status == "past_due" {
+			for range 2 {
+				if e := f.models.QueueReminders(ctx); e != nil {
+					t.Fatal(e)
+				}
+			}
+		}
 		if status == "past_due" && (s.Grace == nil || !s.Grace.Equal(now.Add(74*time.Hour))) {
 			t.Fatal("grace restarted")
 		}
+	}
+	var n int
+	if err = f.models.DB.QueryRowContext(ctx, "SELECT count(*) FROM notices WHERE user_id=$1 AND event IN ('trial_ending','past_due')", u.ID).Scan(&n); err != nil || n != 2 {
+		t.Fatal("duplicate reminders", n, err)
 	}
 	if _, _, _, e = f.models.ReserveCheckout(ctx, u, "selection", org, true); e != data.ErrTrialUsed {
 		t.Fatal("repeat trial", e)
