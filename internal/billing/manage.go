@@ -21,8 +21,14 @@ func (s Service) Select(plan, coupon string) (Service, error) {
 			return s, ErrPlan
 		}
 		s.Config.Price = s.Config.Business
+		if s.SkipTrial {
+			s.Config.Price = s.Config.BusinessRenewal
+		}
 		if plan == "enterprise" {
 			s.Config.Price = s.Config.Enterprise
+			if s.SkipTrial {
+				s.Config.Price = s.Config.EnterpriseRenewal
+			}
 		}
 		if s.Config.Price == "" {
 			return s, ErrPlan
@@ -104,7 +110,7 @@ func (s *Service) countSeats(ctx context.Context, u *data.User) error {
 		return nil
 	}
 	tier := "business"
-	if s.Config.Price == s.Config.Enterprise {
+	if s.Config.Price == s.Config.Enterprise || s.Config.Price == s.Config.EnterpriseRenewal {
 		tier = "enterprise"
 	}
 	n, limit, e := s.Models.BillableMembers(ctx, u.ID, s.Organization, tier)

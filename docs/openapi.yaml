@@ -309,7 +309,7 @@ paths:
     post:
       operationId: sandboxCheckout
       parameters: [{name: organization, in: query, description: Bill an owned organization, schema: {type: integer, minimum: 1}}]
-      requestBody: {content: {application/json: {schema: {type: object, properties: {plan: {type: string, enum: [monthly, annual, business, enterprise]}, seats: {type: integer, minimum: 1, maximum: 1000}, coupon: {type: string}}}}}}
+      requestBody: {content: {application/json: {schema: {type: object, properties: {plan: {type: string, enum: [monthly, annual, business, enterprise]}, seats: {type: integer, minimum: 1, maximum: 1000}, coupon: {type: string}, skip_trial: {type: boolean, description: Confirm a paid checkout without a trial for returning teams}}}}}}
       summary: Start or reuse a Paddle Sandbox checkout (billing feature)
       description: Business and Enterprise require organization ownership. Seats default to current membership and must cover all members without exceeding the plan limit.
       security: [{Bearer: []}]
@@ -360,6 +360,7 @@ paths:
                       status: {type: string}
                       tier: {type: string}
                       seats: {type: integer}
+                      grace_until: {type: string, format: date-time}
                       pro: {type: boolean}
                       valid_until: {type: string, format: date-time}
         default: {$ref: '#/components/responses/Error'}

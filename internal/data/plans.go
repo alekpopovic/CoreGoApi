@@ -18,7 +18,7 @@ type Limits struct {
 func (m Models) Limits(ctx context.Context, owner, org int64) (l Limits, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	err = m.Users.DB.QueryRowContext(ctx, `SELECT name,organizations,resources,members,storage_bytes FROM plan_limits WHERE name=coalesce((SELECT tier FROM subscriptions WHERE user_id=$1 AND organization IN (0,$2) AND status IN ('active','trialing') AND valid_until>now() ORDER BY organization DESC,occurred_at DESC LIMIT 1),'free')`, owner, org).Scan(&l.Name, &l.Organizations, &l.Resources, &l.Members, &l.Bytes)
+	err = m.Users.DB.QueryRowContext(ctx, `SELECT name,organizations,resources,members,storage_bytes FROM plan_limits WHERE name=coalesce((SELECT tier FROM subscriptions WHERE user_id=$1 AND organization IN (0,$2) AND ((status IN ('active','trialing') AND valid_until>now()) OR (status='past_due' AND grace_until>now())) ORDER BY organization DESC,occurred_at DESC LIMIT 1),'free')`, owner, org).Scan(&l.Name, &l.Organizations, &l.Resources, &l.Members, &l.Bytes)
 	return
 }
 func (m Models) AccountUsage(ctx context.Context, id int64) (json.RawMessage, error) {

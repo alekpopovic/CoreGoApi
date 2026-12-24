@@ -11,7 +11,10 @@ import (
 	"time"
 )
 
-type Paddle struct{ Key, Secret, Price, Annual, Business, Enterprise, Coupon, Discount string }
+type Paddle struct {
+	GraceDays                                                                                              int
+	BusinessRenewal, EnterpriseRenewal, Key, Secret, Price, Annual, Business, Enterprise, Coupon, Discount string
+}
 type Config struct {
 	Brand                  string
 	AuditDays              int
@@ -81,8 +84,10 @@ func Load(args []string) (Config, error) {
 		c.Paddle.Annual = os.Getenv("PADDLE_SANDBOX_ANNUAL_PRICE_ID")
 		c.Paddle.Business = os.Getenv("PADDLE_SANDBOX_BUSINESS_PRICE_ID")
 		c.Paddle.Enterprise = os.Getenv("PADDLE_SANDBOX_ENTERPRISE_PRICE_ID")
+		c.Paddle.BusinessRenewal = os.Getenv("PADDLE_SANDBOX_BUSINESS_RENEWAL_PRICE_ID")
+		c.Paddle.EnterpriseRenewal = os.Getenv("PADDLE_SANDBOX_ENTERPRISE_RENEWAL_PRICE_ID")
 		seen := map[string]bool{}
-		for _, price := range []string{c.Paddle.Price, c.Paddle.Annual, c.Paddle.Business, c.Paddle.Enterprise} {
+		for _, price := range []string{c.Paddle.Price, c.Paddle.Annual, c.Paddle.Business, c.Paddle.Enterprise, c.Paddle.BusinessRenewal, c.Paddle.EnterpriseRenewal} {
 			if price == "" {
 				continue
 			}
@@ -114,6 +119,7 @@ func Load(args []string) (Config, error) {
 		c.PreviousMFAKey = decoded
 	}
 	fs := flag.NewFlagSet("api", flag.ContinueOnError)
+	fs.IntVar(&c.Paddle.GraceDays, "grace-days", 3, "days after first missed renewal")
 	fs.IntVar(&c.AuditDays, "audit-days", 0, "audit retention in days, zero retains indefinitely")
 	fs.IntVar(&c.Workers, "workers", 4, "external worker concurrency (1-32)")
 	fs.IntVar(&c.Port, "port", 4000, "HTTP port")
@@ -167,6 +173,9 @@ func Load(args []string) (Config, error) {
 	}
 	if c.DB.DSN == "" {
 		return c, fmt.Errorf("missing GO_API_DB_DSN")
+	}
+	if c.Paddle.GraceDays < 0 || c.Paddle.GraceDays > 30 {
+		return c, fmt.Errorf("invalid grace period")
 	}
 	if c.AuditDays < 0 || c.AuditDays > 36500 {
 		return c, fmt.Errorf("invalid audit retention")

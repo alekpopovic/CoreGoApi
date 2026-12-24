@@ -22,14 +22,14 @@ var ErrSignature = errors.New("invalid notification signature")
 var ErrPayload = errors.New("invalid subscription event")
 
 type Service struct {
-	Breaker      *ReadBreaker
-	Seats        int
-	ByMember     bool
-	Models       data.Models
-	Config       config.Paddle
-	Transport    http.RoundTripper
-	Discount     string
-	Organization int64
+	Breaker             *ReadBreaker
+	Seats               int
+	ByMember, SkipTrial bool
+	Models              data.Models
+	Config              config.Paddle
+	Transport           http.RoundTripper
+	Discount            string
+	Organization        int64
 }
 
 func (s Service) Checkout(ctx context.Context, user *data.User) (string, error) {
@@ -40,7 +40,7 @@ func (s Service) Checkout(ctx context.Context, user *data.User) (string, error) 
 	if s.ByMember {
 		suffix = ":" + strconv.Itoa(s.Seats)
 	}
-	ref, link, attempt, err := s.Models.ReserveCheckout(ctx, user, s.Config.Price+":"+s.Discount+":"+strconv.FormatInt(s.Organization, 10)+suffix, s.Organization)
+	ref, link, attempt, err := s.Models.ReserveCheckout(ctx, user, s.Config.Price+":"+s.Discount+":"+strconv.FormatInt(s.Organization, 10)+suffix, s.Organization, s.ByMember && !s.SkipTrial)
 	if err != nil || link != "" {
 		return link, err
 	}
@@ -198,7 +198,7 @@ func (s Service) apply(ctx context.Context, e event) error {
 	if e.ID == "" || d.ID == "" || e.At.IsZero() || d.Status == "" {
 		return ErrPayload
 	}
-	plan := data.Pricing{Tier: "pro", Seats: 1, Periods: 12}
+	plan := data.Pricing{Tier: "pro", Seats: 1, Periods: 12, GraceDays: s.Config.GraceDays}
 	matched := false
 	for _, item := range d.Items {
 		if item.Price.ID == "" {
@@ -208,9 +208,9 @@ func (s Service) apply(ctx context.Context, e event) error {
 		case s.Config.Price:
 		case s.Config.Annual:
 			plan.Periods = 1
-		case s.Config.Business:
+		case s.Config.Business, s.Config.BusinessRenewal:
 			plan.Tier = "business"
-		case s.Config.Enterprise:
+		case s.Config.Enterprise, s.Config.EnterpriseRenewal:
 			plan.Tier = "enterprise"
 		default:
 			continue

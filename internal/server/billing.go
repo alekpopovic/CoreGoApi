@@ -2,6 +2,7 @@ package server
 
 import (
 	"api.codepop.co.rs/internal/billing"
+	"api.codepop.co.rs/internal/data"
 	"errors"
 	"github.com/julienschmidt/httprouter"
 	"net/http"
@@ -55,6 +56,7 @@ func (a *application) billing(w http.ResponseWriter, r *http.Request) {
 		var input struct {
 			Plan, Coupon string
 			Seats        *int
+			SkipTrial    bool `json:"skip_trial"`
 		}
 		if r.ContentLength != 0 {
 			if err := a.readJSON(w, r, &input); err != nil {
@@ -67,6 +69,7 @@ func (a *application) billing(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var err error
+		s.SkipTrial = input.SkipTrial || r.Method == "PUT"
 		s, err = s.Select(input.Plan, input.Coupon)
 		if input.Seats != nil {
 			s.Seats = *input.Seats
@@ -108,6 +111,10 @@ func (a *application) billing(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	url, err := s.Checkout(r.Context(), u)
+	if errors.Is(err, data.ErrTrialUsed) {
+		a.errorResponse(w, r, 409, err.Error())
+		return
+	}
 	if errors.Is(err, billing.ErrSeats) {
 		a.errorResponse(w, r, 422, err.Error())
 		return

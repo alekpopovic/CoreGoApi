@@ -218,7 +218,7 @@ func TestTeamTrial(t *testing.T) {
 	f := setup(t)
 	ctx := t.Context()
 	f.configuration.Features = map[string]bool{"billing": true, "quotas": true}
-	f.configuration.Paddle = config.Paddle{Price: "pri_pro", Business: "pri_business", Enterprise: "pri_enterprise", Secret: "fixture"}
+	f.configuration.Paddle = config.Paddle{Price: "pri_pro", Business: "pri_business", Enterprise: "pri_enterprise", EnterpriseRenewal: "pri_returning", Secret: "fixture"}
 	f.handler = f.routes()
 	f.register("trial-member@example.org")
 	owner := f.register("trial-owner@example.org")

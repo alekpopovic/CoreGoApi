@@ -9,7 +9,10 @@ import (
 	"time"
 )
 
+var ErrTrialUsed = errors.New("trial already used for this organization")
+
 type Subscription struct {
+	Grace  *time.Time `json:"grace_until,omitempty"`
 	Tier   string     `json:"tier"`
 	Seats  int        `json:"seats"`
 	Status string     `json:"status"`
@@ -24,7 +27,7 @@ func (m Models) ScopedSubscription(ctx context.Context, id, org int64) (Subscrip
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	var s Subscription
-	err := m.Users.DB.QueryRowContext(ctx, `SELECT tier,seats,status,valid_until,status IN ('active','trialing') AND coalesce(valid_until>now(),false) AS pro FROM subscriptions WHERE user_id=$1 AND organization=$2 ORDER BY pro DESC,occurred_at DESC LIMIT 1`, id, org).Scan(&s.Tier, &s.Seats, &s.Status, &s.Until, &s.Pro)
+	err := m.Users.DB.QueryRowContext(ctx, `SELECT tier,seats,status,valid_until,grace_until,coalesce((status IN ('active','trialing') AND valid_until>now()) OR (status='past_due' AND grace_until>now()),false) AS pro FROM subscriptions WHERE user_id=$1 AND organization=$2 ORDER BY pro DESC,occurred_at DESC LIMIT 1`, id, org).Scan(&s.Tier, &s.Seats, &s.Status, &s.Until, &s.Grace, &s.Pro)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Subscription{Status: "free", Tier: "free"}, nil
 	}
@@ -32,7 +35,7 @@ func (m Models) ScopedSubscription(ctx context.Context, id, org int64) (Subscrip
 }
 
 // Reserve one checkout per account. Provider calls run outside the transaction.
-func (m Models) ReserveCheckout(ctx context.Context, u *User, selection string, org int64) (ref, link, attempt string, err error) {
+func (m Models) ReserveCheckout(ctx context.Context, u *User, selection string, org int64, trial ...bool) (ref, link, attempt string, err error) {
 	err = m.Transaction(ctx, func(tx Models) error {
 		if e := tx.Users.Lock(ctx, u); e != nil {
 			return e
@@ -56,7 +59,16 @@ func (m Models) ReserveCheckout(ctx context.Context, u *User, selection string, 
 		if e != nil {
 			return e
 		}
-		if s.Pro || s.Status == "past_due" {
+		if len(trial) > 0 && trial[0] {
+			var used bool
+			if e = db.QueryRowContext(ctx, "SELECT EXISTS(SELECT FROM trial_claims WHERE organization=$1)", org).Scan(&used); e != nil {
+				return e
+			}
+			if used {
+				return ErrTrialUsed
+			}
+		}
+		if s.Pro || s.Status == "past_due" || s.Status == "paused" {
 			return ErrEditConflict
 		}
 		if busy {
@@ -90,8 +102,8 @@ func (m Models) SaveCheckout(ctx context.Context, ref, attempt, link string) err
 }
 
 type Pricing struct {
-	Tier, Amount, Currency string
-	Seats, Periods         int
+	Tier, Amount, Currency    string
+	Seats, Periods, GraceDays int
 }
 
 func (m Models) ApplySubscription(ctx context.Context, ref, sub, event, status, customer, attempt string, until *time.Time, at time.Time, plan Pricing) error {
@@ -115,8 +127,18 @@ func (m Models) ApplySubscription(ctx context.Context, ref, sub, event, status, 
 				return err
 			}
 		}
+		if status == "trialing" && org != 0 {
+			var claimed string
+			err = db.QueryRowContext(ctx, `INSERT INTO trial_claims VALUES($1,$2,$3) ON CONFLICT(organization) DO UPDATE SET started=least(trial_claims.started,excluded.started) RETURNING subscription_id`, org, sub, at).Scan(&claimed)
+			if err != nil {
+				return err
+			}
+			if claimed != sub {
+				status = "duplicate_trial"
+			}
+		}
 		res, err := db.ExecContext(ctx, `INSERT INTO subscriptions(id,user_id,event_id,status,valid_until,occurred_at,customer,organization,tier,seats,currency,annual_minor) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,nullif($12,'')::numeric*$10::int*$13::int)
-ON CONFLICT(id) DO UPDATE SET tier=excluded.tier,seats=excluded.seats,currency=excluded.currency,annual_minor=excluded.annual_minor,customer=$7,event_id=$3,status=$4,valid_until=$5,occurred_at=$6 WHERE subscriptions.user_id=$2 AND subscriptions.occurred_at<$6 AND subscriptions.event_id<>$3`, sub, id, event, status, until, at, customer, org, plan.Tier, plan.Seats, plan.Currency, plan.Amount, plan.Periods)
+ON CONFLICT(id) DO UPDATE SET grace_until=CASE WHEN $4='past_due' THEN CASE WHEN subscriptions.status='past_due' THEN subscriptions.grace_until WHEN subscriptions.status='active' AND $14::int>0 THEN $6::timestamptz+make_interval(days=>$14::int) END END,tier=excluded.tier,seats=excluded.seats,currency=excluded.currency,annual_minor=excluded.annual_minor,customer=$7,event_id=$3,status=$4,valid_until=$5,occurred_at=$6 WHERE subscriptions.user_id=$2 AND subscriptions.occurred_at<$6 AND subscriptions.event_id<>$3`, sub, id, event, status, until, at, customer, org, plan.Tier, plan.Seats, plan.Currency, plan.Amount, plan.Periods, plan.GraceDays)
 		if err != nil {
 			return err
 		}
@@ -124,7 +146,7 @@ ON CONFLICT(id) DO UPDATE SET tier=excluded.tier,seats=excluded.seats,currency=e
 		if err != nil || n == 0 {
 			return err
 		}
-		if _, err = db.ExecContext(ctx, "INSERT INTO subscription_history VALUES($1,$2,$3) ON CONFLICT DO NOTHING", sub, at, status); err != nil {
+		if _, err = db.ExecContext(ctx, "INSERT INTO subscription_history(subscription_id,at_time,status,tier,seats) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING", sub, at, status, plan.Tier, plan.Seats); err != nil {
 			return err
 		}
 		_, err = db.ExecContext(ctx, "UPDATE billing_accounts SET checkout_url=NULL,attempt=NULL,reserved_until=NULL WHERE user_id=$1 AND attempt=$2", id, attempt)
