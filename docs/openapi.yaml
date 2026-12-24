@@ -151,7 +151,7 @@ paths:
     get:
       operationId: consoleView
       description: Read-only roles may grant admin:reports, admin:operations or admin:audit for selected sections. Monthly reports group completed payments by last update month in UTC and currency. Amounts are minor units. Net subtracts approved refunds and excludes fees. Tax, fees and original earnings are null for incomplete months. Filter monthly by currency, subscriptions by tier or ID and queues by kind with q. The health section reports SMTP TCP reachability and Paddle sync freshness.
-      summary: Inspect monthly, health, deliveries, coupons, security events, endpoints, recurring revenue, churn, refunds, webhooks, users, sessions, keys, queue, permissions, errors, organizations, audit, roles, subscriptions, revenue, plans, performance or features
+      summary: Inspect configuration history, monthly, health, deliveries, coupons, security events, endpoints, recurring revenue, churn, refunds, webhooks, users, sessions, keys, queue, permissions, errors, organizations, audit, roles, subscriptions, revenue, plans, performance or features
       security: [{Bearer: []}]
       parameters:
       - {name: after, in: query, schema: {type: integer, minimum: 0}}

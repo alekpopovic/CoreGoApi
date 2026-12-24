@@ -20,7 +20,7 @@ func (m Models) SaveCoupon(ctx context.Context, code, discount string, enabled b
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	_, err := m.DB.ExecContext(ctx, `INSERT INTO checkout_coupons(code,discount,enabled) VALUES($1,$2,$3)
+	_, err := m.Users.DB.ExecContext(ctx, `INSERT INTO checkout_coupons(code,discount,enabled) VALUES($1,$2,$3)
  ON CONFLICT(code) DO UPDATE SET discount=excluded.discount,enabled=excluded.enabled,updated_at=now()`, code, discount, enabled)
 	return err
 }

@@ -19,13 +19,13 @@ func (m Models) Control(ctx context.Context, action, name string, id int64, enab
 	defer cancel()
 	q := "UPDATE organizations SET name=$1 WHERE id=$2"
 	if action == "feature" {
-		_, err := m.DB.ExecContext(ctx, "INSERT INTO feature_controls VALUES($1,$2) ON CONFLICT(name) DO UPDATE SET enabled=$2", name, enabled)
+		_, err := m.Users.DB.ExecContext(ctx, "INSERT INTO feature_controls VALUES($1,$2) ON CONFLICT(name) DO UPDATE SET enabled=$2", name, enabled)
 		return err
 	}
 	if action == "activate" {
 		q = "UPDATE users SET activated=true,version=version+1 WHERE id=$2 AND NOT activated AND deleted_at IS NULL AND $1::text=''"
 	}
-	res, e := m.DB.ExecContext(ctx, q, name, id)
+	res, e := m.Users.DB.ExecContext(ctx, q, name, id)
 	if e != nil {
 		return e
 	}
@@ -41,6 +41,8 @@ func (m Models) AdminRows(ctx context.Context, section, search, state string, af
 	var q string
 	args := []any{after}
 	switch section {
+	case "configuration":
+		q = "SELECT id,actor,source,previous,current_value,created_at FROM configuration_history WHERE ($1::bigint=0 OR id<$1) ORDER BY id DESC LIMIT 50"
 	case "coupons":
 		q = "SELECT id,code,discount,enabled,updated_at FROM checkout_coupons WHERE id>$1 AND code ILIKE '%'||$2||'%' ORDER BY id LIMIT 50"
 		args = append(args, search)
@@ -129,9 +131,19 @@ func (m Models) UpdateLimits(ctx context.Context, l Limits) error {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	var name string
-	e := m.DB.QueryRowContext(ctx, `UPDATE plan_limits SET organizations=$2,resources=$3,members=$4,storage_bytes=$5 WHERE name=$1 RETURNING name`, l.Name, l.Organizations, l.Resources, l.Members, l.Bytes).Scan(&name)
+	e := m.Users.DB.QueryRowContext(ctx, `UPDATE plan_limits SET organizations=$2,resources=$3,members=$4,storage_bytes=$5 WHERE name=$1 RETURNING name`, l.Name, l.Organizations, l.Resources, l.Members, l.Bytes).Scan(&name)
 	if e == sql.ErrNoRows {
 		return ErrRecordNotFound
 	}
 	return e
+}
+
+// Configure binds an administrator to a single transaction for the audit triggers.
+func (m Models) Configure(ctx context.Context, actor int64, apply func(Models) error) error {
+	return m.Transaction(ctx, func(tx Models) error {
+		if _, e := tx.Users.DB.ExecContext(ctx, "SELECT set_config('corego.actor',$1::bigint::text,true)", actor); e != nil {
+			return e
+		}
+		return apply(tx)
+	})
 }

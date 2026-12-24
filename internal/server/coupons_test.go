@@ -30,6 +30,10 @@ func TestCouponControls(t *testing.T) {
 		t.Fatal("coupon missing")
 	}
 	f.request("PUT", path, `{"code":"demo","discount":"dsc_sandbox","enabled":false}`, 200)
+	rows := f.request("GET", "/v1/admin/console/configuration", "", 200)["rows"].([]any)
+	if len(rows) < 2 || rows[0].(map[string]any)["actor"] != float64(id) || rows[0].(map[string]any)["previous"] == nil {
+		t.Fatal("missing configuration history")
+	}
 	f.request("POST", "/v1/me/checkout", `{"coupon":"DEMO"}`, 422)
 	f.request("POST", "/v1/me/checkout", `{"coupon":"MISSING"}`, 422)
 }

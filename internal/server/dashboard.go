@@ -107,6 +107,9 @@ func (a *application) adminSection(w http.ResponseWriter, r *http.Request) {
 		a.badRequestResponse(w, r, e)
 		return
 	}
+	configure := func(apply func(data.Models) error) error {
+		return a.models.Configure(ctx, a.contextGetUser(r).ID, apply)
+	}
 	switch section {
 	case "bulk":
 		if len(input.IDs) < 1 || len(input.IDs) > 50 || (input.Action != "lock" && input.Action != "unlock" && input.Action != "revoke") {
@@ -137,7 +140,7 @@ func (a *application) adminSection(w http.ResponseWriter, r *http.Request) {
 		if !a.reconfirm(w, r, a.contextGetUser(r), "") {
 			return
 		}
-		err := a.models.SaveCoupon(ctx, input.Code, input.Discount, *input.Enabled)
+		err := configure(func(tx data.Models) error { return tx.SaveCoupon(ctx, input.Code, input.Discount, *input.Enabled) })
 		if err == data.ErrCoupon {
 			a.errorResponse(w, r, 422, err.Error())
 			return
@@ -201,7 +204,7 @@ func (a *application) adminSection(w http.ResponseWriter, r *http.Request) {
 			a.errorResponse(w, r, 422, "invalid limits")
 			return
 		}
-		a.respond(w, r, 200, envelope{"message": "updated"}, a.models.UpdateLimits(ctx, l))
+		a.respond(w, r, 200, envelope{"message": "updated"}, configure(func(tx data.Models) error { return tx.UpdateLimits(ctx, l) }))
 		return
 	case "feature":
 		if input.Enabled == nil || !a.configuration.Features[input.Name] || input.Name == "dashboard" {
@@ -222,7 +225,9 @@ func (a *application) adminSection(w http.ResponseWriter, r *http.Request) {
 		a.notFoundResponse(w, r)
 		return
 	}
-	err := a.models.Control(ctx, section, input.Name, input.ID, input.Enabled != nil && *input.Enabled)
+	err := configure(func(tx data.Models) error {
+		return tx.Control(ctx, section, input.Name, input.ID, input.Enabled != nil && *input.Enabled)
+	})
 	a.respond(w, r, 200, envelope{"message": "updated"}, err)
 }
 
