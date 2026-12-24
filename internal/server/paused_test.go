@@ -112,6 +112,11 @@ func TestPaddleMutationErrors(t *testing.T) {
 		}
 	}
 	apply("active", now.Add(time.Minute))
+	// Missing configuration must fail before attempting a Paddle update.
+	if _, e = svc.Manage(ctx, u, "change", ""); e != billing.ErrPlan {
+		t.Fatal("missing price", e)
+	}
+	svc.Config.Price = "pri_monthly"
 	for _, action := range []string{"uncancel", "change"} {
 		if _, e = svc.Manage(ctx, u, action, ""); e != billing.ErrProvider {
 			t.Fatal(action, e)
