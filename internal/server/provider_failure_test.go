@@ -110,3 +110,41 @@ func TestProviderFailureRecovery(t *testing.T) {
 		t.Fatal("granted unknown plan", e)
 	}
 }
+
+func TestReconcileCursorSafety(t *testing.T) {
+	f := setup(t)
+	ctx := t.Context()
+	exec := func(q string) {
+		t.Helper()
+		if _, e := f.models.DB.ExecContext(ctx, q); e != nil {
+			t.Fatal(e)
+		}
+	}
+	const reset = "UPDATE sync_jobs SET cursor_id='',due=now(),since=NULL,started=NULL WHERE name IN ('transactions','subscriptions')"
+	exec(reset)
+	defer exec(reset)
+	svc := billing.Service{Models: f.models}
+	const more = `{"data":[{"id":"sub_cursor"}],"meta":{"pagination":{"has_more":true}}}`
+	for i, body := range []string{more, more, `{"data":[{"id":"sub_bad","custom_data":{"corego_ref":"missing"}}]}`, `{"data":[]}`} {
+		calls := 0
+		svc.Transport = sandboxTransport(func(r *http.Request) (*http.Response, error) {
+			if r.URL.Path == "/transactions" {
+				return &http.Response{StatusCode: 400, Body: http.NoBody}, nil
+			}
+			if r.URL.Path != "/subscriptions" {
+				return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"data":[]}`))}, nil
+			}
+			calls++
+			if i > 0 && r.URL.Query().Get("after") != "sub_cursor" {
+				t.Fatal("skipped cursor after incomplete response")
+			}
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+		})
+		exec("UPDATE sync_jobs SET due=now() WHERE name='subscriptions'")
+		svc.Reconcile(ctx, f.logger)
+		var done bool
+		if e := f.models.DB.QueryRowContext(ctx, "SELECT since IS NOT NULL AND started IS NULL AND cursor_id='' FROM sync_jobs WHERE name='subscriptions'").Scan(&done); e != nil || done != (i == 3) || calls != 1 {
+			t.Fatal("cursor checkpoint", i, e)
+		}
+	}
+}
