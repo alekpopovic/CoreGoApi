@@ -44,6 +44,9 @@ func (a *application) passkey(w http.ResponseWriter, r *http.Request) {
 				a.notFoundResponse(w, r)
 				return
 			}
+			if !a.reconfirm(w, r, u, "") {
+				return
+			}
 		}
 		keys, e := a.models.ManagePasskeys(ctx, u.ID, id)
 		a.respond(w, r, 200, envelope{"passkeys": keys}, e)
@@ -73,6 +76,9 @@ func (a *application) passkey(w http.ResponseWriter, r *http.Request) {
 			}
 			if ok, e := u.Password.Matches(in.Password); e != nil || !ok || len(in.Password) > 72 {
 				a.invalidCredentialsResponse(w, r)
+				return
+			}
+			if !a.reconfirm(w, r, u, "") {
 				return
 			}
 			options, session, err = engine.BeginRegistration(account)

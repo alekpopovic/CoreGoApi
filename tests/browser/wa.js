@@ -16,7 +16,7 @@ const { chromium } = require("playwright-core");
       },
     });
     await p.goto(process.env.TEST_URL + "/admin");
-    await p.evaluate(async (token) => {
+    await p.evaluate(async ({token,password}) => {
       const call = async (path, method, body, access) => {
         const r = await fetch(path, {
           method,
@@ -34,7 +34,7 @@ const { chromium } = require("playwright-core");
       const start = await call(
         reg,
         "POST",
-        { password: "example-password" },
+        { password },
         token,
       );
       const cred = await navigator.credentials.create({
@@ -59,7 +59,7 @@ const { chromium } = require("playwright-core");
         credential: signed,
       });
       if (!session.authentication_token) throw Error("missing session");
-    }, process.env.FIXTURE);
+    }, {token:process.env.FIXTURE,password:process.env.PASSKEY_TEST_PASSWORD||"example-password"});
     console.log("WebAuthn passed");
   } finally {
     await b.close();

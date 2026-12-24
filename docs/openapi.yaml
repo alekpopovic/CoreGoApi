@@ -5,7 +5,7 @@ info:
   description: Use the token value returned by login. Rotate the refresh token without
     sending an access token. Enrolled accounts must send a fresh X-MFA-Code for password
     changes and resets, account and organization deletion, ownership transfers, email changes,
-    key issuance and rotation, subscription changes and cancellations, and refunds. A 401
+    key issuance and rotation, passkey enrollment and removal, account linking, subscription changes and cancellations, coupon updates, and refunds. A 401
     response with X-MFA-Required signals a missing or invalid factor. The v1 contract accepts additive fields. Breaking changes
     use a new URL version. Accept-Language sr selects Serbian Latin for supported messages with English fallback. Error codes remain stable.
 paths:
