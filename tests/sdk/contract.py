@@ -1,4 +1,5 @@
 """Check generated subscription clients and operator permissions against a loopback fixture."""
+from datetime import datetime, timezone
 import json
 import os
 import pathlib
@@ -8,6 +9,9 @@ import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import corego
+
+
+scheduled_at = datetime(2030, 6, 15, 14, 30, tzinfo=timezone.utc)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -25,10 +29,14 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(400)
             return
         verb = self.command
-        params = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+        params = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}") or {}
         if verb != "GET" and path.startswith("subscription") and path != "subscription/preview":
             if self.headers.get("X-MFA-Code") != "fixture":
                 self.send_error(401)
+                return
+        if "effective_at" in params:
+            if verb != "PUT" or path != "subscription" or datetime.fromisoformat(params["effective_at"].replace("Z", "+00:00")) != scheduled_at:
+                self.send_error(422)
                 return
         cases = {
             ("POST", "checkout"): {"checkout_url": "https://example.invalid/sandbox"},
@@ -82,6 +90,8 @@ with HTTPServer(("127.0.0.1", 0), Handler) as server:
         assert api.preview_plan(plan, **org).preview.currency_code == "USD"
         assert api.change_subscription(**auth, change_subscription_request=plan).change == "submitted"
         assert api.list_plan_changes(**org).changes[0].state == "submitted"
+        scheduled = {**plan, "effective_at": scheduled_at}
+        assert api.change_subscription(**auth, change_subscription_request=scheduled).change == "scheduled"
         api.delete_plan_schedule(**auth)
         api.configure_seat_sync(**auth, configure_seat_sync_request={"enabled": False})
         api.pause_subscription(**auth)
@@ -96,6 +106,6 @@ with HTTPServer(("127.0.0.1", 0), Handler) as server:
     shutil.copy("tests/sdk/client.go.txt", src)
     subprocess.run(["go", "run", str(src)], cwd="tmp/sdk/go", check=True, timeout=90)
     subprocess.run(["node", "tmp/compat/client.cjs"], check=True, timeout=30)
-    assert Handler.successes == 57
+    assert Handler.successes == 61
     server.shutdown()
 print("Go, Python, JavaScript and TypeScript subscription clients passed")

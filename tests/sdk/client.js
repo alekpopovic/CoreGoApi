@@ -19,6 +19,8 @@ async function main(){
   assert.equal(response.subscription.tier,'business');
   await invoke('previewPlan',plan,org);
   assert.equal((await invoke('changeSubscription',{...auth,changeSubscriptionRequest:plan})).change,'submitted');
+  const schedule={...plan,effective_at:new Date('2030-06-15T14:30:00Z')};
+  assert.equal((await invoke('changeSubscription',{...auth,changeSubscriptionRequest:schedule})).change,'scheduled');
   await invoke('configureSeatSync',17,{enabled:false},auth);
   for(const method of ['deletePlanSchedule','pauseSubscription','resumeSubscription','cancelSubscription','uncancelSubscription'])await invoke(method,auth);
   for(const method of ['listPlanChanges','subscriptionHistory','payments','portal'])await invoke(method,org);

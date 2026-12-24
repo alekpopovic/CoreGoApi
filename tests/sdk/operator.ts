@@ -18,6 +18,10 @@ export async function checkConsoleAndSeats(base: string) {
   success(await client.POST("/v1/me/subscription/preview", {params: {query}, body}));
   success(await client.PUT("/v1/me/subscription", {params, body}));
   success(await client.GET("/v1/me/subscription/changes", {params: {query}}));
+  const scheduled = await client.PUT("/v1/me/subscription", {
+    params, body: {...body, effective_at: "2030-06-15T14:30:00Z"},
+  });
+  if (scheduled.data?.change !== "scheduled") throw new Error("Plan schedule failed");
   success(await client.DELETE("/v1/me/subscription/schedule", {params}));
   success(await client.POST("/v1/me/subscription/pause", {params}));
   success(await client.POST("/v1/me/subscription/resume", {params}));
