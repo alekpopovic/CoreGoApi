@@ -206,6 +206,12 @@ func (s Service) apply(ctx context.Context, e event) error {
 			continue
 		}
 		switch item.Price.ID {
+		case s.Config.BusinessAnnual, s.Config.BusinessAnnualRenewal:
+			plan.Tier = "business"
+			plan.Periods = 1
+		case s.Config.EnterpriseAnnual, s.Config.EnterpriseAnnualRenewal:
+			plan.Tier = "enterprise"
+			plan.Periods = 1
 		case s.Config.Price:
 		case s.Config.Annual:
 			plan.Periods = 1

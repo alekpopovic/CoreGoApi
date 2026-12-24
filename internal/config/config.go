@@ -12,6 +12,7 @@ import (
 )
 
 type Paddle struct {
+	BusinessAnnual, BusinessAnnualRenewal, EnterpriseAnnual, EnterpriseAnnualRenewal                       string
 	GraceDays                                                                                              int
 	BusinessRenewal, EnterpriseRenewal, Key, Secret, Price, Annual, Business, Enterprise, Coupon, Discount string
 }
@@ -87,8 +88,12 @@ func Load(args []string) (Config, error) {
 		c.Paddle.Enterprise = os.Getenv("PADDLE_SANDBOX_ENTERPRISE_PRICE_ID")
 		c.Paddle.BusinessRenewal = os.Getenv("PADDLE_SANDBOX_BUSINESS_RENEWAL_PRICE_ID")
 		c.Paddle.EnterpriseRenewal = os.Getenv("PADDLE_SANDBOX_ENTERPRISE_RENEWAL_PRICE_ID")
+		c.Paddle.BusinessAnnual = os.Getenv("PADDLE_SANDBOX_BUSINESS_ANNUAL_PRICE_ID")
+		c.Paddle.BusinessAnnualRenewal = os.Getenv("PADDLE_SANDBOX_BUSINESS_ANNUAL_RENEWAL_PRICE_ID")
+		c.Paddle.EnterpriseAnnual = os.Getenv("PADDLE_SANDBOX_ENTERPRISE_ANNUAL_PRICE_ID")
+		c.Paddle.EnterpriseAnnualRenewal = os.Getenv("PADDLE_SANDBOX_ENTERPRISE_ANNUAL_RENEWAL_PRICE_ID")
 		seen := map[string]bool{}
-		for _, price := range []string{c.Paddle.Price, c.Paddle.Annual, c.Paddle.Business, c.Paddle.Enterprise, c.Paddle.BusinessRenewal, c.Paddle.EnterpriseRenewal} {
+		for _, price := range []string{c.Paddle.Price, c.Paddle.Annual, c.Paddle.Business, c.Paddle.Enterprise, c.Paddle.BusinessRenewal, c.Paddle.EnterpriseRenewal, c.Paddle.BusinessAnnual, c.Paddle.BusinessAnnualRenewal, c.Paddle.EnterpriseAnnual, c.Paddle.EnterpriseAnnualRenewal} {
 			if price == "" {
 				continue
 			}

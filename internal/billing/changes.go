@@ -18,6 +18,9 @@ func (s Service) Schedule(ctx context.Context, u *data.User, plan string, due ti
 	if e != nil {
 		return e
 	}
+	if s.ByMember {
+		plan = s.teamTier()
+	}
 	return s.Models.Schedule(ctx, u.ID, s.Organization, data.PlanChange{Sub: sub, Plan: plan, Price: s.Config.Price, Seats: max(s.Seats, 1)}, due)
 }
 func (s Service) Dispatch(ctx context.Context) error {
