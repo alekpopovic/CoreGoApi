@@ -130,7 +130,7 @@ paths:
   /v1/admin/console/{section}:
     put:
       operationId: consoleUpdate
-      description: Save a local sandbox coupon mapping in coupons using code, discount (Paddle discount ID) and enabled. Only one pending refund per payment. Use a new Idempotency-Key for each additional partial refund. Pass a Paddle transaction item ID in item and a positive integer in amount to request a partial refund.
+      description: Use bulk with ids (1 to 50 unique account IDs excluding self) and action lock, unlock or revoke. Changes are atomic and revoke sessions. Save a local sandbox coupon mapping in coupons using code, discount (Paddle discount ID) and enabled. Only one pending refund per payment. Use a new Idempotency-Key for each additional partial refund. Pass a Paddle transaction item ID in item and a positive integer in amount to request a partial refund.
       summary: Request a sandbox refund with payment and reason (add item and amount in minor units for a partial refund), retry a pending Paddle event by ID, activate a user, update a feature, organization or plan limits, or revoke a session or key by owner and ID
       security: [{Bearer: []}]
       parameters:

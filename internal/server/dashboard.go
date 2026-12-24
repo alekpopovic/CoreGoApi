@@ -91,6 +91,8 @@ func (a *application) adminSection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input struct {
+		IDs             []int64
+		Action          string
 		Code, Discount  string
 		Payment, Reason string
 		Item            string
@@ -106,6 +108,23 @@ func (a *application) adminSection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch section {
+	case "bulk":
+		if len(input.IDs) < 1 || len(input.IDs) > 50 || (input.Action != "lock" && input.Action != "unlock" && input.Action != "revoke") {
+			a.errorResponse(w, r, 422, "expected 1-50 accounts and lock, unlock or revoke")
+			return
+		}
+		u := a.contextGetUser(r)
+		for _, id := range input.IDs {
+			if id == u.ID {
+				a.notPermittedResponse(w, r)
+				return
+			}
+		}
+		if !a.reconfirm(w, r, u, "") {
+			return
+		}
+		a.respond(w, r, 200, envelope{"message": "updated"}, a.models.BulkAccounts(ctx, u.ID, input.IDs, input.Action))
+		return
 	case "coupons":
 		if !a.configuration.Features["billing"] {
 			a.notFoundResponse(w, r)

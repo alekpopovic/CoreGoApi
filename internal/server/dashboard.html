@@ -45,12 +45,13 @@ b,p,small,summary,#notice{color:#b8e9e2}.row{border-color:#354657}}
 <button id="export" hidden>Export loaded rows (CSV)</button><button id="coupon" hidden>Add coupon</button>
 <button hidden id="create-role">Create role</button></div><div id="filters" hidden><div class="filters"><input id="find" maxlength="120" aria-label="Filter records"><select id="status" aria-label="Status"></select><button id="apply">Apply filters</button></div></div>
 <p id="hint" hidden></p><div id="details" aria-live="polite"></div><button hidden id="next">Next 50</button></section>
-<section><h2>Accounts</h2><div class="filters"><input id="query" aria-label="Search accounts" placeholder="Name or email"><select id="state" aria-label="Account status"><option value="">All states</option><option value="active">active</option><option value="pending">pending</option><option value="locked">locked</option><option value="deleted">deleted</option></select><button id="search">Search</button></div><div id="users"></div><button id="more">Next 50</button></section></div>
+<section><h2>Accounts</h2><div class="filters"><input id="query" aria-label="Search accounts" placeholder="Name or email"><select id="state" aria-label="Account status"><option value="">All states</option><option value="active">active</option><option value="pending">pending</option><option value="locked">locked</option><option value="deleted">deleted</option></select><button id="search">Search</button></div><div class="filters"><button data-action="lock">Lock selected</button><button data-action="unlock">Unlock selected</button><button data-action="revoke">Revoke selected sessions</button></div><div id="users"></div><button id="more">Next 50</button></section></div>
 </main>
 <script nonce="NONCE">
 const el=id=>document.getElementById(id);
 let token='',after=0,records=[];
 const sr={
+ 'Lock selected':'Zaključaj izabrane','Unlock selected':'Otključaj izabrane','Revoke selected sessions':'Opozovi izabrane sesije','Select 1 to 50 accounts':'Izaberite od 1 do 50 naloga',
  'Refresh':'Osveži','Lock panel':'Zaključaj panel','Operations':'Administracija',
  'Review account activity and retry failed deliveries.':'Pregledajte naloge i ponovite neuspele isporuke.',
  'Administrator access token':'Pristupni token administratora','Open dashboard':'Otvori panel',
@@ -174,6 +175,9 @@ async function users(session){
  if(!after)el('users').replaceChildren();
  for(const u of page){
  const item=row('users','#'+u.id+' · '+u.name+' · '+u.email+' · '+tr(u.state)+' · '+u.roles.join(', '));after=u.id;
+ if(u.state!=='deleted'){
+ const check=document.createElement('input');check.type='checkbox';check.value=u.id;check.setAttribute('aria-label',u.email);item.prepend(check);
+ }
  const path='users/'+u.id+'/';
  const controls=document.createElement('details'),summary=document.createElement('summary');
  summary.textContent=tr('Manage');controls.append(summary);item.append(controls);
@@ -282,6 +286,11 @@ el('create-role').onclick=()=>run(key=>{
  const name=prompt(tr('Role name'));if(!name)return;
  const permissions=prompt(tr('Comma-separated permission codes'),'movies:read');
  if(permissions)return change(key,'roles','POST',{name,permissions:permissions.split(',').map(p=>p.trim())},tr('Create role')+' '+name);
+});
+for(const button of document.querySelectorAll('[data-action]'))button.onclick=()=>run(key=>{
+ const ids=Array.from(document.querySelectorAll('#users input:checked'),el=>Number(el.value));
+ if(!ids.length||ids.length>50){alert(tr('Select 1 to 50 accounts'));return}
+ return change(key,'console/bulk','PUT',{ids,action:button.dataset.action},button.textContent+' · '+ids.join(', '));
 });
 el('search').onclick=()=>{after=0;run(users)};
 async function refresh(session){
