@@ -153,7 +153,7 @@ coverage-ci: coverage
 	scripts/coverage.sh 65 73 74
 ## coverage-target - check release goals for total, domain and auth/billing coverage
 coverage-target: coverage-full
-	scripts/coverage.sh 85 90 95
+	scripts/coverage.sh 90 90 95
 
 .PHONY: sdk
 ## sdk - generate and validate Go, Python, JavaScript, Postman and static API documentation
