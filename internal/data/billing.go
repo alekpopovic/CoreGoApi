@@ -158,8 +158,16 @@ func (m Models) ApplySubscription(ctx context.Context, ref, sub, event, status, 
 				status = "duplicate_trial"
 			}
 		}
+		if status == "canceled" && plan.Price == "" {
+			// A retired price may disappear from configuration before the final event.
+			err = db.QueryRowContext(ctx, "SELECT tier,seats FROM subscriptions WHERE id=$1 AND user_id=$2 AND organization=$3", sub, id, org).Scan(&plan.Tier, &plan.Seats)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+		}
 		res, err := db.ExecContext(ctx, `INSERT INTO subscriptions(id,user_id,event_id,status,valid_until,occurred_at,customer,organization,tier,seats,currency,annual_minor) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,nullif($12,'')::numeric*$10::int*$13::int)
-ON CONFLICT(id) DO UPDATE SET grace_until=CASE WHEN $4='past_due' THEN CASE WHEN subscriptions.status='past_due' THEN subscriptions.grace_until WHEN subscriptions.status='active' AND $14::int>0 THEN $6::timestamptz+make_interval(days=>$14::int) END END,tier=excluded.tier,seats=excluded.seats,currency=excluded.currency,annual_minor=excluded.annual_minor,customer=$7,event_id=$3,status=$4,valid_until=$5,occurred_at=$6 WHERE subscriptions.user_id=$2 AND subscriptions.occurred_at<$6 AND subscriptions.event_id<>$3`, sub, id, event, status, until, at, customer, org, plan.Tier, plan.Seats, plan.Currency, plan.Amount, plan.Periods, plan.GraceDays)
+ON CONFLICT(id) DO UPDATE SET grace_until=CASE WHEN $4='past_due' THEN CASE WHEN subscriptions.status='past_due' THEN subscriptions.grace_until WHEN subscriptions.status='active' AND $14::int>0 THEN $6::timestamptz+make_interval(days=>$14::int) END END,tier=excluded.tier,seats=excluded.seats,currency=excluded.currency,annual_minor=excluded.annual_minor,customer=$7,event_id=$3,status=$4,valid_until=$5,occurred_at=$6 WHERE subscriptions.user_id=$2 AND ((subscriptions.occurred_at<$6 AND subscriptions.event_id<>$3) OR
+ (subscriptions.occurred_at=$6 AND subscriptions.status='unrecognized_plan' AND $4='canceled'))`, sub, id, event, status, until, at, customer, org, plan.Tier, plan.Seats, plan.Currency, plan.Amount, plan.Periods, plan.GraceDays)
 		if err != nil {
 			return err
 		}

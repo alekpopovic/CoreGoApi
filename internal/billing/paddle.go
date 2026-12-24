@@ -223,7 +223,7 @@ func (s Service) apply(ctx context.Context, e event) error {
 		plan.Amount = item.Price.Unit.Amount
 		break
 	}
-	if !matched {
+	if !matched && d.Status != "canceled" {
 		d.Status = "unrecognized_plan"
 	}
 	return s.Models.ApplySubscription(ctx, d.Custom.Reference, d.ID, e.ID, d.Status, d.Customer, d.Custom.Attempt, d.Period.Until, e.At, plan)
