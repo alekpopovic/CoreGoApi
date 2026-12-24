@@ -215,3 +215,8 @@ test-all:
 	tests/browser/check.sh
 	$(MAKE) load-million
 	if [ "$(SKIP_SOAK)" != "1" ]; then ISOLATED_LOAD=soak $(MAKE) smoke; fi
+
+.PHONY: paddle-tunnel
+## paddle-tunnel - test signed Paddle simulations on an isolated ngrok receiver
+paddle-tunnel:
+	scripts/paddle-tunnel.sh
