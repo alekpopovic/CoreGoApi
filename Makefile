@@ -177,3 +177,38 @@ identity-test:
 	npm install --prefix tmp/browser --ignore-scripts --no-audit --no-fund playwright-core@1.66.1
 	node tmp/browser/node_modules/playwright-core/cli.js install --only-shell chromium
 	COREGO_IDENTITY_TEST=1 NODE_PATH="$(CURDIR)/tmp/browser/node_modules" scripts/integration.sh -run '^TestLocalIdentity$$' -v
+
+.PHONY: dev-full stop-dev seed reset-dev doctor paddle-test
+## dev-full - run the isolated development stack with cache, object storage and identity
+dev-full:
+	scripts/dev.sh up
+## stop-dev - stop the development stack and retain its volumes
+stop-dev:
+	scripts/dev.sh stop
+## seed - create development accounts and a demo organization
+seed:
+	scripts/dev.sh seed
+## reset-dev - remove corego-dev volumes with CONFIRM_RESET=corego-dev
+reset-dev:
+	scripts/dev.sh reset
+## doctor - validate the toolchain, Compose and API configuration
+doctor:
+	scripts/dev.sh doctor
+## paddle-test - exercise checkout, trial, recovery and refunds against local fixtures
+paddle-test:
+	scripts/integration.sh -run 'Test(Paddle|TeamTrial|GraceAndTrial|CanceledCheckout|RecoverRefund|CouponControls|OperationsReports|ReadBreaker|RejectedProviderResponses)' -v
+
+.PHONY: test-all coverage-full
+## coverage-full - instrument the API with real OAuth, SAML, WebAuthn, Redis and MinIO tests
+coverage-full:
+	scripts/full-test.sh
+## test-all - run checks, full integration coverage, browser, release and load tests
+test-all:
+	$(MAKE) doctor check lint vuln
+	.codex/check.sh -race
+	$(MAKE) coverage-full
+	$(MAKE) docker-build
+	$(MAKE) smoke
+	tests/browser/check.sh
+	$(MAKE) load-million
+	ISOLATED_LOAD=soak $(MAKE) smoke

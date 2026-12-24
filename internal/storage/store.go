@@ -45,3 +45,17 @@ func Delete(ctx context.Context, id string) error {
 	}
 	return c.RemoveObject(ctx, os.Getenv("S3_BUCKET"), object(id), minio.RemoveObjectOptions{})
 }
+
+// EnsureBucket initializes a bucket only when explicitly invoked by setup tools.
+func EnsureBucket(ctx context.Context) error {
+	c, err := client()
+	if err != nil {
+		return err
+	}
+	bucket := os.Getenv("S3_BUCKET")
+	exists, err := c.BucketExists(ctx, bucket)
+	if err != nil || exists {
+		return err
+	}
+	return c.MakeBucket(ctx, bucket, minio.MakeBucketOptions{})
+}
