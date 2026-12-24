@@ -76,10 +76,20 @@ const sr={
  'Gross and net by payment update month (UTC), in minor units. Net deducts approved local refunds before fees.':'Bruto i neto po mesecu ažuriranja uplate (UTC), u najmanjim jedinicama. Neto oduzima odobrene lokalne povraćaje pre naknada.',
  'month':'mesec','currency':'valuta','gross_minor':'bruto','net_minor':'neto','refunded_minor':'vraćeno','payments':'uplate','seats':'mesta','used_seats':'zauzeto','tier':'plan','organization':'organizacija','user_id':'korisnik','attempts':'pokušaji','due':'rok','failed_at':'neuspešno','reason':'razlog','valid_until':'važi do','created_at':'kreirano','updated_at':'ažurirano','name':'naziv','kind':'vrsta','state':'stanje','event':'događaj','enabled':'uključeno','discount':'popust','code':'kod','ready':'spreman','reachable':'dostupan','disabled':'isključen','unavailable':'nedostupan','waiting':'na čekanju','delayed':'kasni','current':'ažurno',
  'Administrator permission required.':'Potrebna je administratorska dozvola.','Access token expired or invalid.':'Token je istekao ili je nevažeći.','Request failed. Check the service and try again.':'Zahtev nije uspeo. Proverite servis i pokušajte ponovo.',
- 'Paddle discount ID':'ID popusta u Paddle-u','Transaction item ID':'ID stavke transakcije','Amount in minor units':'Iznos u najmanjim jedinicama','Save coupon':'Sačuvaj kupon'
+ 'Paddle discount ID':'ID popusta u Paddle-u','Transaction item ID':'ID stavke transakcije','Amount in minor units':'Iznos u najmanjim jedinicama','Save coupon':'Sačuvaj kupon',
+ 'Replace roles for':'Zameni uloge za','Request a full sandbox refund for':'Zatraži potpuni testni povraćaj za','Retry event':'Ponovi događaj',
+ 'Update limits for all accounts':'Izmeni ograničenja za sve naloge','Rename organization':'Preimenuj organizaciju',
+ 'Section':'Odeljak','Search accounts':'Pretraži naloge','Account status':'Stanje naloga','Filter records':'Filtriraj zapise','Status':'Status',
+ 'sessions':'sesije','keys':'ključevi','permissions':'dozvole','roles':'uloge','organizations':'organizacije','members':'članovi','resources':'resursi','storage_bytes':'prostor u bajtovima',
+ 'grace_until':'rok za plaćanje','owner_id':'vlasnik','expires':'ističe','received_at':'primljeno','processed_at':'obrađeno','method':'metod','path':'putanja','actor':'izvršilac','account':'nalog',
+ 'previous':'prethodno','assigned':'dodeljeno','scope':'opseg','adjustment':'korekcija','total':'ukupno','active_at_start':'aktivni na početku','churn_percent':'stopa odlaska (%)',
+ 'password_changed':'promena lozinke','failed_signins':'neuspele prijave','new_device':'novi uređaj','payment_failed':'neuspela uplata','trial_ending':'istek probe',
+ 'transport failed':'greška pri slanju','invalid destination':'pogrešno odredište','attempts exhausted':'iscrpljeni pokušaji','provider rejected request':'odbijena isporuka',
+ 'approved':'odobreno','rejected':'odbijeno','submitted':'poslato','pending_approval':'čeka odobrenje','duplicate_trial':'ponovljena proba','unrecognized_plan':'nepoznat plan'
 };
 let serbian=false;
 const tr=text=>serbian&&Object.hasOwn(sr,text)?sr[text]:text;
+const accessibleLabels=Array.from(document.querySelectorAll('[aria-label]'),node=>[node,node.getAttribute('aria-label')]);
 const labels=[];
 for(const item of document.querySelectorAll('header button,main h1,main h2,main p,label,button,small,option,article')){
  if(item.firstChild?.nodeType===Node.TEXT_NODE&&Object.hasOwn(sr,item.firstChild.data)&&!labels.some(([node])=>node===item.firstChild))labels.push([item.firstChild,item.firstChild.data]);
@@ -90,6 +100,8 @@ el('language').onclick=()=>{
  el('language').lang=serbian?'en':'sr-Latn';
  el('language').textContent=serbian?'English':'Srpski';
  for(const [node,text] of labels)node.data=tr(text);
+ for(const [node,text] of accessibleLabels)node.setAttribute('aria-label',tr(text));
+ document.title=tr('Operations')+' · '+document.querySelector('nav strong').textContent;
  el('query').placeholder=serbian?'Ime ili e-pošta':'Name or email';
  if(token){filters();run(refresh)}
 };
@@ -161,23 +173,29 @@ async function users(session){
  if(session!==token)return;
  if(!after)el('users').replaceChildren();
  for(const u of page){
- const item=row('users','#'+u.id+' · '+u.name+' · '+u.email+' · '+u.state+' · '+u.roles.join(', '));after=u.id;
+ const item=row('users','#'+u.id+' · '+u.name+' · '+u.email+' · '+tr(u.state)+' · '+u.roles.join(', '));after=u.id;
  const path='users/'+u.id+'/';
  const controls=document.createElement('details'),summary=document.createElement('summary');
  summary.textContent=tr('Manage');controls.append(summary);item.append(controls);
- if(u.state==='pending')controls.append(button('Activate',key=>change(key,'console/activate','PUT',{id:u.id},'Activate '+u.email)));
+ if(u.state==='pending')controls.append(button('Activate',key=>change(key,'console/activate','PUT',{id:u.id},tr('Activate')+' '+u.email)));
  for(const [text,state] of [['Unlock','active'],['Suspend 24h','suspended'],['Lock','locked']]){
- controls.append(button(text,key=>change(key,path+'status','PUT',{state,until:state==='suspended'?new Date(Date.now()+86400000):null},text+' '+u.email)));
+ controls.append(button(text,key=>change(key,path+'status','PUT',{state,until:state==='suspended'?new Date(Date.now()+86400000):null},tr(text)+' '+u.email)));
  }
  controls.append(button('Set roles',key=>{
  const roles=prompt(tr('Replace roles with a comma-separated list'),u.roles.join(','));
- if(roles)return change(key,path+'role','PUT',{roles:roles.split(',').map(r=>r.trim())},'Replace roles for '+u.email);
+ if(roles)return change(key,path+'role','PUT',{roles:roles.split(',').map(r=>r.trim())},tr('Replace roles for')+' '+u.email);
  }));
  }
  if(!after)row('users',tr('No matching accounts'));
  el('more').hidden=page.length<50;
 }
 let cursor=0,revision=0;
+function displayValue(key,value){
+ if(value==null)return '—';
+ if(typeof value==='boolean')return tr(value?'Enabled':'Disabled');
+ if(['state','status','event','reason'].includes(key))return tr(value);
+ return value;
+}
 async function inspect(session,append=false){
  const generation=++revision,view=el('section').value;
  if(!append){el('export').hidden=true;el('coupon').hidden=true;records=[]}
@@ -198,8 +216,8 @@ async function inspect(session,append=false){
  }
  if(view==='features'){
  for(const [name,enabled] of Object.entries(data.features)){
- const label=(enabled?'Disable ':'Enable ')+name;
- row('details',name+' · '+(enabled?'Enabled':'Disabled')).append(button(label,key=>change(key,'console/feature','PUT',{name,enabled:!enabled},label)));
+ const label=tr(enabled?'Disable':'Enable')+' '+name;
+ row('details',name+' · '+tr(enabled?'Enabled':'Disabled')).append(button(label,key=>change(key,'console/feature','PUT',{name,enabled:!enabled},label)));
  }
  if(!target.childElementCount)row('details',tr('No optional features configured on this server.'));
  return;
@@ -220,7 +238,7 @@ async function inspect(session,append=false){
  records.push(...data.rows);
  el('export').hidden=!records.length;
  for(const entry of data.rows){
- const item=row('details',Object.entries(entry).map(([k,v])=>tr(k).replaceAll('_',' ')+' '+(['state','status'].includes(k)?tr(v):v??'—')).join(' · '));
+ const item=row('details',Object.entries(entry).map(([k,v])=>tr(k).replaceAll('_',' ')+' '+displayValue(k,v)).join(' · '));
  if(view==='monthly'||view==='subscriptions'){
  const bar=document.createElement('meter');
  bar.max=view==='monthly'?Math.max(1,...data.rows.filter(r=>r.currency===entry.currency).map(r=>Number(r.gross_minor))):Math.max(1,entry.seats);
@@ -236,22 +254,22 @@ async function inspect(session,append=false){
  const reason=prompt(tr('Refund reason'));if(reason)return change(key,'console/refunds','PUT',{payment:entry.id,reason,item:id,amount},tr('Partial refund')+' '+entry.id+' · '+amount+' '+entry.currency);
  }));
  if(view==='refunds'&&!entry.state)item.append(button('Full refund',key=>{
- const reason=prompt(tr('Refund reason'));if(reason)return change(key,'console/refunds','PUT',{payment:entry.id,reason},'Request a full sandbox refund for '+entry.id);
+ const reason=prompt(tr('Refund reason'));if(reason)return change(key,'console/refunds','PUT',{payment:entry.id,reason},tr('Request a full sandbox refund for')+' '+entry.id);
  }));
- if(view==='webhooks'&&!entry.processed_at)item.append(button(tr('Retry'),key=>change(key,'console/webhooks','PUT',{id:entry.id},'Retry event #'+entry.id)));
- if(['sessions','keys'].includes(view))item.append(button('Revoke',key=>change(key,'console/'+view,'PUT',{owner:entry.user_id,id:entry.id},'Revoke '+view+' #'+entry.id)));
+ if(view==='webhooks'&&!entry.processed_at)item.append(button(tr('Retry'),key=>change(key,'console/webhooks','PUT',{id:entry.id},tr('Retry event')+' #'+entry.id)));
+ if(['sessions','keys'].includes(view))item.append(button('Revoke',key=>change(key,'console/'+view,'PUT',{owner:entry.user_id,id:entry.id},tr('Revoke')+' '+tr(view)+' #'+entry.id)));
  if(view==='plans')item.append(button('Edit limits',key=>{
  const limits={...entry};
  for(const field of ['organizations','resources','members','storage_bytes']){
- const raw=prompt(field.replaceAll('_',' '),entry[field]);if(raw===null)return;
+ const raw=prompt(tr(field).replaceAll('_',' '),entry[field]);if(raw===null)return;
  if(!Number.isSafeInteger(Number(raw))||Number(raw)<1){alert(tr('Enter a positive integer'));return}
  limits[field]=Number(raw);
  }
- return change(key,'console/plans','PUT',{limits},'Update '+entry.name+' limits for all accounts');
+ return change(key,'console/plans','PUT',{limits},tr('Update limits for all accounts')+' · '+entry.name);
  }));
  if(view==='organizations')item.append(button('Rename',key=>{
  const name=prompt(tr('Organization name'),entry.name);
- if(name)return change(key,'console/organization','PUT',{id:entry.id,name},'Rename organization #'+entry.id);
+ if(name)return change(key,'console/organization','PUT',{id:entry.id,name},tr('Rename organization')+' #'+entry.id);
  }));
  cursor=view==='refunds'?'0&after_subscription='+encodeURIComponent(entry.id):view==='subscriptions'?entry.user_id+'&after_subscription='+encodeURIComponent(entry.id):entry.id;
  }
@@ -263,7 +281,7 @@ el('next').onclick=()=>run(key=>inspect(key,true));
 el('create-role').onclick=()=>run(key=>{
  const name=prompt(tr('Role name'));if(!name)return;
  const permissions=prompt(tr('Comma-separated permission codes'),'movies:read');
- if(permissions)return change(key,'roles','POST',{name,permissions:permissions.split(',').map(p=>p.trim())},'Create role '+name);
+ if(permissions)return change(key,'roles','POST',{name,permissions:permissions.split(',').map(p=>p.trim())},tr('Create role')+' '+name);
 });
 el('search').onclick=()=>{after=0;run(users)};
 async function refresh(session){
@@ -275,7 +293,7 @@ async function refresh(session){
  for(const f of s.failures){
  const b=document.createElement('button');b.textContent=tr('Retry');
  b.onclick=()=>run(async key=>{b.disabled=true;await api(f.queue+'/'+f.id+'/retry','POST');await refresh(key)});
- row('failures','#'+f.id+' · '+f.kind+' · '+f.reason+' · '+new Date(f.failed_at).toLocaleString()).append(b);
+ row('failures','#'+f.id+' · '+f.kind+' · '+tr(f.reason)+' · '+new Date(f.failed_at).toLocaleString(document.documentElement.lang)).append(b);
  }
  after=0;await users(session);if(session!==token)return;await inspect(session);if(session!==token)return;
  el('stamp').textContent=tr('Updated')+' '+new Date().toLocaleTimeString(document.documentElement.lang);

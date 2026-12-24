@@ -55,6 +55,9 @@ const { chromium } = require("playwright-core"),
     await p.click("#language");
     await p.locator("#panel h1").filter({hasText:"Pregled"}).waitFor();
     assert.equal(await p.getAttribute("html","lang"),"sr-Latn");
+    await p.locator("#details .row").filter({hasText:"bruto"}).first().waitFor();
+    assert.equal(await p.getAttribute("#section","aria-label"),"Odeljak");
+    assert.ok((await p.textContent("#failures")).includes("greška pri slanju"));
     await p.click("#language");
     await p.waitForSelector("text=Overview");
     await p.click("#failures button");
