@@ -191,9 +191,9 @@ func (d zDriver) Connect(ctx context.Context) (driver.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &zConn{parent: c, options: d.options}, nil
+	return wrapConn(c, d.options), nil
 }
 
 func (d zDriver) Driver() driver.Driver {
-	return d
+	return wrapDriver(d.parent, d.options)
 }

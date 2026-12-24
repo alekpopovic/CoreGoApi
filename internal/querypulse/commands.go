@@ -179,6 +179,9 @@ func (c *zConn) PrepareContext(ctx context.Context, query string) (driver.Stmt, 
 		return wrapStmt(stmt, query, c.options), nil
 
 	} else {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		stmt, err := c.parent.Prepare(query)
 		if err != nil {
 			return nil, err
@@ -198,6 +201,12 @@ func (c *zConn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, 
 		return zTx{parent: tx, ctx: ctx, options: c.options}, nil
 	}
 
+	if opts.ReadOnly || opts.Isolation != 0 {
+		return nil, fmt.Errorf("driver cannot honor requested transaction options")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	tx, err := c.parent.Begin()
 
 	if err != nil {
@@ -215,7 +224,9 @@ type zStmt struct {
 }
 
 func (s zStmt) Exec(args []driver.Value) (driver.Result, error) {
+	start := time.Now()
 	res, err := s.parent.Exec(args)
+	s.options.onComplete(context.Background(), s.query, args, time.Since(start), err)
 	if err != nil {
 		return nil, err
 	}
