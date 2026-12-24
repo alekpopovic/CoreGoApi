@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -16,15 +17,26 @@ import (
 )
 
 func (app *application) serve() error {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	listener, err := net.Listen("tcp", fmt.Sprintf(":%d", app.configuration.Port))
+	if err != nil {
+		return err
+	}
+	return app.serveListener(ctx, listener)
+}
+
+// Bind before launching workers so a failed startup never claims jobs.
+func (app *application) serveListener(parent context.Context, listener net.Listener) error {
 	srv := &http.Server{
-		Addr:              fmt.Sprintf(":%d", app.configuration.Port),
+		Addr:              listener.Addr().String(),
 		Handler:           app.observed(app.routes()),
 		IdleTimeout:       time.Minute,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      30 * time.Second,
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	ctx, stop := context.WithCancel(parent)
 	defer stop()
 	worker := jobs.Worker{AuditDays: app.configuration.AuditDays, Models: app.models, Sender: app.mailer, Logger: app.logger}
 	done := make(chan struct{})
@@ -42,7 +54,7 @@ func (app *application) serve() error {
 		}
 	}()
 	errs := make(chan error, 1)
-	go func() { errs <- srv.ListenAndServe() }()
+	go func() { errs <- srv.Serve(listener) }()
 	app.logger.Info("server starting", "address", srv.Addr, "environment", app.configuration.Environment)
 	select {
 	case err := <-errs:
