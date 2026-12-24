@@ -15,6 +15,25 @@ import (
 
 var slowOperations atomic.Uint64
 
+type routeKey struct{}
+type routeInfo struct {
+	label string
+	count *atomic.Uint64
+}
+
+// WithRoute accepts a normalized router template, never a raw path or query.
+func WithRoute(ctx context.Context, label string, count *atomic.Uint64) context.Context {
+	return context.WithValue(ctx, routeKey{}, routeInfo{label, count})
+}
+func recordSlow(ctx context.Context, duration time.Duration) {
+	slowOperations.Add(1)
+	route, _ := ctx.Value(routeKey{}).(routeInfo)
+	if route.count != nil {
+		route.count.Add(1)
+	}
+	slog.Warn("slow SQL operation", "route", route.label, "duration_ms", duration.Milliseconds())
+}
+
 func SlowOperations() uint64 { return slowOperations.Load() }
 func Open(conf config.Config) (*sql.DB, error) {
 	duration, err := time.ParseDuration(conf.DB.MaxIdleTime)
@@ -27,8 +46,11 @@ func Open(conf config.Config) (*sql.DB, error) {
 		querypulse.Options{
 			MinimumDuration: 500 * time.Millisecond,
 			OnSuccess: func(ctx context.Context, query string, args []any, duration time.Duration) {
-				slowOperations.Add(1)
-				slog.Warn("slow SQL operation", "duration_ms", duration.Milliseconds())
+				recordSlow(ctx, duration)
+			}, OnError: func(ctx context.Context, _ string, _ []any, duration time.Duration, _ error) {
+				if duration >= 500*time.Millisecond {
+					recordSlow(ctx, duration)
+				}
 			},
 		},
 	)

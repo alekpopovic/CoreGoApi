@@ -56,7 +56,7 @@ func (a *application) adminSection(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if section == "endpoints" {
-			a.respond(w, r, 200, envelope{"endpoints": a.metrics.endpoints()}, nil)
+			a.respond(w, r, 200, envelope{"endpoints": a.metrics.endpoints(), "slow_sql": counters(&a.metrics.slow)}, nil)
 			return
 		}
 		if section == "performance" {

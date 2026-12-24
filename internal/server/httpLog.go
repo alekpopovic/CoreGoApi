@@ -17,7 +17,7 @@ import (
 var limits = []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30}
 
 type metrics struct {
-	routes                sync.Map
+	routes, slow          sync.Map
 	buckets               [12]atomic.Uint64
 	total, errors, micros atomic.Uint64
 }
@@ -104,10 +104,6 @@ func (app *application) audited(next http.Handler) http.Handler {
 
 func (app *application) scrape(w http.ResponseWriter, r *http.Request) {
 	stats := app.models.DB.Stats()
-	for label, n := range app.metrics.endpoints() {
-		_, _ = fmt.Fprintf(w, "corego_route_requests_total{route=%q} %d\n", label, n)
-	}
-	_, _ = fmt.Fprintf(w, "corego_slow_sql_total %d\n", database.SlowOperations())
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4")
 	var failed, queued int
 	if err := app.models.MailCounts(r.Context(), &failed, &queued); err != nil {
@@ -118,6 +114,13 @@ func (app *application) scrape(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		w.WriteHeader(503)
 		return
+	}
+	for label, n := range app.metrics.endpoints() {
+		_, _ = fmt.Fprintf(w, "corego_route_requests_total{route=%q} %d\n", label, n)
+	}
+	_, _ = fmt.Fprintf(w, "corego_slow_sql_total %d\n", database.SlowOperations())
+	for label, n := range counters(&app.metrics.slow) {
+		_, _ = fmt.Fprintf(w, "corego_route_slow_sql_total{route=%q} %d\n", label, n)
 	}
 	_, _ = fmt.Fprintf(w, "corego_failed_deliveries %d\ncorego_pending_deliveries %d\n", dead, pending)
 	var mem runtime.MemStats
@@ -153,12 +156,17 @@ func (a *application) countRoutes(router *httprouter.Router) http.Handler {
 			label := r.Method + " " + strings.Join(segments, "/")
 			raw, _ := a.metrics.routes.LoadOrStore(label, new(atomic.Uint64))
 			raw.(*atomic.Uint64).Add(1)
+			slow, _ := a.metrics.slow.LoadOrStore(label, new(atomic.Uint64))
+			r = r.WithContext(database.WithRoute(r.Context(), label, slow.(*atomic.Uint64)))
 		}
 		router.ServeHTTP(w, r)
 	})
 }
 func (m *metrics) endpoints() map[string]uint64 {
+	return counters(&m.routes)
+}
+func counters(store *sync.Map) map[string]uint64 {
 	out := map[string]uint64{}
-	m.routes.Range(func(k, v any) bool { out[k.(string)] = v.(*atomic.Uint64).Load(); return true })
+	store.Range(func(k, v any) bool { out[k.(string)] = v.(*atomic.Uint64).Load(); return true })
 	return out
 }
