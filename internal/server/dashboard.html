@@ -47,17 +47,19 @@ figure text{font:14px system-ui;fill:#294963}
 <div class="stats"><article>Accounts<b id="accounts"></b></article><article>Organizations<b id="organizations"></b></article><article>Active subscriptions<b id="active"></b></article><article>Trials<b id="trialing"></b></article><article>Pending jobs<b id="pending"></b></article></div>
 <section><h2>Failed deliveries</h2><p>Up to 50 recent failures across both queues</p><div id="failures"></div></section>
 <section><h2>Insights and settings</h2>
+<div class="filters" id="saved-tools" hidden><select id="saved" aria-label="Saved filters"></select><button id="save">Save filter</button><button id="remove-filter">Remove filter</button></div>
 <div class="filters"><select aria-label="Section" id="section"><option value="performance">Response time</option><option value="monthly">Monthly payments</option><option value="growth">Account growth</option><option value="configuration">Configuration history</option><option value="health">Service health</option><option value="security">Security events</option><option value="coupons">Coupons</option><option value="deliveries">Notification queue</option><option value="endpoints">Endpoint traffic</option><option value="review">Pending billing checks</option><option value="webhooks">Paddle events</option><option value="sessions">Active sessions</option><option value="keys">API keys</option><option value="queue">Mail queue</option><option value="permissions">Role changes</option><option value="errors">Write errors</option><option value="audit">Audit history</option><option value="organizations">Organizations</option><option value="subscriptions">Subscriptions</option><option value="recurring">List-price MRR and ARR</option><option value="churn">30-day subscription churn</option><option value="refunds">Sandbox refunds</option><option value="revenue">Gross payments in minor units</option><option value="plans">Plan limits</option><option value="roles">Roles and permissions</option><option value="features">Feature controls</option></select>
 <button id="export" hidden>Export all matches (CSV)</button><button id="coupon" hidden>Add coupon</button>
-<button hidden id="create-role">Create role</button></div><div id="filters" hidden><div class="filters"><input id="find" maxlength="120" aria-label="Filter records"><select id="status" aria-label="Status"></select><button id="apply">Apply filters</button></div></div>
+<button hidden id="create-role">Create role</button></div><div id="filters" hidden><div class="filters"><input id="find" maxlength="120" aria-label="Filter records"><select id="status" aria-label="Status"></select><div id="dates" class="filters"><input type="date" id="from" aria-label="From UTC"><input type="date" id="to" aria-label="To UTC"></div><button id="apply">Apply filters</button></div></div>
 <div id="export-status" hidden><output aria-live="polite"></output> <button id="cancel-export">Cancel export</button></div>
 <p id="hint" hidden></p><div id="details" aria-live="polite"></div><button hidden id="next">Next 50</button></section>
-<section><h2>Accounts</h2><div class="filters"><input id="query" aria-label="Search accounts" placeholder="Name or email"><select id="state" aria-label="Account status"><option value="">All states</option><option value="active">active</option><option value="pending">pending</option><option value="locked">locked</option><option value="deleted">deleted</option></select><button id="search">Search</button><button id="export-users">Export all matches (CSV)</button></div><div class="filters"><button data-action="lock">Lock selected</button><button data-action="unlock">Unlock selected</button><button data-action="revoke">Revoke selected sessions</button></div><div id="users"></div><button id="more">Next 50</button></section></div>
+<section><h2>Accounts</h2><div class="filters"><input id="query" aria-label="Search accounts" placeholder="Name or email"><select id="state" aria-label="Account status"><option value="">All states</option><option value="active">active</option><option value="pending">pending</option><option value="locked">locked</option><option value="deleted">deleted</option></select><button id="search">Search</button><button id="save-users">Save account filter</button><button id="export-users">Export all matches (CSV)</button></div><div class="filters"><button data-action="lock">Lock selected</button><button data-action="unlock">Unlock selected</button><button data-action="revoke">Revoke selected sessions</button></div><div id="users"></div><button id="more">Next 50</button></section></div>
 </main>
 <script nonce="NONCE">
 const el=id=>document.getElementById(id);
 let token='',after=0,records=[];
 const sr={
+ 'Save filter':'Sačuvaj filter','Save account filter':'Sačuvaj filter naloga','Saved filters':'Sačuvani filteri','Remove filter':'Ukloni filter','Filter name':'Ime filtera','From UTC':'Od UTC','To UTC':'Do UTC',
  'Cancel export':'Otkaži izvoz','Rows exported':'Izvezeno redova',
  'Account activity':'Aktivnost naloga','Resource usage':'Iskorišćenost resursa','logins':'prijave','activity':'aktivnosti','activated':'aktiviran','Limits':'Ograničenja',
  'Account growth':'Rast broja naloga','registrations':'registracije','New accounts':'Novi nalozi','Gross payments':'Bruto uplate','Minor units':'Najmanje novčane jedinice',
@@ -122,6 +124,9 @@ function filters(){
  const view=el('section').value;
  const fields={monthly:'Currency',subscriptions:'Tier or ID',organizations:'Name or ID',queue:'Kind',deliveries:'Kind',coupons:'Code'};
  el('filters').hidden=!fields[view];
+ el('save').disabled=!fields[view];
+ el('dates').hidden=!['monthly','subscriptions'].includes(view);
+ el('from').value=el('to').value='';
  el('find').value='';el('find').placeholder=tr(fields[view]||'');
  const states=view==='subscriptions'?['active','trialing','past_due','paused','canceled']:['queue','deliveries'].includes(view)?['failed','pending','retrying']:[];
  el('status').hidden=!states.length;el('status').replaceChildren(new Option(tr('All states'),''));
@@ -192,7 +197,7 @@ async function exportRows(button,view,params){
  }finally{worker.terminate();stopExport=null;status.hidden=true;button.disabled=false}
 }
 el('cancel-export').onclick=()=>stopExport?.();
-el('export').onclick=()=>run(()=>exportRows(el('export'),el('section').value,new URLSearchParams({q:el('find').value.trim(),state:el('status').value})));
+el('export').onclick=()=>run(()=>exportRows(el('export'),el('section').value,reportParams()));
 el('export-users').onclick=()=>run(()=>exportRows(el('export-users'),'users',new URLSearchParams({q:el('query').value,state:el('state').value})));
 el('coupon').onclick=()=>run(key=>{
  const code=prompt(tr('Code'));if(!code)return;
@@ -201,7 +206,42 @@ el('coupon').onclick=()=>run(key=>{
 });
 el('apply').onclick=()=>run(inspect);
 
+let presets=[];
+function reportParams(){
+ const params=new URLSearchParams({q:el('find').value.trim(),state:el('status').value});
+ for(const key of ['from','to'])if(el(key).value)params.set(key,el(key).value);
+ return params;
+}
+async function listFilters(session){
+ const data=await api('console/filters');
+ if(token!==session)return;
+ presets=data.rows;
+ el('saved').replaceChildren(new Option(tr('Saved filters'),''),...presets.map(f=>new Option(f.label,f.label)));
+}
+function saveFilter(accounts){
+ const label=prompt(tr('Filter name'))?.trim();
+ if(!label||label.length>64)return;
+ const filter=accounts?{section:'users',q:el('query').value,state:el('state').value}:{section:el('section').value,...Object.fromEntries(reportParams())};
+ run(async key=>{
+ await api('console/filters','PUT',{action:'save',filter:{...filter,label}});
+ if(token===key)await listFilters(key);
+ });
+}
+el('save-users').onclick=()=>saveFilter(true);
+el('save').onclick=()=>saveFilter(false);
+el('saved').onchange=()=>{
+ const f=presets.find(item=>item.label===el('saved').value);if(!f)return;
+ if(f.section==='users'){el('query').value=f.q;el('state').value=f.state;after=0;run(users);el('users').scrollIntoView();return}
+ el('section').value=f.section;filters();el('find').value=f.q;el('status').value=f.state;el('from').value=f.from;el('to').value=f.to;run(inspect);
+};
+el('remove-filter').onclick=()=>run(async key=>{
+ const label=el('saved').value;
+ if(!label||!confirm(tr('Remove filter')+'?'))return;
+ await api('console/filters','PUT',{action:'remove',filter:{label}});
+ if(key===token)await listFilters(key);
+});
 function lock(){
+ presets=[];el('saved').replaceChildren();
  stopExport?.();
  token='';after=0;records=[];revision++;filters();el('access').value='';el('query').value='';el('state').value='';el('login').hidden=false;
  for(const id of ['panel','lock','refresh'])el(id).hidden=true;
@@ -321,7 +361,7 @@ async function inspect(session,append=false){
  const generation=++revision,view=el('section').value;
  if(!append){el('export').hidden=true;el('coupon').hidden=true;records=[]}
  el('next').hidden=true;
- const params=new URLSearchParams({q:el('find').value.trim(),state:el('status').value});
+ const params=reportParams();
  const data=await api('console/'+view+'?after='+(append?cursor:0)+'&'+params);
  if(session!==token||generation!==revision)return;
  const target=el('details');
@@ -417,6 +457,9 @@ async function openPanel(session){
  const access=await api('console/access');
  if(session!==token)return;
  administrator=access.administrator;
+ el('saved-tools').hidden=!administrator;
+ if(administrator)await listFilters(session);
+ if(session!==token)return;
  const menu=el('section');
  for(const option of menu.options)option.hidden=!administrator&&!access.sections.includes(option.value);
  menu.value=Array.from(menu.options).find(o=>!o.hidden).value;

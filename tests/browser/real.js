@@ -67,6 +67,15 @@ const { chromium } = require("playwright-core"),
     const loaded=p.waitForResponse(r=>r.url().includes("q=usd"));
     await p.click("#apply");
     assert.equal((await loaded).status(),200);
+    p.once('dialog',d=>d.accept('Monthly USD'));
+    await p.click('#save');
+    await p.waitForSelector('#saved option[value="Monthly USD"]',{state:'attached'});
+    await p.fill('#find','EUR');
+    const restored=p.waitForResponse(r=>r.url().includes("q=usd"));
+    await p.selectOption('#saved','Monthly USD');
+    await restored;
+    assert.equal(await p.inputValue('#find'),'usd');
+    await p.waitForSelector('#export:visible');
     const download=p.waitForEvent("download");
     await p.click("#export");
     const csv=require("node:fs").readFileSync(await (await download).path(),"utf8");
