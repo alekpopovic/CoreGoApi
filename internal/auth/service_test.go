@@ -131,3 +131,54 @@ func TestUnavailableMFAKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestSessionDeadline(t *testing.T) {
+	dsn := os.Getenv("TEST_DB_DSN")
+	if dsn == "" {
+		t.Skip("make test-integration")
+	}
+	db, err := sql.Open("postgres", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	ctx := t.Context()
+	s := Service{Key: make([]byte, 32), Models: data.NewModels(db)}
+	u := &data.User{Name: "Deadline", Email: "deadline@example.org", Activated: true}
+	if err = u.Password.Set("example-password"); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Models.Users.Insert(ctx, u); err != nil {
+		t.Fatal(err)
+	}
+	pair, err := s.Login(ctx, u, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().UTC().Truncate(time.Second).Add(2 * time.Minute)
+	if _, err = db.ExecContext(ctx, "UPDATE tokens SET deadline=$1 WHERE session_id=$2", deadline, pair.SessionID); err != nil {
+		t.Fatal(err)
+	}
+	next, err := s.Rotate(ctx, pair.Refresh.Plaintext)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !next.Access.Expiry.Equal(deadline) || !next.Refresh.Expiry.Equal(deadline) {
+		t.Fatal("rotation extended session lifetime")
+	}
+	var bounded bool
+	if err = db.QueryRowContext(ctx, "SELECT count(*)=2 AND bool_and(expiry<=deadline) FROM tokens WHERE session_id=$1", next.SessionID).Scan(&bounded); err != nil || !bounded {
+		t.Fatal("expiry persisted incorrectly", err)
+	}
+	if _, err = db.ExecContext(ctx, "UPDATE tokens SET deadline=now()-interval '1 second' WHERE session_id=$1", next.SessionID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Rotate(ctx, next.Refresh.Plaintext); !errors.Is(err, ErrInvalid) {
+		t.Fatal("expired session renewed", err)
+	}
+}
+func TestEnrollmentRequiresEmail(t *testing.T) {
+	if _, err := (Service{Key: make([]byte, 32)}).Enroll(t.Context(), &data.User{}); err == nil {
+		t.Fatal("empty enrollment identity")
+	}
+}

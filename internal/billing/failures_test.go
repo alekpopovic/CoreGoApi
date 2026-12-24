@@ -106,3 +106,27 @@ func TestStopDuringBackoff(t *testing.T) {
 		t.Fatal("open circuit sent request")
 	}
 }
+
+func TestProviderRequestValidation(t *testing.T) {
+	sent := 0
+	s := Service{Transport: transport(func(*http.Request) (*http.Response, error) {
+		sent++
+		return &http.Response{StatusCode: 307, Header: http.Header{"Location": {"https://example.org/not-followed"}}, Body: http.NoBody}, nil
+	})}
+	ctx := t.Context()
+	if s.once(ctx, "POST", "/transactions", make(chan int), nil) == nil {
+		t.Error("unsafe payload accepted")
+	}
+	if s.once(ctx, "GET", "/%", nil, nil) != ErrProvider {
+		t.Error("bad path")
+	}
+	if sent != 0 {
+		t.Fatal("invalid request reached transport")
+	}
+	if s.once(ctx, "GET", "/transactions", nil, nil) == nil || sent != 1 {
+		t.Fatal("redirect followed on read")
+	}
+	if _, e := s.create(ctx, "account", "attempt"); e == nil || sent != 2 {
+		t.Fatal("redirect followed on write")
+	}
+}
