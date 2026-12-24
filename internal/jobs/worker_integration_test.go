@@ -4,7 +4,9 @@ import (
 	"api.codepop.co.rs/internal/config"
 	"api.codepop.co.rs/internal/data"
 	"api.codepop.co.rs/internal/database"
+	"api.codepop.co.rs/internal/storage"
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -13,6 +15,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -124,6 +127,18 @@ func TestWorkerLifecycle(t *testing.T) {
 		t.Fatal(e)
 	}
 	exec("INSERT INTO files(id,public,mime,remote) VALUES('expired',false,'application/pdf',false)")
+	if addr := os.Getenv("TEST_STORAGE_ADDR"); strings.HasPrefix(addr, "127.0.0.1:") {
+		t.Setenv("S3_ENDPOINT", addr)
+		t.Setenv("S3_LOCAL_HTTP", "true")
+		t.Setenv("S3_BUCKET", "worker-uploads")
+		t.Setenv("S3_ACCESS_KEY", "test-storage")
+		t.Setenv("S3_SECRET_KEY", os.Getenv("TEST_STORAGE_SECRET"))
+
+		if err := storage.EnsureBucket(ctx); err != nil {
+			t.Fatal("worker bucket setup")
+		}
+		testOrphanCleanup(t, worker, id)
+	}
 	worker.cleanup(ctx)
 	if _, _, e = worker.Models.NextExpiredFile(ctx); !errors.Is(e, sql.ErrNoRows) {
 		t.Fatal("orphan not removed", e)
@@ -148,5 +163,50 @@ func TestWorkerLifecycle(t *testing.T) {
 	}
 	if claimed, e := worker.Deliver(ctx); claimed || e != nil {
 		t.Error("delivery not acknowledged", e)
+	}
+}
+
+func testOrphanCleanup(t *testing.T, w Worker, owner int64) {
+	t.Helper()
+	ctx := t.Context()
+	file, stage, pending := rand.Text(), rand.Text(), rand.Text()
+	for _, id := range []string{file, stage, pending} {
+		if err := w.Models.ReserveObject(ctx, id, owner, id == stage); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := storage.Put(ctx, file, "application/pdf", []byte("%PDF-1.4")); err != nil {
+		t.Fatal("object creation")
+	}
+	signed, err := storage.Link(ctx, file)
+	if err != nil {
+		t.Fatal("download link")
+	}
+	check := func(want int) {
+		t.Helper()
+		res, e := (&http.Client{Timeout: 5 * time.Second}).Get(signed)
+		if e != nil {
+			t.Fatal("object store unavailable")
+		}
+		_ = res.Body.Close()
+		if res.StatusCode != want {
+			t.Fatalf("download got %d want %d", res.StatusCode, want)
+		}
+	}
+	check(200)
+	// An abandoned stage may never have received its upload.
+	if _, err = w.Models.DB.ExecContext(ctx, "UPDATE upload_reservations SET due=now() WHERE object_id IN ($1,$2)", file, stage); err != nil {
+		t.Fatal(err)
+	}
+	w.cleanupObjects(ctx)
+	check(404)
+	var remaining string
+	rows, err := w.Models.DB.QueryContext(ctx, "SELECT object_id FROM upload_reservations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	if !rows.Next() || rows.Scan(&remaining) != nil || remaining != pending || rows.Next() || rows.Err() != nil {
+		t.Fatal("expected only the pending upload to remain")
 	}
 }
