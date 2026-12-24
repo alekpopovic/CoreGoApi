@@ -50,6 +50,7 @@ figure text{font:14px system-ui;fill:#294963}
 <div class="filters"><select aria-label="Section" id="section"><option value="performance">Response time</option><option value="monthly">Monthly payments</option><option value="growth">Account growth</option><option value="configuration">Configuration history</option><option value="health">Service health</option><option value="security">Security events</option><option value="coupons">Coupons</option><option value="deliveries">Notification queue</option><option value="endpoints">Endpoint traffic</option><option value="review">Pending billing checks</option><option value="webhooks">Paddle events</option><option value="sessions">Active sessions</option><option value="keys">API keys</option><option value="queue">Mail queue</option><option value="permissions">Role changes</option><option value="errors">Write errors</option><option value="audit">Audit history</option><option value="organizations">Organizations</option><option value="subscriptions">Subscriptions</option><option value="recurring">List-price MRR and ARR</option><option value="churn">30-day subscription churn</option><option value="refunds">Sandbox refunds</option><option value="revenue">Gross payments in minor units</option><option value="plans">Plan limits</option><option value="roles">Roles and permissions</option><option value="features">Feature controls</option></select>
 <button id="export" hidden>Export all matches (CSV)</button><button id="coupon" hidden>Add coupon</button>
 <button hidden id="create-role">Create role</button></div><div id="filters" hidden><div class="filters"><input id="find" maxlength="120" aria-label="Filter records"><select id="status" aria-label="Status"></select><button id="apply">Apply filters</button></div></div>
+<div id="export-status" hidden><output aria-live="polite"></output> <button id="cancel-export">Cancel export</button></div>
 <p id="hint" hidden></p><div id="details" aria-live="polite"></div><button hidden id="next">Next 50</button></section>
 <section><h2>Accounts</h2><div class="filters"><input id="query" aria-label="Search accounts" placeholder="Name or email"><select id="state" aria-label="Account status"><option value="">All states</option><option value="active">active</option><option value="pending">pending</option><option value="locked">locked</option><option value="deleted">deleted</option></select><button id="search">Search</button><button id="export-users">Export all matches (CSV)</button></div><div class="filters"><button data-action="lock">Lock selected</button><button data-action="unlock">Unlock selected</button><button data-action="revoke">Revoke selected sessions</button></div><div id="users"></div><button id="more">Next 50</button></section></div>
 </main>
@@ -57,6 +58,7 @@ figure text{font:14px system-ui;fill:#294963}
 const el=id=>document.getElementById(id);
 let token='',after=0,records=[];
 const sr={
+ 'Cancel export':'Otkaži izvoz','Rows exported':'Izvezeno redova',
  'Account activity':'Aktivnost naloga','Resource usage':'Iskorišćenost resursa','logins':'prijave','activity':'aktivnosti','activated':'aktiviran','Limits':'Ograničenja',
  'Account growth':'Rast broja naloga','registrations':'registracije','New accounts':'Novi nalozi','Gross payments':'Bruto uplate','Minor units':'Najmanje novčane jedinice',
  'Pending billing checks':'Nerešene naplate','Recheck in Paddle':'Proveri u Paddle-u','detail':'detalj',
@@ -135,31 +137,61 @@ function pageCursor(view,entry){
  if(view==='subscriptions')return entry.user_id+'&after_subscription='+encodeURIComponent(entry.id);
  return entry.id;
 }
+// Only page data crosses into the worker. Authentication stays on the main thread.
+function csvWorker(){
+ const chunks=[];
+ let columns,count=0;
+ self.onmessage=({data})=>{
+ const lines=[];
+ for(const item of data.rows){
+ if(!columns){columns=Object.keys(item);lines.push(columns.map(csvCell).join(','))}
+ lines.push(columns.map(k=>csvCell(item[k])).join(','));
+ count++;
+ }
+ if(lines.length)chunks.push(new Blob([(chunks.length?'\r\n':'')+lines.join('\r\n')]));
+ self.postMessage({count,file:data.done?new Blob(chunks,{type:'text/csv;charset=utf-8'}):null});
+ };
+}
+let stopExport;
 async function exportRows(button,view,params){
- if(button.disabled)return;
- button.disabled=true;
- const session=token,version=revision,rows=[],seen=new Set();
- let position=0;
+ if(button.disabled||stopExport)return;
+ const url=URL.createObjectURL(new Blob([csvCell.toString(),'\n(',csvWorker.toString(),')()'],{type:'text/javascript'}));
+ const worker=new Worker(url),session=token,status=el('export-status');
+ URL.revokeObjectURL(url);
+ let position=0,stopped=false,finish;
+ const canceled=new Promise(resolve=>{finish=resolve});
+ stopExport=()=>{stopped=true;worker.terminate();finish(null)};
+ const seen=new Set();
+ status.hidden=false;button.disabled=true;
+ const progress=n=>status.querySelector('output').textContent=tr('Rows exported')+' · '+n;
+ progress(0);
  try{
- do{
- const response=await api('console/'+view+'?after='+position+'&'+params);
- if(session!==token||version!==revision)return;
- rows.push(...response.rows);
- if(response.rows.length<50)break;
- position=pageCursor(view,response.rows.at(-1));
- if(!position)break;
- if(seen.has(position))throw Error('Request failed. Check the service and try again.');
- seen.add(position);
- }while(true);
- if(!rows.length){el('notice').textContent=tr('No records');return}
- const columns=[...new Set(rows.flatMap(item=>Object.keys(item)))];
- const lines=[columns,...rows.map(item=>columns.map(key=>item[key]))].map(row=>row.map(csvCell).join(','));
+ while(!stopped&&session===token){
+ const response=await Promise.race([api('console/'+view+'?after='+position+'&'+params),canceled]);
+ if(stopped||session!==token)return;
+ const rows=response.rows;
+ position=rows.length===50?pageCursor(view,rows.at(-1)):null;
+ if(position&&seen.has(position))throw Error('Request failed. Check the service and try again.');
+ if(position)seen.add(position);
+ const next=new Promise((resolve,reject)=>{
+ worker.onmessage=e=>resolve(e.data);
+ worker.onerror=()=>reject(Error('Request failed. Check the service and try again.'));
+ });
+ worker.postMessage({rows,done:!position});
+ const result=await Promise.race([next,canceled]);
+ if(stopped||session!==token)return;
+ progress(result.count);
+ if(!result.file)continue;
+ if(!result.count){el('notice').textContent=tr('No records');return}
  const link=document.createElement('a');
  link.download=view+'.csv';
- link.href=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/csv;charset=utf-8'}));
+ link.href=URL.createObjectURL(result.file);
  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
- }finally{button.disabled=false}
+ break;
+ }
+ }finally{worker.terminate();stopExport=null;status.hidden=true;button.disabled=false}
 }
+el('cancel-export').onclick=()=>stopExport?.();
 el('export').onclick=()=>run(()=>exportRows(el('export'),el('section').value,new URLSearchParams({q:el('find').value.trim(),state:el('status').value})));
 el('export-users').onclick=()=>run(()=>exportRows(el('export-users'),'users',new URLSearchParams({q:el('query').value,state:el('state').value})));
 el('coupon').onclick=()=>run(key=>{
@@ -170,6 +202,7 @@ el('coupon').onclick=()=>run(key=>{
 el('apply').onclick=()=>run(inspect);
 
 function lock(){
+ stopExport?.();
  token='';after=0;records=[];revision++;filters();el('access').value='';el('query').value='';el('state').value='';el('login').hidden=false;
  for(const id of ['panel','lock','refresh'])el(id).hidden=true;
  for(const id of ['details','users','failures','accounts','organizations','pending','active','trialing','notice','stamp'])el(id).replaceChildren();

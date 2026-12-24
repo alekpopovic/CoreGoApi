@@ -48,6 +48,13 @@ const { chromium } = require("playwright-core"),
     await p.waitForSelector("#next:visible");
     await p.getByRole('button',{name:'Resource usage'}).first().click();
     await p.waitForSelector('#details .record meter');
+    const delayed="**/console/organizations?after=50&*";
+    await p.route(delayed,async route=>{await new Promise(r=>setTimeout(r,400));await route.continue()});
+    await p.click('#export');
+    await p.waitForSelector('#cancel-export:visible');
+    await p.click('#cancel-export');
+    await p.waitForSelector('#export-status',{state:'hidden'});
+    await p.unrouteAll({behavior:"wait"});
     const all=p.waitForEvent("download");
     await p.click("#export");
     const orgCSV=require("node:fs").readFileSync(await (await all).path(),"utf8");
