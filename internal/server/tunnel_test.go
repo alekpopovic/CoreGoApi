@@ -22,7 +22,7 @@ func TestPaddleTunnel(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	defer listener.Close()
+	defer func() { _ = listener.Close() }()
 	if e = os.WriteFile(filepath.Join(dir, "address"), []byte(listener.Addr().String()), 0600); e != nil {
 		t.Fatal(e)
 	}
@@ -41,7 +41,7 @@ func TestPaddleTunnel(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.Handle("POST /v1/webhooks/paddle", router)
 	server := http.Server{Handler: mux, ReadTimeout: 8 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 10 * time.Second}
-	defer server.Close()
+	defer func() { _ = server.Close() }()
 	ready := make(chan error, 1)
 	go func() { ready <- server.Serve(listener) }()
 	if e = os.WriteFile(filepath.Join(dir, "ready"), nil, 0600); e != nil {

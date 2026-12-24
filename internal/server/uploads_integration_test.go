@@ -153,7 +153,8 @@ func TestUploadReservation(t *testing.T) {
 	for range 2 {
 		go func() { results <- f.models.ConsumeStage(ctx, id, 47) }()
 	}
-	if (<-results == nil) == (<-results == nil) {
+	first, second := <-results, <-results
+	if (first == nil) == (second == nil) {
 		t.Fatal("expected a single winner")
 	}
 	if _, err := f.models.DB.ExecContext(ctx, "UPDATE upload_reservations SET due=now() WHERE object_id=$1", id); err != nil {
