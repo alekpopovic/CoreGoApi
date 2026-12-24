@@ -52,7 +52,7 @@ func (w Worker) DeliverNotice(ctx context.Context) (claimed bool) {
 		return
 	}
 	reason = "invalid destination"
-	client := &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := &http.Client{Transport: w.transport, Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	var res *http.Response
 	body, _ := json.Marshal(map[string]any{"event": job.Event, "message": job.Message, "user_id": job.UserID, "delivery_id": job.ID})
 	switch job.Channel {

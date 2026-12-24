@@ -15,6 +15,9 @@ for file in migrations/*.up.sql; do apply_sql "$file"; done
 apply_sql scripts/plans.sql
 apply_sql scripts/rls.sql
 export TEST_DB_DSN="postgres://postgres:local_test@$(docker port "$db" 5432/tcp)/postgres?sslmode=disable"
+# Keep background workers away from the HTTP tests' queue fixtures.
+docker exec "$db" createdb -U postgres worker_tests
+export TEST_WORKER_DSN="${TEST_DB_DSN%/postgres\?*}/worker_tests?sslmode=disable"
 go test -count=1 -race "$@" ./...
 for ((i=${#files[@]}-1; i>=0; i--)); do apply_sql "${files[i]}"; done
 export GO_API_DB_DSN="$TEST_DB_DSN" GO_API_HOME="$PWD"

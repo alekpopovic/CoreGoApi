@@ -6,6 +6,7 @@ import (
 	"errors"
 	"go.opentelemetry.io/otel"
 	"log/slog"
+	"net/http"
 	"time"
 
 	"api.codepop.co.rs/internal/data"
@@ -33,6 +34,7 @@ func Enqueue(ctx context.Context, db data.DBTX, email, kind string) error {
 }
 
 type Worker struct {
+	transport   http.RoundTripper
 	AuditDays   int
 	SkipCleanup bool
 	Models      data.Models
