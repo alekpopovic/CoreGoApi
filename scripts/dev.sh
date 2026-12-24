@@ -27,9 +27,9 @@ if [[ "$action" == doctor ]];then
   echo "Development prerequisites passed"
   exit
 fi
-if [[ "$action" == seed ]];then
+if [[ "$action" == seed || "$action" == demo ]];then
   [[ -s tmp/dev/password ]] || openssl rand -hex 20 >tmp/dev/password
-  "${compose[@]}" exec -T api go run ./scripts/local seed <tmp/dev/password
+  "${compose[@]}" exec -T -e DEMO_ROWS="${DEMO_ROWS:-100}" api go run ./scripts/local "$action" <tmp/dev/password
   echo "Local accounts and demo organization ready. Credentials are in tmp/dev/password."
   exit
 fi

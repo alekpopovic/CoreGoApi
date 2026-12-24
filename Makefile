@@ -226,3 +226,8 @@ paddle-tunnel:
 ## load-accounts - exercise registration, login, team and subscription reads on two isolated replicas
 load-accounts: docker-build
 	scripts/replicas.sh
+
+.PHONY: demo
+## demo - seed the isolated dev stack with plans, teams and fixtures (DEMO_ROWS=100)
+demo:
+	scripts/dev.sh demo

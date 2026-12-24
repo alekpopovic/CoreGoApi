@@ -27,6 +27,7 @@ services:
         condition: service_started
     environment:
       GO_API_ENV: development
+      GO_API_DEMO_BILLING: "true"
       GO_API_HOME: /app
       GO_API_PORT: "4000"
       GO_API_AUTO_MIGRATE: "true"

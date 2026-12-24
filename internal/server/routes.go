@@ -41,6 +41,11 @@ func (app *application) routes() http.Handler {
 		}
 		router.HandlerFunc("GET", "/v1/admin/overview", app.requirePermission("users:manage", app.dashboard))
 	}
+	if app.configuration.Environment == "development" && app.configuration.DemoBilling && !app.configuration.Features["billing"] {
+		for _, path := range []string{"subscription", "subscription/history", "payments"} {
+			router.HandlerFunc("GET", "/v1/me/"+path, app.requireActivatedUser(app.billing))
+		}
+	}
 	if app.configuration.Features["billing"] {
 		for _, route := range []struct{ method, path string }{{"GET", "subscription/history"}, {"POST", "subscription/preview"}, {"POST", "subscription/resume"}, {"POST", "subscription/uncancel"}, {"DELETE", "subscription/schedule"}, {"PUT", "subscription/auto-seats"}, {"GET", "payments"}, {"GET", "payments/:invoice"}, {"POST", "portal"}, {"PUT", "subscription"}, {"DELETE", "subscription"}} {
 			router.HandlerFunc(route.method, "/v1/me/"+route.path, app.requireActivatedUser(app.billing))

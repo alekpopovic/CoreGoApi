@@ -16,6 +16,7 @@ type Paddle struct {
 	BusinessRenewal, EnterpriseRenewal, Key, Secret, Price, Annual, Business, Enterprise, Coupon, Discount string
 }
 type Config struct {
+	DemoBilling            bool
 	Brand                  string
 	AuditDays              int
 	RPID, RPOrigin         string
@@ -123,6 +124,7 @@ func Load(args []string) (Config, error) {
 	fs.IntVar(&c.AuditDays, "audit-days", 0, "audit retention in days, zero retains indefinitely")
 	fs.IntVar(&c.Workers, "workers", 4, "external worker concurrency (1-32)")
 	fs.IntVar(&c.Port, "port", 4000, "HTTP port")
+	fs.BoolVar(&c.DemoBilling, "demo-billing", false, "read local subscription fixtures in development")
 	fs.StringVar(&c.Environment, "env", "development", "environment")
 	fs.StringVar(&c.DB.DSN, "db-dsn", "", "database connection")
 	fs.IntVar(&c.DB.MaxOpenConns, "db-max-open-conns", 25, "connection limit")
