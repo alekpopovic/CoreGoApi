@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -202,4 +203,14 @@ func (m Models) ReleaseRejected(ctx context.Context, ref, attempt string) error 
 	defer cancel()
 	_, err := m.DB.ExecContext(ctx, "UPDATE billing_accounts SET reserved_until=NULL,attempt=NULL WHERE reference=$1 AND attempt=$2 AND checkout_url IS NULL", ref, attempt)
 	return err
+}
+
+func (m Models) SubscriptionHistory(ctx context.Context, user, org int64) (json.RawMessage, error) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	var out json.RawMessage
+	err := m.DB.QueryRowContext(ctx, `SELECT coalesce(jsonb_agg(snapshot ORDER BY at_time DESC),'[]') FROM
+ (SELECT s.id,h.status,h.at_time,h.tier,h.seats FROM subscription_history h JOIN subscriptions s ON s.id=h.subscription_id
+ WHERE s.user_id=$1 AND s.organization=$2 ORDER BY h.at_time DESC,s.id LIMIT 100) snapshot`, user, org).Scan(&out)
+	return out, err
 }

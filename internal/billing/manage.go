@@ -94,11 +94,34 @@ func (s Service) Manage(ctx context.Context, u *data.User, action, id string) (a
 		return response.Data.URLs.General.Overview, err
 	case "cancel":
 		err = s.call(ctx, "POST", path+"/cancel", map[string]string{"effective_from": "next_billing_period"}, nil)
-	case "change":
+	case "change", "preview":
 		if e := s.countSeats(ctx, u); e != nil {
 			return nil, e
 		}
-		err = s.call(ctx, "PATCH", path, map[string]any{"items": []any{map[string]any{"price_id": s.Config.Price, "quantity": max(s.Seats, 1)}}, "proration_billing_mode": "prorated_next_billing_period"}, nil)
+		input := map[string]any{"items": []any{map[string]any{"price_id": s.Config.Price, "quantity": max(s.Seats, 1)}}, "proration_billing_mode": "prorated_next_billing_period"}
+		if action == "preview" {
+			var result struct {
+				Data struct {
+					Currency string `json:"currency_code"`
+					Next     *struct {
+						Details struct {
+							Totals map[string]any `json:"totals"`
+						} `json:"details"`
+					} `json:"next_transaction"`
+					Recurring *struct {
+						Totals map[string]any `json:"totals"`
+					} `json:"recurring_transaction_details"`
+				}
+			}
+			if e := s.call(ctx, "PATCH", path+"/preview", input, &result); e != nil {
+				return nil, e
+			}
+			if result.Data.Currency == "" {
+				return nil, ErrProvider
+			}
+			return result.Data, nil
+		}
+		err = s.call(ctx, "PATCH", path, input, nil)
 	default:
 		return nil, ErrPlan
 	}

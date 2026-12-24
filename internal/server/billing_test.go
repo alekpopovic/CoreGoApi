@@ -141,6 +141,8 @@ func TestReconcileSandbox(t *testing.T) {
 			body = `{"data":{"email":"sync@example.org"}}`
 		case "POST /customers/ctm_sync/portal-sessions":
 			body = `{"data":{"urls":{"general":{"overview":"https://example.org/portal"}}}}`
+		case "PATCH /subscriptions/sub_sync/preview":
+			body = `{"data":{"currency_code":"USD","recurring_transaction_details":{"totals":{"total":"1000"}}}}`
 		case "PATCH /subscriptions/sub_sync", "POST /subscriptions/sub_sync/cancel":
 			body = "{}"
 		default:
@@ -174,6 +176,9 @@ func TestReconcileSandbox(t *testing.T) {
 	}
 	if sub, e := f.models.Subscription(ctx, u.ID); e != nil || !sub.Pro {
 		t.Fatal("missing synchronized plan")
+	}
+	if _, e := s.Manage(ctx, u, "preview", ""); e != nil {
+		t.Fatal(e)
 	}
 	for action, want := range map[string]string{"invoice": "https://example.org/invoice", "portal": "https://example.org/portal", "cancel": "submitted", "change": "submitted"} {
 		if got, e := s.Manage(ctx, u, action, "txn_sync"); e != nil || got != want {
@@ -241,6 +246,8 @@ func TestTeamTrial(t *testing.T) {
 		f.request("POST", path+"/accept", "", 200)
 		f.request("POST", "/v1/me/checkout"+query, `{"plan":"business"}`, 404)
 		f.request("GET", "/v1/me/usage"+query, "", 404)
+		f.request("GET", "/v1/me/subscription/history"+query, "", 404)
+		f.request("POST", "/v1/me/subscription/preview"+query, "{}", 404)
 		f.bearer = ownerToken
 		for _, seats := range []int{0, 1, 251, 1001} {
 			f.request("POST", "/v1/me/checkout"+query, fmt.Sprintf(`{"plan":"business","seats":%d}`, seats), 422)
@@ -297,6 +304,10 @@ func TestTeamTrial(t *testing.T) {
 			}
 			if personal, e := f.models.Subscription(ctx, owner); e != nil || personal.Pro {
 				t.Fatal("organization subscription applied to personal account", e)
+			}
+			history := f.request("GET", "/v1/me/subscription/history"+query, "", 200)["history"].([]any)
+			if len(history) != i+1 || history[0].(map[string]any)["tier"] != tc.tier {
+				t.Fatal("plan history")
 			}
 			if status == "trialing" {
 				stats := f.request("GET", "/v1/me/usage"+query, "", 200)

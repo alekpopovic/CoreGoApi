@@ -52,7 +52,13 @@ func (a *application) billing(w http.ResponseWriter, r *http.Request) {
 		a.respond(w, r, 200, envelope{"subscription": sub}, err)
 		return
 	}
-	if r.Method == "PUT" || r.URL.Path == "/v1/me/checkout" {
+	if r.URL.Path == "/v1/me/subscription/history" {
+		history, e := a.models.SubscriptionHistory(r.Context(), u.ID, s.Organization)
+		a.respond(w, r, 200, envelope{"history": history}, e)
+		return
+	}
+	preview := r.URL.Path == "/v1/me/subscription/preview"
+	if preview || r.Method == "PUT" || r.URL.Path == "/v1/me/checkout" {
 		var input struct {
 			Plan, Coupon string
 			Seats        *int
@@ -64,12 +70,12 @@ func (a *application) billing(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		if r.Method == "PUT" && (input.Plan == "" || input.Coupon != "") {
+		if (preview || r.Method == "PUT") && (input.Plan == "" || input.Coupon != "") {
 			a.errorResponse(w, r, 422, "plan required")
 			return
 		}
 		var err error
-		s.SkipTrial = input.SkipTrial || r.Method == "PUT"
+		s.SkipTrial = preview || input.SkipTrial || r.Method == "PUT"
 		s, err = s.Select(input.Plan, input.Coupon)
 		if input.Seats != nil {
 			s.Seats = *input.Seats
@@ -86,6 +92,8 @@ func (a *application) billing(w http.ResponseWriter, r *http.Request) {
 		action := "payments"
 		invoice := httprouter.ParamsFromContext(r.Context()).ByName("invoice")
 		switch {
+		case preview:
+			action = "preview"
 		case invoice != "":
 			action = "invoice"
 		case r.Method == "PUT":
