@@ -74,3 +74,41 @@ func TestPaddlePaused(t *testing.T) {
 		}
 	}
 }
+
+func TestPaddleMutationErrors(t *testing.T) {
+	f := setup(t)
+	ctx := t.Context()
+	f.register("mutation-failure@example.org")
+	u, e := f.models.Users.GetByEmail(ctx, "mutation-failure@example.org")
+	if e != nil {
+		t.Fatal(e)
+	}
+	ref, _, attempt, e := f.models.ReserveCheckout(ctx, u, "personal", 0)
+	if e != nil {
+		t.Fatal(e)
+	}
+	now := time.Now()
+	apply := func(status string, at time.Time) {
+		if err := f.models.ApplySubscription(ctx, ref, "sub_failed_"+status, "evt_failed_"+status, status, "customer", attempt, nil, at, data.Pricing{Tier: "pro", Seats: 1}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	svc := billing.Service{Models: f.models, Transport: sandboxTransport(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 422, Body: http.NoBody}, nil
+	})}
+	apply("paused", now)
+	for _, action := range []string{"preview", "change"} {
+		if _, e = svc.Manage(ctx, u, action, ""); e != data.ErrEditConflict {
+			t.Fatal(action, e)
+		}
+	}
+	apply("active", now.Add(time.Minute))
+	for _, action := range []string{"uncancel", "change"} {
+		if _, e = svc.Manage(ctx, u, action, ""); e != billing.ErrProvider {
+			t.Fatal(action, e)
+		}
+	}
+	if e = svc.Refund(ctx, "missing", "reason", u.ID); e != data.ErrEditConflict {
+		t.Fatal("missing payment", e)
+	}
+}
