@@ -111,6 +111,7 @@ func (s Service) Run(ctx context.Context, logger *slog.Logger) {
 	ticks := time.NewTicker(5 * time.Second)
 	defer ticks.Stop()
 	for {
+		s.RetryEvents(ctx, logger)
 		s.Reconcile(ctx, logger)
 		select {
 		case <-ctx.Done():
@@ -183,4 +184,20 @@ func (s Service) syncRefund(ctx context.Context) error {
 		cursor = next
 	}
 	return ErrProvider
+}
+
+func (s Service) RetryEvents(ctx context.Context, logger *slog.Logger) {
+	for range 10 {
+		id, err := s.Models.ClaimEvent(ctx)
+		if errors.Is(err, sql.ErrNoRows) || ctx.Err() != nil {
+			return
+		}
+		if err != nil {
+			logger.Error("Paddle event claim failed")
+			return
+		}
+		if err = s.Replay(ctx, id); err != nil {
+			logger.Error("Paddle event retry failed", "inbox_id", id)
+		}
+	}
 }
