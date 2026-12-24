@@ -21,9 +21,10 @@ type Input struct {
 	Settings, Payload json.RawMessage
 }
 type Result struct {
-	Next   int64
-	ID     int64
-	Record json.RawMessage
+	WaitingForSeat bool
+	Next           int64
+	ID             int64
+	Record         json.RawMessage
 }
 
 func Execute(ctx context.Context, m data.Models, u *data.User, id int64, action, member string, input Input, quotas bool) (Result, error) {
@@ -58,6 +59,15 @@ func Execute(ctx context.Context, m data.Models, u *data.User, id int64, action,
 			return e
 		}
 		if action == "accept" {
+			pending, e := tx.RequestSeat(ctx, id, u.Email)
+			if e != nil {
+				return e
+			}
+			if pending {
+				result.WaitingForSeat = true
+				action = "seat_requested"
+				return nil
+			}
 			var role string
 			if e := tx.ConsumeInvite(ctx, id, u.Email, &role); e != nil {
 				return e
@@ -65,7 +75,7 @@ func Execute(ctx context.Context, m data.Models, u *data.User, id int64, action,
 			if e := tx.MemberCapacity(ctx, id, quotas); e != nil {
 				return e
 			}
-			e := tx.AddMember(ctx, id, u.ID, role)
+			e = tx.AddMember(ctx, id, u.ID, role)
 			return e
 		}
 		var role string

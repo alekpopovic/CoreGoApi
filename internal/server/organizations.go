@@ -99,6 +99,11 @@ func (a *application) organization(w http.ResponseWriter, r *http.Request) {
 	}
 	status := 200
 	result := envelope{"message": "updated"}
+	if out.WaitingForSeat {
+		status = 202
+		result = envelope{"message": "seat pending"}
+		w.Header().Set("Retry-After", "10")
+	}
 	if out.Record != nil {
 		result = envelope{"data": out.Record}
 	}

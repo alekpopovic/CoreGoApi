@@ -22,7 +22,7 @@ func (m Models) Schedule(ctx context.Context, user, org int64, c PlanChange, due
 		res, e := tx.Users.DB.ExecContext(ctx, `INSERT INTO plan_changes(subscription_id,plan,price,seats,due)
  SELECT id,$4::text,$5::text,$6::int,$7::timestamptz FROM subscriptions WHERE user_id=$1 AND organization=$2 AND id=$3
  AND status IN ('active','trialing') AND valid_until>now()
- AND ($2=0 OR $6::int>=(SELECT count(*) FROM members WHERE org_id=$2))
+ AND ($2=0 OR $6::int>=required_seats($2))
  ON CONFLICT(subscription_id) DO UPDATE SET plan=$4,price=$5,seats=$6,due=$7,state='scheduled',automatic=false
  WHERE plan_changes.state IN ('scheduled','failed')`, user, org, c.Sub, c.Plan, c.Price, c.Seats, due)
 		return requireChanged(res, e)
@@ -60,7 +60,7 @@ func (m Models) DueChange(ctx context.Context) (c PlanChange, err error) {
  WHERE EXISTS(SELECT FROM plan_changes WHERE subscription_id=s.id AND state='scheduled' AND due<=now())
  OR (auto_seats AND status='active' AND valid_until>now() AND provider_price IS NOT NULL AND tier IN ('business','enterprise')
  AND NOT EXISTS(SELECT FROM plan_changes WHERE subscription_id=s.id)
- AND seats<>(SELECT count(*) FROM members WHERE org_id=s.organization))
+ AND seats<>required_seats(s.organization))
  ORDER BY occurred_at,id LIMIT 1 FOR UPDATE SKIP LOCKED`).Scan(&c.Sub, &user, &org, &status, &automatic)
 		if e != nil {
 			return e
@@ -72,16 +72,16 @@ func (m Models) DueChange(ctx context.Context) (c PlanChange, err error) {
 		}
 		if automatic && status == "active" {
 			_, e = db.ExecContext(ctx, `INSERT INTO plan_changes(subscription_id,price,plan,seats,due,automatic)
- SELECT id,provider_price,tier,(SELECT count(*) FROM members WHERE org_id=organization),now(),true FROM subscriptions
+ SELECT id,provider_price,tier,required_seats(organization),now(),true FROM subscriptions
  WHERE id=$1 AND provider_price IS NOT NULL AND tier IN ('business','enterprise') AND
- (SELECT count(*) FROM members WHERE org_id=organization) BETWEEN 1 AND 1000 ON CONFLICT DO NOTHING`, c.Sub)
+ required_seats(organization)<>seats AND required_seats(organization) BETWEEN 1 AND 1000 ON CONFLICT DO NOTHING`, c.Sub)
 			if e != nil {
 				return e
 			}
 		}
 		return db.QueryRowContext(ctx, `UPDATE plan_changes c SET state=CASE WHEN
  s.status IN ('active','trialing') AND s.valid_until>now() AND
- (s.organization=0 OR (c.seats>=(SELECT count(*) FROM members WHERE org_id=s.organization)
+ (s.organization=0 OR (c.seats>=required_seats(s.organization)
  AND c.seats<=(SELECT members FROM plan_limits WHERE name=c.plan)))
  THEN 'submitted' ELSE 'failed' END
  FROM subscriptions s WHERE s.id=$1 AND c.subscription_id=s.id AND c.state='scheduled' AND due<=now()
@@ -114,7 +114,7 @@ func (m Models) SubmitChange(ctx context.Context, user, org int64, c PlanChange)
 		return requireChanged(tx.Users.DB.ExecContext(ctx, `INSERT INTO plan_changes(subscription_id,plan,price,seats,due,state)
  SELECT id,$4::text,$5::text,$6::int,now(),'submitted' FROM subscriptions
  WHERE user_id=$1 AND organization=$2 AND id=$3 AND status IN ('active','trialing','past_due')
- AND ($2=0 OR ($6::int >= (SELECT count(*) FROM members WHERE org_id=$2) AND
+ AND ($2=0 OR ($6::int >= required_seats($2) AND
  $6::int <= (SELECT members FROM plan_limits WHERE name=$4)))
  ON CONFLICT(subscription_id) DO UPDATE SET plan=excluded.plan, price=excluded.price, seats=excluded.seats,
  due=excluded.due, state='submitted', automatic=false WHERE plan_changes.state='failed'`, user, org, c.Sub, c.Plan, c.Price, c.Seats))

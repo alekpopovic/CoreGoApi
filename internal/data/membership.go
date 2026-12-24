@@ -66,3 +66,42 @@ func (m Models) CanRelease(ctx context.Context, id int64) error {
 	}
 	return err
 }
+
+// RequestSeat runs in the invite transaction. Retry the same invitation after
+// Paddle confirms capacity. Expiry or revocation clears the reservation.
+func (m Models) RequestSeat(ctx context.Context, org int64, email string) (bool, error) {
+	db := m.Users.DB
+	var owner int64
+	if err := db.QueryRowContext(ctx, "SELECT owner_id FROM organizations WHERE id=$1 FOR NO KEY UPDATE", org).Scan(&owner); err != nil {
+		return false, err
+	}
+	var requested bool
+	err := db.QueryRowContext(ctx, "SELECT seat_requested FROM invitations WHERE org_id=$1 AND email=$2 AND expiry>now() FOR UPDATE", org, email).Scan(&requested)
+	if err != nil {
+		return false, err
+	}
+	var seats, limit, needed int
+	var busy bool
+	err = db.QueryRowContext(ctx, `SELECT s.seats,least(p.members,1000),required_seats($1),
+ EXISTS(SELECT FROM plan_changes WHERE subscription_id=s.id)
+ FROM subscriptions s JOIN plan_limits p ON p.name=s.tier WHERE organization=$1 AND user_id=$2
+ AND auto_seats AND status='active' AND valid_until>now() AND provider_price IS NOT NULL
+ AND tier IN ('business','enterprise') ORDER BY occurred_at DESC LIMIT 1`, org, owner).Scan(&seats, &limit, &needed, &busy)
+	if err == sql.ErrNoRows {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if requested {
+		return needed > seats, nil
+	}
+	if needed < seats {
+		return false, nil
+	}
+	if busy || needed >= limit {
+		return false, ErrEditConflict
+	}
+	_, err = db.ExecContext(ctx, "UPDATE invitations SET seat_requested=true WHERE org_id=$1 AND email=$2", org, email)
+	return true, err
+}

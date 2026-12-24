@@ -1682,11 +1682,18 @@ paths:
                   type: string
   /v1/organizations/{id}/accept:
     post:
-      summary: Accept invitation
+      summary: Accept invitation or reserve an additional seat for an opted-in active team
       operationId: acceptInvitation
       security:
       - Bearer: []
       responses:
+        '202':
+          description: A seat is pending. Retry with the same invitation after provider confirmation. Membership is not granted yet.
+          headers:
+            Retry-After: {schema: {type: integer}}
+          content:
+            application/json:
+              schema: {type: object, properties: {message: {type: string}}}
         '200':
           description: Success
           content:
