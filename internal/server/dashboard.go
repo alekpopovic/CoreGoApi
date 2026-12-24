@@ -9,6 +9,7 @@ import (
 	"github.com/julienschmidt/httprouter"
 	"html"
 	"io"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -40,6 +41,10 @@ func (a *application) adminSection(w http.ResponseWriter, r *http.Request) {
 	section := httprouter.ParamsFromContext(r.Context()).ByName("section")
 	ctx := r.Context()
 	if r.Method == "GET" {
+		if section == "health" {
+			a.serviceStatus(w, r)
+			return
+		}
 		if section == "features" {
 			flags := map[string]bool{}
 			for _, name := range []string{"api-keys", "billing", "quotas"} {
@@ -68,6 +73,10 @@ func (a *application) adminSection(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		qs := r.URL.Query()
+		if len(qs.Get("q")) > 120 || len(qs.Get("state")) > 32 || len(qs.Get("after_subscription")) > 128 {
+			a.errorResponse(w, r, 422, "filter is too long")
+			return
+		}
 		var after int64
 		if raw := qs.Get("after"); raw != "" {
 			n, e := strconv.ParseInt(raw, 10, 64)
@@ -192,4 +201,35 @@ func (a *application) adminSection(w http.ResponseWriter, r *http.Request) {
 	}
 	err := a.models.Control(ctx, section, input.Name, input.ID, input.Enabled != nil && *input.Enabled)
 	a.respond(w, r, 200, envelope{"message": "updated"}, err)
+}
+
+func (a *application) serviceStatus(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	defer cancel()
+	services := map[string]string{"postgres": "unavailable", "redis": "disabled", "smtp_tcp": "disabled", "paddle_sync": "disabled"}
+	if a.models.DB.PingContext(ctx) == nil {
+		services["postgres"] = "ready"
+	}
+	if a.cache != nil {
+		services["redis"] = "unavailable"
+		if a.cache.Ping(ctx).Err() == nil {
+			services["redis"] = "ready"
+		}
+	}
+	if a.configuration.Features["billing"] {
+		status, e := a.models.SyncHealth(ctx)
+		if e != nil {
+			status = "unavailable"
+		}
+		services["paddle_sync"] = status
+	}
+	if cfg := a.configuration.SMTP; cfg.Host != "" && cfg.Port > 0 {
+		services["smtp_tcp"] = "unavailable"
+		c, e := (&net.Dialer{Timeout: time.Second}).DialContext(ctx, "tcp", net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port)))
+		if e == nil {
+			_ = c.Close()
+			services["smtp_tcp"] = "reachable"
+		}
+	}
+	a.respond(w, r, 200, envelope{"services": services}, nil)
 }

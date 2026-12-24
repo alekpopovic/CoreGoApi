@@ -149,12 +149,13 @@ paths:
         default: {$ref: '#/components/responses/Error'}
     get:
       operationId: consoleView
-      summary: Inspect coupons, security events, endpoints, recurring revenue, churn, refunds, webhooks, users, sessions, keys, queue, permissions, errors, organizations, audit, roles, subscriptions, revenue, plans, performance or features
+      description: Monthly reports group completed payments by last update month in UTC and currency. Amounts are minor units. Net subtracts approved local refund requests and excludes fees. Filter monthly by currency, subscriptions by tier or ID and queues by kind with q. The health section reports SMTP TCP reachability and Paddle sync freshness.
+      summary: Inspect monthly, health, deliveries, coupons, security events, endpoints, recurring revenue, churn, refunds, webhooks, users, sessions, keys, queue, permissions, errors, organizations, audit, roles, subscriptions, revenue, plans, performance or features
       security: [{Bearer: []}]
       parameters:
       - {name: after, in: query, schema: {type: integer, minimum: 0}}
       - {name: q, in: query, schema: {type: string}}
-      - {name: state, in: query, schema: {type: string, enum: [active, pending, locked, deleted]}}
+      - {name: state, in: query, schema: {type: string, enum: [active, pending, locked, deleted, trialing, canceled, past_due, paused, failed, retrying, duplicate_trial]}}
       - {name: after_subscription, in: query, description: Last subscription ID paired with the user ID in after, schema: {type: string}}
       - {name: section, in: path, required: true, schema: {type: string}}
       responses:
@@ -173,6 +174,12 @@ paths:
                   features:
                     type: object
                     additionalProperties: true
+                  services:
+                    type: object
+                    additionalProperties: {type: string}
+                  slow_sql:
+                    type: object
+                    additionalProperties: {type: integer, format: int64}
                   endpoints:
                     type: object
                     additionalProperties: true

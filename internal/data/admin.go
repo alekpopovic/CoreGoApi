@@ -56,18 +56,40 @@ func (m Models) AdminRows(ctx context.Context, section, search, state string, af
 		q = "SELECT id,actor,account,previous,assigned,created_at FROM role_history WHERE ($1::bigint=0 OR id<$1) ORDER BY id DESC LIMIT 50"
 	case "errors":
 		q = "SELECT id,method,path,status,created_at FROM audit_events WHERE status>=500 AND ($1::bigint=0 OR id<$1) ORDER BY id DESC LIMIT 50"
-	case "queue":
-		q = "SELECT id,kind,attempts,due,failed_at FROM mail_jobs WHERE id>$1 ORDER BY id LIMIT 50"
+	case "queue", "deliveries":
+		source := "SELECT id,kind,attempts,due,failed_at,CASE WHEN failed_at IS NOT NULL THEN 'attempts exhausted' END AS reason FROM mail_jobs"
+		if section == "deliveries" {
+			source = "SELECT id,channel AS kind,attempts,due,failed_at,last_error AS reason FROM deliveries WHERE sent IS NULL"
+		}
+		q = `SELECT * FROM (SELECT *,CASE WHEN failed_at IS NOT NULL THEN 'failed' WHEN attempts>0 THEN 'retrying' ELSE 'pending' END AS state FROM (` + source + `) items WHERE id>$1) jobs
+ WHERE ($2='' OR state=$2) AND kind ILIKE '%'||$3||'%' ORDER BY id LIMIT 50`
+		args = append(args, state, search)
 	case "users":
 		q = `SELECT * FROM (SELECT id,name,email,CASE WHEN deleted_at IS NOT NULL THEN 'deleted' WHEN suspended_until>now() THEN 'locked' WHEN activated THEN 'active' ELSE 'pending' END AS state,ARRAY(SELECT role FROM user_roles WHERE user_id=users.id) AS roles FROM users WHERE id>$1 AND (name ILIKE '%'||$2||'%' OR email::text ILIKE '%'||$2||'%')) accounts WHERE ($3='' OR state=$3) ORDER BY id LIMIT 50`
 		args = append(args, search, state)
 	case "organizations":
-		q = "SELECT id,name,owner_id FROM organizations WHERE id>$1 ORDER BY id LIMIT 50"
+		q = "SELECT id,name,owner_id FROM organizations WHERE id>$1 AND (name ILIKE '%'||$2||'%' OR id::text=$2) ORDER BY id LIMIT 50"
+		args = append(args, search)
 	case "audit":
 		q = "SELECT id,actor,method,path,status,created_at FROM audit_events WHERE ($1::bigint=0 OR id<$1) ORDER BY id DESC LIMIT 50"
 	case "subscriptions":
-		q = "SELECT id,user_id,organization,status,valid_until FROM subscriptions WHERE user_id>$1 OR ($2::text<>'' AND user_id=$1 AND id>$2) ORDER BY user_id,id LIMIT 50"
-		args = append(args, lastSubscription)
+		q = `SELECT s.id,s.user_id,s.organization,s.status,s.tier,s.valid_until,s.grace_until,s.seats,
+ CASE WHEN s.organization=0 THEN 1 ELSE (SELECT count(*) FROM members WHERE org_id=s.organization) END AS used_seats
+ FROM subscriptions s WHERE (s.user_id>$1 OR ($2::text<>'' AND s.user_id=$1 AND s.id>$2))
+ AND ($3='' OR s.status=$3) AND ($4='' OR s.id ILIKE '%'||$4||'%' OR s.tier ILIKE '%'||$4||'%' OR s.organization::text=$4 OR s.user_id::text=$4)
+ ORDER BY s.user_id,s.id LIMIT 50`
+		args = append(args, lastSubscription, state, search)
+	case "monthly":
+		q = `WITH totals AS (
+ SELECT to_char(p.updated_at AT TIME ZONE 'UTC','YYYY-MM') AS month,p.currency,p.total::numeric AS gross,
+ CASE WHEN r.state='approved' THEN coalesce(r.amount_minor,p.total::numeric) ELSE 0 END AS refunded
+ FROM payments p LEFT JOIN refund_requests r ON r.payment=p.id
+ WHERE p.status='completed' AND p.total ~ '^[0-9]+$'
+ AND p.updated_at >= (date_trunc('month',now() AT TIME ZONE 'UTC')-interval '11 months') AT TIME ZONE 'UTC'
+ AND p.updated_at <= now() AND ($1='' OR p.currency=upper($1)))
+ SELECT month,currency,count(*) AS payments,sum(gross)::text AS gross_minor,sum(refunded)::text AS refunded_minor,
+ sum(gross-refunded)::text AS net_minor FROM totals GROUP BY month,currency ORDER BY currency,month`
+		args = []any{search}
 	case "refunds":
 		q = "SELECT p.id,p.total,p.currency,r.state,r.adjustment FROM payments p LEFT JOIN refund_requests r ON p.id=r.payment WHERE p.status='completed' AND ($1='' OR p.id<$1) ORDER BY p.id DESC LIMIT 50"
 		args = []any{lastSubscription}
