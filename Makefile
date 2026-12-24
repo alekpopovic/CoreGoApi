@@ -152,7 +152,7 @@ load-local:
 coverage-ci: coverage
 	scripts/coverage.sh 65 73 74
 ## coverage-target - check release goals for total, domain and auth/billing coverage
-coverage-target: coverage
+coverage-target: coverage-full
 	scripts/coverage.sh 85 90 95
 
 .PHONY: sdk
@@ -196,7 +196,7 @@ doctor:
 	scripts/dev.sh doctor
 ## paddle-test - exercise checkout, trial, recovery and refunds against local fixtures
 paddle-test:
-	scripts/integration.sh -run 'Test(Paddle|TeamTrial|GraceAndTrial|CanceledCheckout|RecoverRefund|CouponControls|OperationsReports|ReadBreaker|RejectedProviderResponses)' -v
+	scripts/integration.sh -run 'Test(Paddle|TeamTrial|GraceAndTrial|CanceledCheckout|RecoverRefund|CouponControls|OperationsReports|ReadBreaker|RejectedProviderResponses|Provider|Reconcile)' -v
 
 .PHONY: test-all coverage-full
 ## coverage-full - instrument the API with real OAuth, SAML, WebAuthn, Redis and MinIO tests
@@ -204,11 +204,14 @@ coverage-full:
 	scripts/full-test.sh
 ## test-all - run checks, full integration coverage, browser, release and load tests
 test-all:
-	$(MAKE) doctor check lint vuln
+	$(MAKE) doctor check
+	@test -x tmp/tools/golangci-lint && test -x tmp/tools/govulncheck || $(MAKE) tools
+	$(MAKE) lint vuln
 	.codex/check.sh -race
-	$(MAKE) coverage-full
+	$(MAKE) coverage-target
+	$(MAKE) sdk
 	$(MAKE) docker-build
 	$(MAKE) smoke
 	tests/browser/check.sh
 	$(MAKE) load-million
-	ISOLATED_LOAD=soak $(MAKE) smoke
+	if [ "$(SKIP_SOAK)" != "1" ]; then ISOLATED_LOAD=soak $(MAKE) smoke; fi
