@@ -72,7 +72,7 @@ func (s Service) Manage(ctx context.Context, u *data.User, action, id string) (a
 		}
 		return response.Data.URL, nil
 	}
-	sub, customer, err := s.Models.BillingIdentity(ctx, u.ID, s.Organization)
+	sub, customer, status, err := s.Models.BillingIdentity(ctx, u.ID, s.Organization)
 	if err != nil {
 		return nil, err
 	}
@@ -92,9 +92,34 @@ func (s Service) Manage(ctx context.Context, u *data.User, action, id string) (a
 		}
 		err = s.call(ctx, "POST", base+"/portal-sessions", map[string]any{"subscription_ids": []string{sub}}, &response)
 		return response.Data.URLs.General.Overview, err
+	case "resume":
+		if status != "paused" {
+			return nil, data.ErrEditConflict
+		}
+		err = s.call(ctx, "POST", path+"/resume", map[string]string{"effective_from": "immediately"}, nil)
+	case "uncancel":
+		var current struct {
+			Data struct {
+				Change *struct{ Action string } `json:"scheduled_change"`
+			}
+		}
+		if err = s.call(ctx, "GET", path, nil, &current); err != nil {
+			return nil, err
+		}
+		if current.Data.Change == nil || current.Data.Change.Action != "cancel" {
+			return nil, data.ErrEditConflict
+		}
+		err = s.call(ctx, "PATCH", path, map[string]any{"scheduled_change": nil}, nil)
 	case "cancel":
-		err = s.call(ctx, "POST", path+"/cancel", map[string]string{"effective_from": "next_billing_period"}, nil)
+		when := "next_billing_period"
+		if status == "paused" {
+			when = "immediately"
+		}
+		err = s.call(ctx, "POST", path+"/cancel", map[string]string{"effective_from": when}, nil)
 	case "change", "preview":
+		if status == "paused" {
+			return nil, data.ErrEditConflict
+		}
 		if e := s.countSeats(ctx, u); e != nil {
 			return nil, e
 		}

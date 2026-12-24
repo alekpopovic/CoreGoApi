@@ -777,11 +777,41 @@ paths:
       responses:
         '200': {description: Sandbox estimate, content: {application/json: {schema: {type: object, properties: {preview: {type: object, properties: {currency_code: {type: string}, next_transaction: {type: object, nullable: true}, recurring_transaction_details: {type: object, nullable: true}}}}}}}}
         default: {$ref: '#/components/responses/Error'}
+  /v1/me/subscription/resume:
+    post:
+      operationId: resumeSubscription
+      summary: Resume a paused subscription immediately. This can start a new billed period.
+      security: [{Bearer: []}]
+      parameters:
+        - {name: organization, in: query, schema: {type: integer, minimum: 1}}
+        - {name: X-MFA-Code, in: header, schema: {type: string}, description: Required if enrolled}
+      responses:
+        '200':
+          description: Submitted to Paddle
+          content:
+            application/json:
+              schema: {type: object, properties: {resume: {type: string}}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/me/subscription/uncancel:
+    post:
+      operationId: uncancelSubscription
+      summary: Remove a scheduled cancellation after checking its action.
+      security: [{Bearer: []}]
+      parameters:
+        - {name: organization, in: query, schema: {type: integer, minimum: 1}}
+        - {name: X-MFA-Code, in: header, schema: {type: string}, description: Required if enrolled}
+      responses:
+        '200':
+          description: Submitted to Paddle
+          content:
+            application/json:
+              schema: {type: object, properties: {uncancel: {type: string}}}
+        default: {$ref: '#/components/responses/Error'}
   /v1/me/subscription:
     delete:
       operationId: cancelSubscription
       parameters: [{name: organization, in: query, description: Bill an owned organization, schema: {type: integer, minimum: 1}}]
-      summary: Cancel at the end of this billing period
+      summary: Cancel immediately when paused or at the end of the billing period otherwise
       security: [{Bearer: []}]
       responses:
         '200':

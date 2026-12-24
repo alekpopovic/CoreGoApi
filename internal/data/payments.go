@@ -20,10 +20,10 @@ func (m Models) Payments(ctx context.Context, id, org int64, txn, before string)
 	}
 	return out, err
 }
-func (m Models) BillingIdentity(ctx context.Context, id, org int64) (sub, customer string, err error) {
+func (m Models) BillingIdentity(ctx context.Context, id, org int64) (sub, customer, status string, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	err = m.DB.QueryRowContext(ctx, `SELECT id,coalesce(customer,'') FROM subscriptions WHERE user_id=$1 AND organization=$2 AND status IN ('active','trialing','past_due') ORDER BY occurred_at DESC LIMIT 1`, id, org).Scan(&sub, &customer)
+	err = m.DB.QueryRowContext(ctx, `SELECT id,coalesce(customer,''),status FROM subscriptions WHERE user_id=$1 AND organization=$2 AND status IN ('active','trialing','past_due','paused') ORDER BY occurred_at DESC LIMIT 1`, id, org).Scan(&sub, &customer, &status)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrRecordNotFound
 	}
