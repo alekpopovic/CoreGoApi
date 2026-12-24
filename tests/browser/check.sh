@@ -24,13 +24,17 @@ docker exec -i "$db" psql -U postgres -q -v ON_ERROR_STOP=1 <<SQL
 INSERT INTO users(name,email,password_hash,activated) VALUES ('Demo','demo@example.org','fixture',true);
 INSERT INTO users_permissions SELECT 1,id FROM permissions WHERE code='users:manage';
 INSERT INTO tokens(hash,user_id,expiry,scope) VALUES(decode('$digest','hex'),1,now()+interval '1 minute','authentication');
+INSERT INTO billing_accounts(user_id,reference) VALUES(1,'demo');
+INSERT INTO payments(id,reference,status,total,currency,updated_at,organization) VALUES
+ ('txn_graph_1','demo','completed','2000','USD',now(),0),
+ ('txn_graph_2','demo','completed','1500','EUR',now(),0);
 INSERT INTO notices(user_id,message) VALUES(1,'fixture');
 INSERT INTO deliveries(notice_id,channel,failed_at,last_error) VALUES(1,'email',now(),'transport failed');
 SQL
 port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
 export TEST_URL=http://localhost:$port
 api=$(docker run -d "${opts[@]}" -e GO_API_ENV=test -e GO_API_FEATURES=dashboard -e EXTERNAL_WORKER=true -e GO_API_LIMITER_ENABLED=false -e WEBAUTHN_RP_ID=localhost -e WEBAUTHN_ORIGIN="$TEST_URL" -p "127.0.0.1:$port:4000" coregoapi:local)
-curl -fs --retry 6 --retry-connrefused "$TEST_URL/readyz"
+curl -fsS --retry 6 --retry-all-errors --retry-delay 1 "$TEST_URL/readyz"
 node tests/browser/real.js
 curl -fs -d '{"name":"Fixture","email":"test@example.org","password":"example-password"}' "$TEST_URL/v1/users" >/dev/null
 docker exec "$db" psql -U postgres -q -c 'UPDATE users SET activated=true WHERE id<>1'

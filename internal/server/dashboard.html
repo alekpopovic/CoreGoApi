@@ -29,7 +29,7 @@ details button{margin:4px;font-size:14px}#details{font-size:14px}#details .row{g
 body,select,input{color:#e2f0f5;background:#101b25}article,section{background:#172938;border-color:#354657;color:#e2f0f5}
 b,p,small,summary,#notice{color:#b8e9e2}.row{border-color:#354657}}
 </style>
-<header><nav><strong>CoreGoApi</strong><button id="refresh" hidden>Refresh</button><button id="lock" hidden>Lock panel</button></nav></header>
+<header><nav><strong>CoreGoApi</strong><button id="language" lang="sr-Latn">Srpski</button><button id="refresh" hidden>Refresh</button><button id="lock" hidden>Lock panel</button></nav></header>
 <main>
 <p id="notice" role="alert"></p>
 <form id="login"><section><h1>Operations</h1><p>Review account activity and retry failed deliveries.</p>
@@ -38,25 +38,100 @@ b,p,small,summary,#notice{color:#b8e9e2}.row{border-color:#354657}}
 <button>Open dashboard</button></section>
 <small>The token stays in memory until you lock or reload this page.</small></form>
 <div id="panel" hidden><h1>Overview</h1><p id="stamp"></p>
-<div class="stats"><article>Accounts<b id="accounts"></b></article><article>Organizations<b id="organizations"></b></article><article>Pending jobs<b id="pending"></b></article></div>
+<div class="stats"><article>Accounts<b id="accounts"></b></article><article>Organizations<b id="organizations"></b></article><article>Active subscriptions<b id="active"></b></article><article>Trials<b id="trialing"></b></article><article>Pending jobs<b id="pending"></b></article></div>
 <section><h2>Failed deliveries</h2><p>Up to 50 recent failures across both queues</p><div id="failures"></div></section>
 <section><h2>Insights and settings</h2>
-<div class="filters"><select aria-label="Section" id="section"><option value="performance">Response time</option><option value="endpoints">Endpoint traffic</option><option value="webhooks">Paddle events</option><option value="sessions">Active sessions</option><option value="keys">API keys</option><option value="queue">Mail queue</option><option value="permissions">Role changes</option><option value="errors">Write errors</option><option value="audit">Audit history</option><option value="organizations">Organizations</option><option value="subscriptions">Subscriptions</option><option value="recurring">List-price MRR and ARR</option><option value="churn">30-day subscription churn</option><option value="refunds">Sandbox refunds</option><option value="revenue">Gross payments in minor units</option><option value="plans">Plan limits</option><option value="roles">Roles and permissions</option><option value="features">Feature controls</option></select>
-<button hidden id="create-role">Create role</button></div><div id="details"></div><button hidden id="next">Next 50</button></section>
-<section><h2>Accounts</h2><div class="filters"><input id="query" aria-label="Search accounts" placeholder="Name or email"><select id="state" aria-label="Account status"><option value="">All states</option><option>active</option><option>pending</option><option>locked</option><option>deleted</option></select><button id="search">Search</button></div><div id="users"></div><button id="more">Next 50</button></section></div>
+<div class="filters"><select aria-label="Section" id="section"><option value="performance">Response time</option><option value="monthly">Monthly payments</option><option value="health">Service health</option><option value="security">Security events</option><option value="coupons">Coupons</option><option value="deliveries">Notification queue</option><option value="endpoints">Endpoint traffic</option><option value="webhooks">Paddle events</option><option value="sessions">Active sessions</option><option value="keys">API keys</option><option value="queue">Mail queue</option><option value="permissions">Role changes</option><option value="errors">Write errors</option><option value="audit">Audit history</option><option value="organizations">Organizations</option><option value="subscriptions">Subscriptions</option><option value="recurring">List-price MRR and ARR</option><option value="churn">30-day subscription churn</option><option value="refunds">Sandbox refunds</option><option value="revenue">Gross payments in minor units</option><option value="plans">Plan limits</option><option value="roles">Roles and permissions</option><option value="features">Feature controls</option></select>
+<button id="export" hidden>Export loaded rows (CSV)</button><button id="coupon" hidden>Add coupon</button>
+<button hidden id="create-role">Create role</button></div><div id="filters" hidden><div class="filters"><input id="find" maxlength="120" aria-label="Filter records"><select id="status" aria-label="Status"></select><button id="apply">Apply filters</button></div></div>
+<p id="hint" hidden></p><div id="details" aria-live="polite"></div><button hidden id="next">Next 50</button></section>
+<section><h2>Accounts</h2><div class="filters"><input id="query" aria-label="Search accounts" placeholder="Name or email"><select id="state" aria-label="Account status"><option value="">All states</option><option value="active">active</option><option value="pending">pending</option><option value="locked">locked</option><option value="deleted">deleted</option></select><button id="search">Search</button></div><div id="users"></div><button id="more">Next 50</button></section></div>
 </main>
 <script nonce="NONCE">
 const el=id=>document.getElementById(id);
-let token='',after=0;
+let token='',after=0,records=[];
+const sr={
+ 'Refresh':'Osveži','Lock panel':'Zaključaj panel','Operations':'Administracija',
+ 'Review account activity and retry failed deliveries.':'Pregledajte naloge i ponovite neuspele isporuke.',
+ 'Administrator access token':'Pristupni token administratora','Open dashboard':'Otvori panel',
+ 'The token stays in memory until you lock or reload this page.':'Token se čuva u memoriji dok ne zaključate panel ili ponovo učitate stranicu.',
+ 'Overview':'Pregled','Accounts':'Nalozi','Organizations':'Organizacije','Pending jobs':'Poslovi na čekanju','Active subscriptions':'Aktivne pretplate','Trials':'Probni periodi',
+ 'Failed deliveries':'Neuspele isporuke','Up to 50 recent failures across both queues':'Poslednjih 50 grešaka u oba reda',
+ 'Insights and settings':'Izveštaji i podešavanja','Response time':'Vreme odziva','Monthly payments':'Mesečne uplate',
+ 'Service health':'Stanje servisa','Security events':'Bezbednosni događaji','Coupons':'Kuponi','Notification queue':'Red obaveštenja',
+ 'Endpoint traffic':'Saobraćaj po rutama','Paddle events':'Paddle događaji','Active sessions':'Aktivne sesije','API keys':'API ključevi','Mail queue':'Red e-pošte',
+ 'Role changes':'Promene uloga','Write errors':'Greške upisa','Audit history':'Istorija izmena','Subscriptions':'Pretplate',
+ 'List-price MRR and ARR':'Mesečni i godišnji prihod po cenovniku','30-day subscription churn':'Otkazane pretplate za 30 dana',
+ 'Sandbox refunds':'Testni povraćaji','Gross payments in minor units':'Bruto uplate u najmanjim jedinicama','Plan limits':'Ograničenja planova',
+ 'Roles and permissions':'Uloge i dozvole','Feature controls':'Funkcionalnosti','Create role':'Napravi ulogu','Next 50':'Sledećih 50',
+ 'Export loaded rows (CSV)':'Izvezi učitane redove (CSV)','Add coupon':'Dodaj kupon','Apply filters':'Primeni filtere','All states':'Sva stanja','Search':'Pretraži',
+ 'active':'aktivan','pending':'na čekanju','locked':'zaključan','deleted':'obrisan','failed':'neuspešno','retrying':'ponovni pokušaj','canceled':'otkazano','past_due':'kašnjenje','paused':'pauzirano','trialing':'probni period',
+ 'Retry':'Pokušaj ponovo','No failed deliveries':'Nema neuspelih isporuka','No records':'Nema podataka','Manage':'Upravljaj','Activate':'Aktiviraj',
+ 'No matching accounts':'Nema odgovarajućih naloga','Unlock':'Otključaj','Suspend 24h':'Suspenduj 24 sata','Lock':'Zaključaj','Set roles':'Dodeli uloge',
+ 'Full refund':'Potpuni povraćaj','Partial refund':'Delimični povraćaj','Refund reason':'Razlog povraćaja','Revoke':'Opozovi','Edit limits':'Izmeni ograničenja','Rename':'Preimenuj',
+ 'Enable':'Uključi','Disable':'Isključi','Enabled':'Uključeno','Disabled':'Isključeno','Updated':'Ažurirano','Currency':'Valuta','Code':'Kod','Kind':'Vrsta','Name or ID':'Naziv ili ID','Tier or ID':'Plan ili ID',
+ 'Enter a fresh authenticator or recovery code':'Unesite novi kod autentifikatora ili kod za oporavak','No optional features configured on this server.':'Nema dodatnih funkcionalnosti.',
+ 'Role name':'Naziv uloge','Organization name':'Naziv organizacije','Comma-separated permission codes':'Dozvole odvojene zarezom','Replace roles with a comma-separated list':'Nove uloge odvojene zarezom',
+ 'Enter a positive integer':'Unesite pozitivan ceo broj','slow queries':'spori upiti','requests':'zahteva','server errors since startup':'serverskih grešaka od pokretanja',
+ 'Gross and net by payment update month (UTC), in minor units. Net deducts approved local refunds before fees.':'Bruto i neto po mesecu ažuriranja uplate (UTC), u najmanjim jedinicama. Neto oduzima odobrene lokalne povraćaje pre naknada.',
+ 'month':'mesec','currency':'valuta','gross_minor':'bruto','net_minor':'neto','refunded_minor':'vraćeno','payments':'uplate','seats':'mesta','used_seats':'zauzeto','tier':'plan','organization':'organizacija','user_id':'korisnik','attempts':'pokušaji','due':'rok','failed_at':'neuspešno','reason':'razlog','valid_until':'važi do','created_at':'kreirano','updated_at':'ažurirano','name':'naziv','kind':'vrsta','state':'stanje','event':'događaj','enabled':'uključeno','discount':'popust','code':'kod','ready':'spreman','reachable':'dostupan','disabled':'isključen','unavailable':'nedostupan','waiting':'na čekanju','delayed':'kasni','current':'ažurno',
+ 'Administrator permission required.':'Potrebna je administratorska dozvola.','Access token expired or invalid.':'Token je istekao ili je nevažeći.','Request failed. Check the service and try again.':'Zahtev nije uspeo. Proverite servis i pokušajte ponovo.',
+ 'Paddle discount ID':'ID popusta u Paddle-u','Transaction item ID':'ID stavke transakcije','Amount in minor units':'Iznos u najmanjim jedinicama','Save coupon':'Sačuvaj kupon'
+};
+let serbian=false;
+const tr=text=>serbian&&Object.hasOwn(sr,text)?sr[text]:text;
+const labels=[];
+for(const item of document.querySelectorAll('header button,main h1,main h2,main p,label,button,small,option,article')){
+ if(item.firstChild?.nodeType===Node.TEXT_NODE&&Object.hasOwn(sr,item.firstChild.data)&&!labels.some(([node])=>node===item.firstChild))labels.push([item.firstChild,item.firstChild.data]);
+}
+el('language').onclick=()=>{
+ serbian=!serbian;
+ document.documentElement.lang=serbian?'sr-Latn':'en';
+ el('language').lang=serbian?'en':'sr-Latn';
+ el('language').textContent=serbian?'English':'Srpski';
+ for(const [node,text] of labels)node.data=tr(text);
+ el('query').placeholder=serbian?'Ime ili e-pošta':'Name or email';
+ if(token){filters();run(refresh)}
+};
+function filters(){
+ const view=el('section').value;
+ const fields={monthly:'Currency',subscriptions:'Tier or ID',organizations:'Name or ID',queue:'Kind',deliveries:'Kind',coupons:'Code'};
+ el('filters').hidden=!fields[view];
+ el('find').value='';el('find').placeholder=tr(fields[view]||'');
+ const states=view==='subscriptions'?['active','trialing','past_due','paused','canceled']:['queue','deliveries'].includes(view)?['failed','pending','retrying']:[];
+ el('status').hidden=!states.length;el('status').replaceChildren(new Option(tr('All states'),''));
+ for(const status of states)el('status').add(new Option(tr(status),status));
+}
+function csvCell(value){
+ let text=value==null?'':typeof value==='object'?JSON.stringify(value):String(value);
+ if(/^[\s]*[=+@-]|^[\t\r\n]/.test(text))text="'"+text;
+ return '"'+text.replaceAll('"','""')+'"';
+}
+el('export').onclick=()=>{
+ if(!records.length)return;
+ const columns=[...new Set(records.flatMap(item=>Object.keys(item)))];
+ const lines=[columns,...records.map(item=>columns.map(key=>item[key]))].map(row=>row.map(csvCell).join(','));
+ const link=document.createElement('a');
+ link.download=el('section').value+'.csv';
+ link.href=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/csv;charset=utf-8'}));
+ link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+};
+el('coupon').onclick=()=>run(key=>{
+ const code=prompt(tr('Code'));if(!code)return;
+ const discount=prompt(tr('Paddle discount ID'));if(!discount)return;
+ return change(key,'console/coupons','PUT',{code,discount,enabled:true},tr('Save coupon')+' '+code);
+});
+el('apply').onclick=()=>run(inspect);
+
 function lock(){
- token='';after=0;el('access').value='';el('query').value='';el('state').value='';el('login').hidden=false;
+ token='';after=0;records=[];revision++;filters();el('access').value='';el('query').value='';el('state').value='';el('login').hidden=false;
  for(const id of ['panel','lock','refresh'])el(id).hidden=true;
- for(const id of ['details','users','failures','accounts','organizations','pending','notice'])el(id).replaceChildren();
+ for(const id of ['details','users','failures','accounts','organizations','pending','active','trialing','notice','stamp'])el(id).replaceChildren();
 }
 async function api(path,method='GET',body,code=''){
  const response=await fetch('/v1/admin/'+path,{method,body:JSON.stringify(body),headers:{...(code?{'X-MFA-Code':code}:{}),'Content-Type':'application/json',Authorization:'Bearer '+token},cache:'no-store',redirect:'error'});
  if(!code && response.headers.get('X-MFA-Required')==='true'){
- const fresh=prompt('Enter a fresh authenticator or recovery code');
+ const fresh=prompt(tr('Enter a fresh authenticator or recovery code'));
  if(fresh)return api(path,method,body,fresh);
  }
  if(!response.ok)throw Error(response.status===403?'Administrator permission required.':response.status===401?'Access token expired or invalid.':'Request failed. Check the service and try again.');
@@ -68,10 +143,10 @@ function row(target,text){
 async function run(fn){
  const session=token;
  try{el('notice').textContent='';await fn(session)}
- catch(error){if(session===token){lock();el('notice').textContent=error.message}}
+ catch(error){if(session===token){lock();el('notice').textContent=tr(error.message)}}
 }
 function button(label,action){
- const b=document.createElement('button');b.textContent=label;
+ const b=document.createElement('button');b.textContent=tr(label);
  b.onclick=()=>run(async key=>{b.disabled=true;try{await action(key)}finally{b.disabled=false}});
  return b;
 }
@@ -89,42 +164,52 @@ async function users(session){
  const item=row('users','#'+u.id+' · '+u.name+' · '+u.email+' · '+u.state+' · '+u.roles.join(', '));after=u.id;
  const path='users/'+u.id+'/';
  const controls=document.createElement('details'),summary=document.createElement('summary');
- summary.textContent='Manage';controls.append(summary);item.append(controls);
+ summary.textContent=tr('Manage');controls.append(summary);item.append(controls);
  if(u.state==='pending')controls.append(button('Activate',key=>change(key,'console/activate','PUT',{id:u.id},'Activate '+u.email)));
  for(const [text,state] of [['Unlock','active'],['Suspend 24h','suspended'],['Lock','locked']]){
  controls.append(button(text,key=>change(key,path+'status','PUT',{state,until:state==='suspended'?new Date(Date.now()+86400000):null},text+' '+u.email)));
  }
  controls.append(button('Set roles',key=>{
- const roles=prompt('Replace roles with a comma-separated list',u.roles.join(','));
+ const roles=prompt(tr('Replace roles with a comma-separated list'),u.roles.join(','));
  if(roles)return change(key,path+'role','PUT',{roles:roles.split(',').map(r=>r.trim())},'Replace roles for '+u.email);
  }));
  }
- if(!after)row('users','No matching accounts');
+ if(!after)row('users',tr('No matching accounts'));
  el('more').hidden=page.length<50;
 }
 let cursor=0,revision=0;
 async function inspect(session,append=false){
  const generation=++revision,view=el('section').value;
- const data=await api('console/'+view+'?after='+(append?cursor:0));
+ if(!append){el('export').hidden=true;el('coupon').hidden=true;records=[]}
+ el('next').hidden=true;
+ const params=new URLSearchParams({q:el('find').value.trim(),state:el('status').value});
+ const data=await api('console/'+view+'?after='+(append?cursor:0)+'&'+params);
  if(session!==token||generation!==revision)return;
  const target=el('details');
  if(!append){target.replaceChildren();cursor=0}
  el('next').hidden=true;
  el('create-role').hidden=view!=='roles';
+ el('coupon').hidden=view!=='coupons';
+ el('hint').hidden=view!=='monthly';
+ el('hint').textContent=tr('Gross and net by payment update month (UTC), in minor units. Net deducts approved local refunds before fees.');
+ if(view==='health'){
+ for(const [name,status] of Object.entries(data.services))row('details',name+' · '+tr(status));
+ return;
+ }
  if(view==='features'){
  for(const [name,enabled] of Object.entries(data.features)){
  const label=(enabled?'Disable ':'Enable ')+name;
  row('details',name+' · '+(enabled?'Enabled':'Disabled')).append(button(label,key=>change(key,'console/feature','PUT',{name,enabled:!enabled},label)));
  }
- if(!target.childElementCount)row('details','No optional features configured on this server.');
+ if(!target.childElementCount)row('details',tr('No optional features configured on this server.'));
  return;
  }
  if(view==='endpoints'){
- for(const [route,n] of Object.entries(data.endpoints).sort((a,b)=>b[1]-a[1]))row('details',route+' · '+n);
+ for(const [route,n] of Object.entries(data.endpoints).sort((a,b)=>b[1]-a[1]))row('details',route+' · '+n+' · '+tr('slow queries')+' '+(data.slow_sql?.[route]||0));
  return;
  }
  if(view==='performance'){
- row('details',data.requests+' requests · '+data.errors+' server errors since startup');
+ row('details',data.requests+' '+tr('requests')+' · '+data.errors+' '+tr('server errors since startup'));
  data.bounds.forEach((bound,i)=>{
  const n=data.counts[i]-(data.counts[i-1]||0);
  const meter=document.createElement('meter');meter.max=Math.max(1,data.requests);meter.value=n;
@@ -132,52 +217,68 @@ async function inspect(session,append=false){
  });
  return;
  }
+ records.push(...data.rows);
+ el('export').hidden=!records.length;
  for(const entry of data.rows){
- const item=row('details',Object.entries(entry).map(([k,v])=>k.replaceAll('_',' ')+' '+(v??'—')).join(' · '));
- if(view==='refunds'&&!entry.state)item.append(button('Full refund',key=>{
- const reason=prompt('Refund reason');if(reason)return change(key,'console/refunds','PUT',{payment:entry.id,reason},'Request a full sandbox refund for '+entry.id);
+ const item=row('details',Object.entries(entry).map(([k,v])=>tr(k).replaceAll('_',' ')+' '+(['state','status'].includes(k)?tr(v):v??'—')).join(' · '));
+ if(view==='monthly'||view==='subscriptions'){
+ const bar=document.createElement('meter');
+ bar.max=view==='monthly'?Math.max(1,...data.rows.filter(r=>r.currency===entry.currency).map(r=>Number(r.gross_minor))):Math.max(1,entry.seats);
+ bar.value=Number(view==='monthly'?entry.net_minor:entry.used_seats);
+ bar.setAttribute('aria-label',view==='monthly'?tr('net_minor'):tr('used_seats'));
+ item.append(bar);
+ }
+ if(view==='coupons')item.append(button(entry.enabled?'Disable':'Enable',key=>change(key,'console/coupons','PUT',{code:entry.code,discount:entry.discount,enabled:!entry.enabled},tr(entry.enabled?'Disable':'Enable')+' '+entry.code)));
+ if(view==='refunds'&&!entry.state)item.append(button('Partial refund',key=>{
+ const id=prompt(tr('Transaction item ID'));if(!id)return;
+ const amount=Number(prompt(tr('Amount in minor units')));
+ if(!Number.isSafeInteger(amount)||amount<1){alert(tr('Enter a positive integer'));return}
+ const reason=prompt(tr('Refund reason'));if(reason)return change(key,'console/refunds','PUT',{payment:entry.id,reason,item:id,amount},tr('Partial refund')+' '+entry.id+' · '+amount+' '+entry.currency);
  }));
- if(view==='webhooks'&&!entry.processed_at)item.append(button('Retry',key=>change(key,'console/webhooks','PUT',{id:entry.id},'Retry event #'+entry.id)));
+ if(view==='refunds'&&!entry.state)item.append(button('Full refund',key=>{
+ const reason=prompt(tr('Refund reason'));if(reason)return change(key,'console/refunds','PUT',{payment:entry.id,reason},'Request a full sandbox refund for '+entry.id);
+ }));
+ if(view==='webhooks'&&!entry.processed_at)item.append(button(tr('Retry'),key=>change(key,'console/webhooks','PUT',{id:entry.id},'Retry event #'+entry.id)));
  if(['sessions','keys'].includes(view))item.append(button('Revoke',key=>change(key,'console/'+view,'PUT',{owner:entry.user_id,id:entry.id},'Revoke '+view+' #'+entry.id)));
  if(view==='plans')item.append(button('Edit limits',key=>{
  const limits={...entry};
  for(const field of ['organizations','resources','members','storage_bytes']){
  const raw=prompt(field.replaceAll('_',' '),entry[field]);if(raw===null)return;
- if(!Number.isSafeInteger(Number(raw))||Number(raw)<1){alert('Enter a positive integer');return}
+ if(!Number.isSafeInteger(Number(raw))||Number(raw)<1){alert(tr('Enter a positive integer'));return}
  limits[field]=Number(raw);
  }
  return change(key,'console/plans','PUT',{limits},'Update '+entry.name+' limits for all accounts');
  }));
  if(view==='organizations')item.append(button('Rename',key=>{
- const name=prompt('Organization name',entry.name);
+ const name=prompt(tr('Organization name'),entry.name);
  if(name)return change(key,'console/organization','PUT',{id:entry.id,name},'Rename organization #'+entry.id);
  }));
  cursor=view==='refunds'?'0&after_subscription='+encodeURIComponent(entry.id):view==='subscriptions'?entry.user_id+'&after_subscription='+encodeURIComponent(entry.id):entry.id;
  }
- if(!data.rows.length)row('details','No records');
+ if(!data.rows.length)row('details',tr('No records'));
  el('next').hidden=data.rows.length<50||!cursor;
 }
-el('section').onchange=()=>run(inspect);
+el('section').onchange=()=>{filters();run(inspect)};
 el('next').onclick=()=>run(key=>inspect(key,true));
 el('create-role').onclick=()=>run(key=>{
- const name=prompt('Role name');if(!name)return;
- const permissions=prompt('Comma-separated permission codes','movies:read');
+ const name=prompt(tr('Role name'));if(!name)return;
+ const permissions=prompt(tr('Comma-separated permission codes'),'movies:read');
  if(permissions)return change(key,'roles','POST',{name,permissions:permissions.split(',').map(p=>p.trim())},'Create role '+name);
 });
 el('search').onclick=()=>{after=0;run(users)};
 async function refresh(session){
  const s=(await api('overview')).summary;
  if(session!==token)return;
- for(const k of ['accounts','organizations','pending'])el(k).textContent=s[k];
+ for(const k of ['accounts','organizations','pending','active','trialing'])el(k).textContent=s[k];
  el('failures').replaceChildren();
- if(!s.failures.length)row('failures','No failed deliveries');
+ if(!s.failures.length)row('failures',tr('No failed deliveries'));
  for(const f of s.failures){
- const b=document.createElement('button');b.textContent='Retry';
+ const b=document.createElement('button');b.textContent=tr('Retry');
  b.onclick=()=>run(async key=>{b.disabled=true;await api(f.queue+'/'+f.id+'/retry','POST');await refresh(key)});
  row('failures','#'+f.id+' · '+f.kind+' · '+f.reason+' · '+new Date(f.failed_at).toLocaleString()).append(b);
  }
  after=0;await users(session);if(session!==token)return;await inspect(session);if(session!==token)return;
- el('stamp').textContent='Updated '+new Date().toLocaleTimeString();
+ el('stamp').textContent=tr('Updated')+' '+new Date().toLocaleTimeString(document.documentElement.lang);
  el('login').hidden=true;for(const id of ['panel','lock','refresh'])el(id).hidden=false;
 }
 el('login').onsubmit=e=>{e.preventDefault();token=el('access').value.trim();el('access').value='';run(refresh)};

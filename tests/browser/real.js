@@ -12,6 +12,11 @@ const { chromium } = require("playwright-core"),
     assert.equal(await p.textContent("#accounts"), "1");
     await p.waitForSelector("#details meter");
     for (const section of [
+      "health",
+      "security",
+      "deliveries",
+      "coupons",
+      "monthly",
       "endpoints",
       "keys",
       "sessions",
@@ -36,6 +41,22 @@ const { chromium } = require("playwright-core"),
       await p.selectOption("#section", section);
       assert.equal((await loaded).status(), 200);
     }
+    await p.selectOption("#section","monthly");
+    await p.waitForSelector("#details meter");
+    await p.fill("#find","usd");
+    const loaded=p.waitForResponse(r=>r.url().includes("q=usd"));
+    await p.click("#apply");
+    assert.equal((await loaded).status(),200);
+    const download=p.waitForEvent("download");
+    await p.click("#export");
+    const csv=require("node:fs").readFileSync(await (await download).path(),"utf8");
+    assert.ok(csv.includes("net_minor") && csv.includes("USD") && !csv.includes("EUR"));
+    assert.ok(await p.evaluate(()=>csvCell(" =1+1").includes("' =1+1")));
+    await p.click("#language");
+    await p.locator("#panel h1").filter({hasText:"Pregled"}).waitFor();
+    assert.equal(await p.getAttribute("html","lang"),"sr-Latn");
+    await p.click("#language");
+    await p.waitForSelector("text=Overview");
     await p.click("#failures button");
     await p.waitForSelector("text=No failed deliveries");
     await p.click("#lock");
@@ -44,7 +65,7 @@ const { chromium } = require("playwright-core"),
   } finally {
     await browser.close();
   }
-})().catch(() => {
-  console.error("UI check failed");
+})().catch((error) => {
+  console.error("UI check failed", error.name, String(error.stack).match(/real.js:\d+/i)?.[0]);
   process.exit(1);
 });
