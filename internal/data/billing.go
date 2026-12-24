@@ -204,13 +204,16 @@ func (m Models) RecordPayment(ctx context.Context, ref, attempt, id, status, cur
  LEFT JOIN checkout_scopes c ON c.reference=b.reference AND c.attempt=$7
  WHERE b.reference=$2 AND ($7='' OR c.attempt IS NOT NULL)
 ON CONFLICT(id) DO UPDATE SET organization=coalesce(payments.organization,excluded.organization),
- tax_minor=CASE WHEN payments.updated_at<=$6 THEN coalesce(excluded.tax_minor,payments.tax_minor) ELSE payments.tax_minor END,
- fee_minor=CASE WHEN payments.updated_at<=$6 THEN coalesce(excluded.fee_minor,payments.fee_minor) ELSE payments.fee_minor END,
- earnings_minor=CASE WHEN payments.updated_at<=$6 THEN coalesce(excluded.earnings_minor,payments.earnings_minor) ELSE payments.earnings_minor END,
+ tax_minor=CASE WHEN payments.updated_at=$6 THEN coalesce(payments.tax_minor,excluded.tax_minor) WHEN payments.updated_at<$6 THEN coalesce(excluded.tax_minor,payments.tax_minor) ELSE payments.tax_minor END,
+ fee_minor=CASE WHEN payments.updated_at=$6 THEN coalesce(payments.fee_minor,excluded.fee_minor) WHEN payments.updated_at<$6 THEN coalesce(excluded.fee_minor,payments.fee_minor) ELSE payments.fee_minor END,
+ earnings_minor=CASE WHEN payments.updated_at=$6 THEN coalesce(payments.earnings_minor,excluded.earnings_minor) WHEN payments.updated_at<$6 THEN coalesce(excluded.earnings_minor,payments.earnings_minor) ELSE payments.earnings_minor END,
  status=CASE WHEN payments.updated_at<$6 THEN $3 ELSE payments.status END,
  total=CASE WHEN payments.updated_at<$6 THEN $5 ELSE payments.total END,
  currency=CASE WHEN payments.updated_at<$6 THEN $4 ELSE payments.currency END,updated_at=greatest(payments.updated_at,$6)
- WHERE (payments.updated_at<$6 OR payments.organization IS NULL OR (payments.updated_at=$6 AND payments.fee_minor IS NULL AND excluded.fee_minor IS NOT NULL)) AND payments.reference=$2
+ WHERE (payments.updated_at<$6 OR payments.organization IS NULL OR (payments.updated_at=$6 AND (
+   (payments.fee_minor IS NULL AND excluded.fee_minor IS NOT NULL)
+   OR (payments.tax_minor IS NULL AND excluded.tax_minor IS NOT NULL)
+   OR (payments.earnings_minor IS NULL AND excluded.earnings_minor IS NOT NULL)))) AND payments.reference=$2
  AND (payments.organization IS NULL OR payments.organization=excluded.organization)
  RETURNING updated_at=$6`, id, ref, status, currency, total, at, attempt, t.Tax, t.Fee, t.Earnings).Scan(&current)
 		if errors.Is(err, sql.ErrNoRows) {
