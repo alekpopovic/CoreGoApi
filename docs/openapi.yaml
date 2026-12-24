@@ -974,6 +974,7 @@ paths:
     post:
       summary: Federated login
       operationId: federatedLogin
+      description: Use an empty request to start OpenID Connect or select the configured SAML broker. Link an account with its password and fresh MFA when enrolled. Supply state and code to complete the flow.
       security:
       - Bearer: []
       - {}
@@ -1022,6 +1023,9 @@ paths:
                   type: string
                 mfa:
                   type: string
+                provider:
+                  type: string
+                  enum: [saml]
   /v1/admin/roles:
     post:
       summary: Create role

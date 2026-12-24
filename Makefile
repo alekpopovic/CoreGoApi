@@ -169,3 +169,11 @@ browser: docker-build
 .PHONY: load-million
 load-million:
 	COREGO_MILLION=1 $(MAKE) load-local
+
+## identity-test - link and sign in via local OAuth PKCE and signed SAML assertions
+.PHONY: identity-test
+identity-test:
+	scripts/identity.sh
+	npm install --prefix tmp/browser --ignore-scripts --no-audit --no-fund playwright-core@1.66.1
+	node tmp/browser/node_modules/playwright-core/cli.js install --only-shell chromium
+	COREGO_IDENTITY_TEST=1 NODE_PATH="$(CURDIR)/tmp/browser/node_modules" scripts/integration.sh -run '^TestLocalIdentity$$' -v
