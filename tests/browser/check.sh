@@ -37,6 +37,11 @@ export TEST_URL=http://localhost:$port
 api=$(docker run -d "${opts[@]}" -e GO_API_ENV=test -e GO_API_FEATURES=dashboard -e EXTERNAL_WORKER=true -e GO_API_LIMITER_ENABLED=false -e WEBAUTHN_RP_ID=localhost -e WEBAUTHN_ORIGIN="$TEST_URL" -p "127.0.0.1:$port:4000" coregoapi:local)
 curl -fsS --retry 6 --retry-all-errors --retry-delay 1 "$TEST_URL/readyz"
 node tests/browser/real.js
+docker exec -i "$db" psql -U postgres -q -v ON_ERROR_STOP=1 <<'SQL'
+DELETE FROM users_permissions WHERE user_id=1;
+INSERT INTO users_permissions SELECT 1,id FROM permissions WHERE code='admin:reports';
+SQL
+node tests/browser/operator.js
 curl -fs -d '{"name":"Fixture","email":"test@example.org","password":"example-password"}' "$TEST_URL/v1/users" >/dev/null
 docker exec "$db" psql -U postgres -q -c 'UPDATE users SET activated=true WHERE id<>1'
 export FIXTURE=$(curl -fs -d '{"email":"test@example.org","password":"example-password"}' "$TEST_URL/v1/tokens/authentication"|python3 -c 'import json,sys;print(json.load(sys.stdin)["authentication_token"]["token"])')
