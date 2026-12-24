@@ -214,9 +214,15 @@ test-all:
 	$(MAKE) smoke
 	tests/browser/check.sh
 	$(MAKE) load-million
+	scripts/replicas.sh
 	if [ "$(SKIP_SOAK)" != "1" ]; then ISOLATED_LOAD=soak $(MAKE) smoke; fi
 
 .PHONY: paddle-tunnel
 ## paddle-tunnel - test signed Paddle simulations on an isolated ngrok receiver
 paddle-tunnel:
 	scripts/paddle-tunnel.sh
+
+.PHONY: load-accounts
+## load-accounts - exercise registration, login, team and subscription reads on two isolated replicas
+load-accounts: docker-build
+	scripts/replicas.sh
