@@ -1,0 +1,24 @@
+package server
+
+import "testing"
+
+func TestOperatorAccess(t *testing.T) {
+	f := setup(t)
+	f.configuration.Features = map[string]bool{"dashboard": true}
+	f.handler = f.routes()
+	const path = "/v1/admin/console/"
+	f.request("GET", path+"monthly", "", 401)
+	id := f.register("reports-only@example.org")
+	f.login("reports-only@example.org")
+	for _, tc := range []struct{ code, path string }{{"admin:reports", "monthly"}, {"admin:operations", "performance"}, {"admin:audit", "audit"}} {
+		f.request("GET", path+tc.path, "", 403)
+		if e := f.models.Permissions.AddForUser(t.Context(), id, tc.code); e != nil {
+			t.Fatal(e)
+		}
+		f.request("GET", path+tc.path, "", 200)
+		f.request("GET", path+"users", "", 403)
+		f.request("PUT", path+"feature", "{}", 403)
+	}
+	f.configuration.Environment = "production"
+	f.request("GET", path+"monthly", "", 403)
+}

@@ -23,7 +23,7 @@ func (m Models) ReplaceRoles(ctx context.Context, actor, id int64, roles []strin
 			return err
 		}
 		if _, err := tx.Users.DB.ExecContext(ctx, `DELETE FROM users_permissions WHERE user_id=$1 AND permission_id IN
- (SELECT id FROM permissions WHERE code IN ('movies:read','movies:write','users:manage'))`, id); err != nil {
+ (SELECT id FROM permissions WHERE code IN ('movies:read','movies:write','users:manage','admin:reports','admin:audit','admin:operations'))`, id); err != nil {
 			return err
 		}
 		if _, err = tx.Users.DB.ExecContext(ctx, "DELETE FROM user_roles WHERE user_id=$1", id); err != nil {
