@@ -9,6 +9,20 @@ info:
     response with X-MFA-Required signals a missing or invalid factor. The v1 contract accepts additive fields. Breaking changes
     use a new URL version. Accept-Language sr selects Serbian Latin for supported messages with English fallback. Error codes remain stable.
 paths:
+  /auth/login:
+    get:
+      operationId: localLogin
+      summary: Local Keycloak sign-in page in development
+      responses:
+        '200': {description: Local login page, content: {text/html: {schema: {type: string}}}}
+        '404': {description: Disabled}
+  /auth/callback:
+    get:
+      operationId: localCallback
+      summary: Development browser callback for local Keycloak
+      responses:
+        '200': {description: Local callback page, content: {text/html: {schema: {type: string}}}}
+        '404': {description: Disabled}
   /v1/me/uploads:
     post:
       operationId: stageUpload

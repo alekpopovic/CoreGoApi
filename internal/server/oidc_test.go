@@ -68,10 +68,12 @@ func TestLocalIdentity(t *testing.T) {
 		return (&net.Dialer{}).DialContext(ctx, network, "127.0.0.1:8180")
 	}}
 	defer transport.CloseIdleConnections()
-	next := f.handler
+	next := f.routes()
 	f.handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), oauth2.HTTPClient, &http.Client{Transport: transport})))
 	})
+	srv := httptest.NewServer(f.handler)
+	defer srv.Close()
 	const endpoint = "/v1/tokens/oidc"
 	root, _ := filepath.Abs("../..")
 	for _, realm := range []string{"corego", "enterprise"} {
@@ -111,6 +113,35 @@ func TestLocalIdentity(t *testing.T) {
 				t.Fatal("no session")
 			}
 			f.request("POST", endpoint, string(response), 401)
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 40*time.Second)
+		cmd := exec.CommandContext(ctx, "node", "tests/browser/login.js")
+		cmd.Dir = root
+		cmd.Env = append(os.Environ(), "LOCAL_TEST_SERVER="+srv.URL, "REALM="+realm)
+		err := cmd.Run()
+		cancel()
+		if err != nil {
+			t.Fatal("login UI failed", realm, err)
+		}
+	}
+}
+
+func TestLocalLoginPage(t *testing.T) {
+	t.Setenv("OIDC_ISSUER", localIssuer)
+	t.Setenv("OIDC_REDIRECT_URL", localCallback)
+	for _, env := range []string{"development", "production"} {
+		a := application{}
+		a.configuration.Environment = env
+		for _, p := range []string{"/auth/login", "/auth/callback?code=never-render"} {
+			w := httptest.NewRecorder()
+			a.routes().ServeHTTP(w, httptest.NewRequest("GET", p, nil))
+			if env == "development" {
+				if w.Code != 200 || w.Header().Get("Cache-Control") != "no-store" || strings.Contains(w.Body.String(), "never-render") || strings.Contains(w.Body.String(), "NONCE") {
+					t.Fatal(w.Code)
+				}
+			} else if w.Code != 404 {
+				t.Fatal("login page enabled outside development")
+			}
 		}
 	}
 }

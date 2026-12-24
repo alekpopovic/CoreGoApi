@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="sr-Latn">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prijava · CoreGoApi</title>
+<style nonce="NONCE">
+[hidden]{display:none!important}*{box-sizing:border-box}body{font:16px/1.55 system-ui;margin:0;background:#edf4f4;color:#142f39;display:grid;place-items:center;min-height:100svh;padding:18px}
+main{width:min(100%,430px);padding:clamp(22px,6vw,40px);border-radius:20px;background:white;box-shadow:0 20px 50px #16384514}
+header{display:flex;align-items:center;gap:10px;font-weight:750}svg{width:34px}
+small{margin-left:auto;color:#396361;font:600 12px monospace;letter-spacing:.08em}
+h1{letter-spacing:-.04em;font-size:30px;margin:30px 0 8px}p{color:#49636b;margin:0 0 22px}
+button,input{display:block;width:100%;border:1px solid #a9c1c2;border-radius:9px;background:white;font:inherit;padding:11px 14px;margin:9px 0;color:inherit}
+button{font-weight:650;cursor:pointer}button:first-of-type{background:#006859;color:white;border-color:transparent}
+button:hover{box-shadow:0 0 0 3px #63c8b949}button:disabled{opacity:.5}details{margin-top:24px;padding-top:18px;border-top:1px solid #d7e4e3}summary{cursor:pointer}
+label{display:block;font-size:14px;margin-top:10px}output{display:block;overflow-wrap:anywhere;margin-top:18px;color:#814321}
+</style>
+<main>
+<header><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#006859"/><path d="M14 12 8 18l6 6m8-12 6 6-6 6" stroke="white" stroke-width="3" fill="none"/></svg>CoreGoApi<small>LOCAL</small></header>
+<h1>Prijava na nalog</h1><p>Izaberi način prijave za povezani nalog.</p>
+<section id="start">
+<button id="oidc">Prijava preko OpenID Connect</button>
+<button id="saml">Poslovna prijava preko SAML-a</button>
+<details><summary>Poveži postojeći nalog</summary>
+<p>Za povezivanje unesi podatke svog lokalnog naloga pa izaberi pružaoca usluge.</p>
+<label>Pristupni token<input id="access" type="password" autocomplete="off"></label>
+<label>Lozinka<input id="password" type="password" autocomplete="off"></label>
+<label>MFA kod ako je uključen<input id="fresh" autocomplete="one-time-code"></label>
+<button id="link">Poveži OpenID Connect</button><button id="link-saml">Poveži SAML</button>
+</details></section>
+<form id="finish" hidden><label>MFA kod ako je uključen<input id="mfa" autocomplete="one-time-code"></label><button>Potvrdi prijavu</button></form>
+<output id="message" role="status" aria-live="polite"></output>
+<button id="logout" hidden>Odjavi se</button><a href="/auth/login" id="again" hidden>Nazad na prijavu</a>
+</main>
+<script nonce="NONCE">
+const el=id=>document.getElementById(id),key='corego.local.login';
+let session='',callback;
+async function request(path,body,auth='',fresh='',method='POST'){
+ const r=await fetch(path,{method,cache:'no-store',redirect:'error',headers:{'Content-Type':'application/json',...(auth?{Authorization:'Bearer '+auth}:{}),...(fresh?{'X-MFA-Code':fresh}:{})},body:JSON.stringify(body)});
+ if(!r.ok)throw Error();return r.json();
+}
+function fail(){
+ sessionStorage.removeItem(key);el('message').textContent='Prijava nije uspela. Proveri povezivanje naloga i MFA kod.';el('again').hidden=false;
+}
+async function begin(saml,link){
+ const token=link?el('access').value.trim():'';
+ if(link&&!token){fail();return}
+ el('start').hidden=true;
+ const result=await request('/v1/tokens/oidc',{provider:saml?'saml':'',password:link?el('password').value:''},token,link?el('fresh').value:'');
+ if(new URL(result.url).origin!=='http://id.localhost:8180')throw Error();
+ sessionStorage.setItem(key,JSON.stringify({state:result.state,token,at:Date.now()}));
+ location.replace(result.url);
+}
+for(const id of ['oidc','saml','link','link-saml'])el(id).onclick=()=>begin(id.includes('saml'),id.startsWith('link')).catch(fail);
+async function finish(){
+ el('finish').hidden=true;
+ const result=await request('/v1/tokens/oidc',{state:callback.state,code:callback.code,mfa:el('mfa').value},callback.token);
+ callback=null;el('mfa').value='';
+ if(result.message){el('message').textContent='Nalog je povezan.';el('again').hidden=false;return}
+ session=result.authentication_token.token;
+ const profile=await request('/v1/me',undefined,session,'','GET');
+ el('message').textContent='Prijavljen je '+profile.user.email;el('logout').hidden=false;
+}
+el('logout').onclick=async()=>{try{await request('/v1/tokens/authentication',undefined,session,'','DELETE');session='';location.replace('/auth/login')}catch{fail()}};
+el('finish').onsubmit=event=>{event.preventDefault();finish().catch(fail)};
+if(location.pathname==='/auth/callback'){
+ const params=new URLSearchParams(location.search);history.replaceState(null,'','/auth/callback');el('start').hidden=true;
+ try{
+ const pending=JSON.parse(sessionStorage.getItem(key));sessionStorage.removeItem(key);
+ if(!pending?.state||pending.state!==params.get('state')||!params.get('code')||Date.now()-pending.at>600000)throw Error();
+ callback={...pending,code:params.get('code')};
+ if(callback.token)finish().catch(fail);else el('finish').hidden=false;
+ }catch{fail()}
+}
+</script>
+</html>

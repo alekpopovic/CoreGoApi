@@ -112,6 +112,8 @@ func (app *application) routes() http.Handler {
 	}
 	if app.configuration.Environment == "development" {
 		docs.Mount(mux)
+		mux.HandleFunc("GET /auth/login", app.loginPage)
+		mux.HandleFunc("GET /auth/callback", app.loginPage)
 	}
 	mux.HandleFunc("GET /livez", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) })
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
