@@ -17,3 +17,18 @@ groups:
       - alert: DeliveryRetriesExhausted
         expr: corego_failed_deliveries > 0
         for: 1m
+      - alert: PaddleSyncDelayed
+        expr: corego_paddle_stale_collections > 0
+        for: 5m
+        annotations:
+          summary: Check Paddle synchronization and worker logs
+      - alert: PaddleEventsExhausted
+        expr: corego_paddle_exhausted_events > 0
+        for: 1m
+        annotations:
+          summary: Review failed verified events in the operations panel
+      - alert: PaddleChangeNeedsReview
+        expr: corego_paddle_unresolved_changes > 0
+        for: 1m
+        annotations:
+          summary: Check Paddle before resolving a plan change or refund

@@ -115,6 +115,14 @@ func (app *application) scrape(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(503)
 		return
 	}
+	if app.configuration.Features["billing"] {
+		stale, exhausted, unresolved, e := app.models.BillingAlerts(r.Context())
+		if e != nil {
+			w.WriteHeader(503)
+			return
+		}
+		_, _ = fmt.Fprintf(w, "corego_paddle_stale_collections %d\ncorego_paddle_exhausted_events %d\ncorego_paddle_unresolved_changes %d\n", stale, exhausted, unresolved)
+	}
 	for label, n := range app.metrics.endpoints() {
 		_, _ = fmt.Fprintf(w, "corego_route_requests_total{route=%q} %d\n", label, n)
 	}

@@ -30,3 +30,14 @@ func (m Models) SyncHealth(ctx context.Context) (string, error) {
 	err := m.DB.QueryRowContext(ctx, `SELECT CASE WHEN count(since)<2 THEN 'waiting' WHEN min(since)<now()-interval '30 minutes' THEN 'delayed' ELSE 'current' END FROM sync_jobs WHERE name IN ('transactions','subscriptions')`).Scan(&status)
 	return status, err
 }
+
+func (m Models) BillingAlerts(ctx context.Context) (stale, exhausted, unresolved int, err error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	err = m.DB.QueryRowContext(ctx, `SELECT
+ (SELECT count(*) FROM sync_jobs WHERE name IN ('subscriptions','transactions') AND (since IS NULL OR since<now()-interval '30 minutes')),
+ (SELECT count(*) FROM paddle_inbox WHERE processed_at IS NULL AND attempts>=8),
+ (SELECT count(*) FROM plan_changes WHERE state='failed' OR (state='submitted' AND due<now()-interval '30 minutes'))+
+ (SELECT count(*) FROM refund_requests WHERE state='submitted' AND requested_at<now()-interval '30 minutes')`).Scan(&stale, &exhausted, &unresolved)
+	return
+}

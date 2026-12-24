@@ -12,6 +12,7 @@ import (
 
 func TestSlowRouteAndDatabaseOutage(t *testing.T) {
 	f := setup(t)
+	f.configuration.Features = map[string]bool{"billing": true}
 	router := httprouter.New()
 	router.HandlerFunc("GET", "/probe/:id", func(w http.ResponseWriter, r *http.Request) {
 		if _, err := f.models.DB.ExecContext(r.Context(), "SELECT pg_sleep(0.55)"); err != nil {
@@ -21,7 +22,7 @@ func TestSlowRouteAndDatabaseOutage(t *testing.T) {
 	f.countRoutes(router).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/probe/sensitive", nil))
 	w := httptest.NewRecorder()
 	f.scrape(w, httptest.NewRequest("GET", "/metrics", nil))
-	if !strings.Contains(w.Body.String(), `corego_route_slow_sql_total{route="GET /probe/:id"} 1`) || strings.Contains(w.Body.String(), "sensitive") {
+	if !strings.Contains(w.Body.String(), "corego_paddle_stale_collections ") || !strings.Contains(w.Body.String(), `corego_route_slow_sql_total{route="GET /probe/:id"} 1`) || strings.Contains(w.Body.String(), "sensitive") {
 		t.Error("expected normalized slow route")
 	}
 	if e := f.models.DB.Close(); e != nil {
