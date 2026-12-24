@@ -16,7 +16,7 @@ jobs:
     outputs:
       image: ${{ steps.publish.outputs.image }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: {persist-credentials: false}
       - uses: actions/setup-go@v5
         with: {go-version-file: go.mod}
@@ -61,7 +61,7 @@ jobs:
     environment: staging
     runs-on: [self-hosted, corego-staging]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: {persist-credentials: false}
       - run: scripts/rollout.sh
         env:
@@ -71,7 +71,7 @@ jobs:
     environment: production
     runs-on: [self-hosted, corego-production]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: {persist-credentials: false}
       - run: scripts/rollout.sh
         env:
