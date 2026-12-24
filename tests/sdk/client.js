@@ -9,11 +9,19 @@ async function main(){
   client.basePath=process.env.FIXTURE_URL;
   client.authentications.Bearer.accessToken='fixture';
   const js=new DefaultApi(client);
+  const org={organization:17},auth={...org,xMFACode:'fixture'},plan={plan:'enterprise_annual',seats:3};
+  const invoke=(method,...args)=>new Promise((resolve,reject)=>js[method](...args,(err,data)=>err?reject(err):resolve(data)));
+  assert.ok((await invoke('sandboxCheckout',{...org,sandboxCheckoutRequest:plan})).checkout_url);
   const response=await new Promise((resolve,reject)=>{
     js.getSubscription({organization:17},(error,data)=>error?reject(error):resolve(data));
   });
   assert.equal(response.subscription.seats,3);
   assert.equal(response.subscription.tier,'business');
+  await invoke('previewPlan',plan,org);
+  assert.equal((await invoke('changeSubscription',{...auth,changeSubscriptionRequest:plan})).change,'submitted');
+  await invoke('configureSeatSync',17,{enabled:false},auth);
+  for(const method of ['deletePlanSchedule','pauseSubscription','resumeSubscription','cancelSubscription','uncancelSubscription'])await invoke(method,auth);
+  for(const method of ['listPlanChanges','subscriptionHistory','payments','portal'])await invoke(method,org);
   const ts=api(client.basePath,'fixture');
   const {data}=await ts.GET('/v1/me/subscription',{params:{query:{organization:17}}});
   assert.equal(data.subscription.seats,3);

@@ -14,4 +14,45 @@ func main() {
 	if err != nil || result.Subscription == nil || result.Subscription.GetSeats() != 3 || !result.Subscription.GetAutoSeats() {
 		panic("Go subscription contract changed")
 	}
+	c := api.NewAPIClient(cfg).DefaultAPI
+	check := func(err error) {
+		if err != nil {
+			panic("subscription request failed")
+		}
+	}
+	plan := "enterprise_annual"
+	cart := api.NewSandboxCheckoutRequest()
+	cart.SetPlan(plan)
+	cart.SetSeats(3)
+	_, _, err = c.SandboxCheckout(ctx).Organization(17).SandboxCheckoutRequest(*cart).Execute()
+	check(err)
+	preview := api.NewPreviewPlanRequest(plan)
+	preview.SetSeats(3)
+	_, _, err = c.PreviewPlan(ctx).Organization(17).PreviewPlanRequest(*preview).Execute()
+	check(err)
+	change := api.NewChangeSubscriptionRequest()
+	change.SetPlan(plan)
+	change.SetSeats(3)
+	_, _, err = c.ChangeSubscription(ctx).Organization(17).XMFACode("fixture").ChangeSubscriptionRequest(*change).Execute()
+	check(err)
+	_, _, err = c.ConfigureSeatSync(ctx).Organization(17).XMFACode("fixture").ConfigureSeatSyncRequest(*api.NewConfigureSeatSyncRequest(false)).Execute()
+	check(err)
+	_, _, err = c.DeletePlanSchedule(ctx).Organization(17).XMFACode("fixture").Execute()
+	check(err)
+	_, _, err = c.PauseSubscription(ctx).Organization(17).XMFACode("fixture").Execute()
+	check(err)
+	_, _, err = c.ResumeSubscription(ctx).Organization(17).XMFACode("fixture").Execute()
+	check(err)
+	_, _, err = c.CancelSubscription(ctx).Organization(17).XMFACode("fixture").Execute()
+	check(err)
+	_, _, err = c.UncancelSubscription(ctx).Organization(17).XMFACode("fixture").Execute()
+	check(err)
+	_, _, err = c.ListPlanChanges(ctx).Organization(17).Execute()
+	check(err)
+	_, _, err = c.SubscriptionHistory(ctx).Organization(17).Execute()
+	check(err)
+	_, _, err = c.Payments(ctx).Organization(17).Execute()
+	check(err)
+	_, _, err = c.Portal(ctx).Organization(17).Execute()
+	check(err)
 }
