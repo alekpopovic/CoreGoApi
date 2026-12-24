@@ -140,11 +140,11 @@ function lock(){
  for(const id of ['panel','lock','refresh'])el(id).hidden=true;
  for(const id of ['details','users','failures','accounts','organizations','pending','active','trialing','notice','stamp'])el(id).replaceChildren();
 }
-async function api(path,method='GET',body,code=''){
- const response=await fetch('/v1/admin/'+path,{method,body:JSON.stringify(body),headers:{...(code?{'X-MFA-Code':code}:{}),'Content-Type':'application/json',Authorization:'Bearer '+token},cache:'no-store',redirect:'error'});
+async function api(path,method='GET',body,code='',requestID=path==='console/refunds'?crypto.randomUUID():''){
+ const response=await fetch('/v1/admin/'+path,{method,body:JSON.stringify(body),headers:{...(requestID?{'Idempotency-Key':requestID}:{}),...(code?{'X-MFA-Code':code}:{}),'Content-Type':'application/json',Authorization:'Bearer '+token},cache:'no-store',redirect:'error'});
  if(!code && response.headers.get('X-MFA-Required')==='true'){
  const fresh=prompt(tr('Enter a fresh authenticator or recovery code'));
- if(fresh)return api(path,method,body,fresh);
+ if(fresh)return api(path,method,body,fresh,requestID);
  }
  if(!response.ok)throw Error(response.status===403?'Administrator permission required.':response.status===401?'Access token expired or invalid.':'Request failed. Check the service and try again.');
  return response.json();
@@ -247,13 +247,13 @@ async function inspect(session,append=false){
  item.append(bar);
  }
  if(view==='coupons')item.append(button(entry.enabled?'Disable':'Enable',key=>change(key,'console/coupons','PUT',{code:entry.code,discount:entry.discount,enabled:!entry.enabled},tr(entry.enabled?'Disable':'Enable')+' '+entry.code)));
- if(view==='refunds'&&!entry.state)item.append(button('Partial refund',key=>{
+ if(view==='refunds'&&(!entry.state||['rejected_request','rejected','approved'].includes(entry.state))&&Number(entry.refunded_minor)<Number(entry.total))item.append(button('Partial refund',key=>{
  const id=prompt(tr('Transaction item ID'));if(!id)return;
  const amount=Number(prompt(tr('Amount in minor units')));
  if(!Number.isSafeInteger(amount)||amount<1){alert(tr('Enter a positive integer'));return}
  const reason=prompt(tr('Refund reason'));if(reason)return change(key,'console/refunds','PUT',{payment:entry.id,reason,item:id,amount},tr('Partial refund')+' '+entry.id+' · '+amount+' '+entry.currency);
  }));
- if(view==='refunds'&&!entry.state)item.append(button('Full refund',key=>{
+ if(view==='refunds'&&(!entry.state||['rejected_request','rejected'].includes(entry.state))&&Number(entry.refunded_minor)===0)item.append(button('Full refund',key=>{
  const reason=prompt(tr('Refund reason'));if(reason)return change(key,'console/refunds','PUT',{payment:entry.id,reason},tr('Request a full sandbox refund for')+' '+entry.id);
  }));
  if(view==='webhooks'&&!entry.processed_at)item.append(button(tr('Retry'),key=>change(key,'console/webhooks','PUT',{id:entry.id},tr('Retry event')+' #'+entry.id)));

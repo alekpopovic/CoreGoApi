@@ -138,7 +138,11 @@ func (a *application) adminSection(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s := billing.Service{Models: a.models, Config: a.configuration.Paddle}
-		e := s.RefundItem(ctx, input.Payment, input.Reason, a.contextGetUser(r).ID, input.Item, input.Amount)
+		e := s.Adjust(ctx, input.Payment, input.Reason, a.contextGetUser(r).ID, input.Item, input.Amount, r.Header.Get("Idempotency-Key"))
+		if e == billing.ErrRefundRejected {
+			a.errorResponse(w, r, 422, e.Error())
+			return
+		}
 		if e == billing.ErrPlan {
 			a.errorResponse(w, r, 422, "partial refund requires item and positive amount in minor units")
 			return

@@ -70,3 +70,46 @@ func TestRecoverRefund(t *testing.T) {
 		t.Fatal("reconciliation", e)
 	}
 }
+
+func TestRecoverRefundCorrections(t *testing.T) {
+	f := setup(t)
+	ctx := t.Context()
+	id := f.register("correction@example.org")
+	u, e := f.models.Users.GetByEmail(ctx, "correction@example.org")
+	if e != nil {
+		t.Fatal(e)
+	}
+	ref, _, attempt, e := f.models.ReserveCheckout(ctx, u, "a", 0)
+	if e != nil {
+		t.Fatal(e)
+	}
+	const payment = "txn_correction"
+	if e = f.models.Payment(ctx, ref, attempt, payment, "completed", "USD", "1000", "", time.Now()); e != nil {
+		t.Fatal(e)
+	}
+	defer func() {
+		if _, err := f.models.DB.ExecContext(ctx, "DELETE FROM payments WHERE id=$1", payment); err != nil {
+			t.Error(err)
+		}
+	}()
+	calls := 0
+	svc := billing.Service{Models: f.models, Transport: sandboxTransport(func(r *http.Request) (*http.Response, error) {
+		calls++
+		if calls == 1 {
+			return &http.Response{StatusCode: 400, Body: http.NoBody}, nil
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(fmt.Sprintf(`{"data":{"id":"adj_correction_%d","status":"approved","updated_at":"2026-01-01T00:00:00Z"}}`, calls)))}, nil
+	})}
+	for _, v := range []struct {
+		k        string
+		n        int64
+		expected error
+	}{{"", 10, billing.ErrRefundRejected}, {"", 100, nil}, {"", 100, data.ErrEditConflict}, {"B", 200, nil}, {"B", 200, data.ErrEditConflict}, {"C", 701, data.ErrEditConflict}, {"D", 700, nil}, {"E", 1, data.ErrEditConflict}} {
+		if err := svc.Adjust(ctx, payment, "correction", id, "txnitm_X", v.n, v.k); err != v.expected {
+			t.Fatalf("%s %d: %v", v.k, v.n, err)
+		}
+	}
+	if calls != 4 {
+		t.Fatal(calls)
+	}
+}

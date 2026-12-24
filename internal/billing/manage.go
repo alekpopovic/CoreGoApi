@@ -10,6 +10,7 @@ import (
 	"strings"
 )
 
+var ErrRefundRejected = errors.New("refund rejected by sandbox")
 var ErrSeats = errors.New("seat count must cover current members and fit the plan limit")
 var ErrPlan = errors.New("unsupported plan or coupon")
 
@@ -180,11 +181,15 @@ func (s Service) Refund(ctx context.Context, id, reason string, actor int64) err
 }
 
 func (s Service) RefundItem(ctx context.Context, id, reason string, actor int64, item string, amount int64) error {
-	if (item == "" && amount != 0) || (item != "" && (!strings.HasPrefix(item, "txnitm_") || amount <= 0)) {
+	return s.Adjust(ctx, id, reason, actor, item, amount, "")
+}
+
+func (s Service) Adjust(ctx context.Context, id, reason string, actor int64, item string, amount int64, key string) error {
+	if len(key) > 128 || (item == "" && amount != 0) || (item != "" && (!strings.HasPrefix(item, "txnitm_") || amount <= 0)) {
 		return ErrPlan
 	}
 	ref := rand.Text()
-	if err := s.Models.ReserveRefund(ctx, id, actor, ref, item, amount); err != nil {
+	if err := s.Models.ReserveAdjustment(ctx, id, actor, ref, item, amount, key); err != nil {
 		return err
 	}
 	var out struct{ Data providerRecord }
@@ -195,6 +200,12 @@ func (s Service) RefundItem(ctx context.Context, id, reason string, actor int64,
 		payload["items"] = []map[string]string{{"item_id": item, "type": "partial", "amount": strconv.FormatInt(amount, 10)}}
 	}
 	if err := s.call(ctx, "POST", "/adjustments", payload, &out); err != nil {
+		if errors.Is(err, errRejected) {
+			if e := s.Models.RejectAdjustment(context.WithoutCancel(ctx), ref); e != nil {
+				return e
+			}
+			return ErrRefundRejected
+		}
 		return err
 	}
 	if out.Data.ID == "" || out.Data.Status == "" {

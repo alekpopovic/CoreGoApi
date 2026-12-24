@@ -31,16 +31,47 @@ func (m Models) BillingIdentity(ctx context.Context, id, org int64) (sub, custom
 }
 
 func (m Models) ReserveRefund(ctx context.Context, id string, actor int64, ref, item string, amount int64) error {
+	return m.ReserveAdjustment(ctx, id, actor, ref, item, amount, "")
+}
+
+func (m Models) ReserveAdjustment(ctx context.Context, id string, actor int64, ref, item string, amount int64, key string) error {
+	return m.Transaction(ctx, func(tx Models) error {
+		db := tx.Users.DB
+		var total int64
+		err := db.QueryRowContext(ctx, "SELECT total::bigint FROM payments WHERE id=$1 AND status='completed' AND total ~ '^[0-9]+$' FOR UPDATE", id).Scan(&total)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrEditConflict
+		}
+		if err != nil {
+			return err
+		}
+		var used int64
+		var busy bool
+		err = db.QueryRowContext(ctx, `SELECT coalesce(sum(coalesce(amount_minor,$2::bigint)) FILTER(WHERE state='approved'),0),
+ coalesce(bool_or(state NOT IN ('approved','rejected','rejected_request')),false) FROM refund_requests WHERE payment=$1`, id, total).Scan(&used, &busy)
+		if err != nil {
+			return err
+		}
+		if busy || amount > total-used || amount < 0 || used > 0 && (key == "" || amount == 0) {
+			return ErrEditConflict
+		}
+		res, err := db.ExecContext(ctx, `INSERT INTO refund_requests(payment,actor,request_ref,item_id,amount_minor,retry_key)
+ VALUES($1,$2,$3,nullif($4,''),nullif($5::bigint,0),nullif($6,'')) ON CONFLICT DO NOTHING`, id, actor, ref, item, amount, key)
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		if n == 0 && err == nil {
+			return ErrEditConflict
+		}
+		return err
+	})
+}
+
+func (m Models) RejectAdjustment(ctx context.Context, ref string) error {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	res, err := m.DB.ExecContext(ctx, "INSERT INTO refund_requests(payment,actor,request_ref,item_id,amount_minor) SELECT id,$2,$3,nullif($4,''),nullif($5::bigint,0) FROM payments WHERE id=$1 AND status='completed' AND ($5::bigint=0 OR $5::bigint<=nullif(total,'')::numeric) ON CONFLICT DO NOTHING", id, actor, ref, item, amount)
-	if err != nil {
-		return err
-	}
-	n, err := res.RowsAffected()
-	if err == nil && n == 0 {
-		return ErrEditConflict
-	}
+	_, err := m.DB.ExecContext(ctx, "UPDATE refund_requests SET state='rejected_request',updated_at=now() WHERE request_ref=$1 AND adjustment IS NULL AND state='submitted'", ref)
 	return err
 }
 func (m Models) RefundStatus(ctx context.Context, id, adj, state string, at time.Time, reason string) error {
@@ -55,11 +86,11 @@ func (m Models) ClaimRefundCheck(ctx context.Context) (payment, adjustment, ref 
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	err = m.DB.QueryRowContext(ctx, `WITH pending AS (
-		SELECT payment FROM refund_requests
+		SELECT id FROM refund_requests
 		WHERE ((state='pending_approval' AND adjustment IS NOT NULL) OR (state='submitted' AND request_ref IS NOT NULL)) AND check_after<=now()
 		ORDER BY check_after,payment LIMIT 1 FOR UPDATE SKIP LOCKED
 	)
 	UPDATE refund_requests r SET check_after=now()+interval '10 minutes'
-	FROM pending WHERE pending.payment=r.payment RETURNING r.payment,coalesce(r.adjustment,''),coalesce(r.request_ref,'')`).Scan(&payment, &adjustment, &ref)
+	FROM pending WHERE pending.id=r.id RETURNING r.payment,coalesce(r.adjustment,''),coalesce(r.request_ref,'')`).Scan(&payment, &adjustment, &ref)
 	return
 }
