@@ -34,7 +34,8 @@ with HTTPServer(("127.0.0.1", 0), Handler) as server:
     with corego.ApiClient(cfg) as client:
         sub = corego.DefaultApi(client).get_subscription(organization=17).subscription
         assert sub.seats == 3 and sub.auto_seats
-    src = pathlib.Path("tmp/compat/client.go").resolve()
+    src = pathlib.Path("tmp/.sdk-contract/client.go").resolve()
+    src.parent.mkdir(exist_ok=True)
     shutil.copy("tests/sdk/client.go.txt", src)
     subprocess.run(["go", "run", str(src)], cwd="tmp/sdk/go", check=True, timeout=90)
     subprocess.run(["node", "tmp/compat/client.cjs"], check=True, timeout=30)
